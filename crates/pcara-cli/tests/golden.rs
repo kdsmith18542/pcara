@@ -317,3 +317,129 @@ fn exports_use_relative_paths_and_content_derived_ids() {
             .starts_with("edge:sha256:"));
     }
 }
+
+#[test]
+fn scan_without_output_uses_the_documented_default() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("create repo");
+    fs::write(repo.join("app.py"), "def app():\n    return 1\n").expect("write source");
+
+    let result = pcara()
+        .current_dir(temp.path())
+        .arg("scan")
+        .arg(&repo)
+        .output()
+        .expect("run scan");
+    assert!(
+        result.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(temp.path().join("pcara-out/snapshot.json").exists());
+    assert!(temp.path().join("pcara-out/graph.json").exists());
+}
+
+#[test]
+fn output_parent_traversal_cannot_escape_to_the_scan_root() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("create repo");
+    fs::write(repo.join("app.py"), "x = 1\n").expect("write source");
+
+    let result = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(repo.join("not-yet-created/.."))
+        .arg("--force")
+        .output()
+        .expect("run scan");
+    assert_eq!(
+        result.status.code(),
+        Some(2),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(String::from_utf8_lossy(&result.stderr).contains("scan root"));
+    assert!(!repo.join("snapshot.json").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_output_into_the_scan_root_is_refused() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(&repo).expect("create repo");
+    fs::create_dir_all(&outside).expect("create outside");
+    fs::write(repo.join("app.py"), "x = 1\n").expect("write source");
+    let link = outside.join("link");
+    symlink(&repo, &link).expect("create symlink");
+
+    let result = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&link)
+        .arg("--force")
+        .output()
+        .expect("run scan");
+    assert_eq!(
+        result.status.code(),
+        Some(2),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(!repo.join("snapshot.json").exists());
+}
+
+#[test]
+fn empty_profile_is_rejected_as_a_usage_error() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let result = run_scan("python-basic", temp.path(), &["--profile", ""]);
+    assert_eq!(result.status.code(), Some(2));
+}
+
+#[test]
+fn deeply_nested_source_is_partial_not_a_crash() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("create repo");
+    let depth = 5_000;
+    let source = format!("x = {}1{}\n", "(".repeat(depth), ")".repeat(depth));
+    fs::write(repo.join("deep.py"), source).expect("write source");
+
+    let output = temp.path().join("out");
+    let result = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&output)
+        .arg("--allow-partial")
+        .output()
+        .expect("run scan");
+    assert!(
+        result.status.code().is_some(),
+        "scan terminated by a signal: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        result.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("stack overflow"));
+    let validate = pcara()
+        .arg("validate")
+        .arg(output.join("snapshot.json"))
+        .output()
+        .expect("validate snapshot");
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+}

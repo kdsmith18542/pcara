@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 use pcara_core::{language_inventory, scan, EngineError, ScanConfig};
@@ -41,10 +41,16 @@ struct ScanArgs {
     /// Repository directory to analyse.
     path: PathBuf,
     /// Directory to write snapshot.json and graph.json into.
-    #[arg(long, value_name = "DIR")]
+    ///
+    /// Defaults to `pcara-out` in the current working directory.
+    #[arg(long, value_name = "DIR", default_value = "pcara-out")]
     output: PathBuf,
     /// Analysis profile name recorded in the snapshot.
-    #[arg(long, default_value = "default")]
+    #[arg(
+        long,
+        default_value = "default",
+        value_parser = clap::builder::NonEmptyStringValueParser::new()
+    )]
     profile: String,
     /// Overwrite a non-empty output directory.
     #[arg(long)]
@@ -169,9 +175,60 @@ struct ScanSummary {
     partial_reasons: Vec<String>,
 }
 
+fn canonicalize_output(path: &Path) -> std::io::Result<PathBuf> {
+    let absolute = std::path::absolute(path)?;
+    let normalized = normalize_lexically(&absolute);
+    let mut existing = normalized.as_path();
+    let mut suffix = Vec::new();
+    while !existing.exists() {
+        let name = existing.file_name().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "output path has no existing ancestor",
+            )
+        })?;
+        suffix.push(name.to_os_string());
+        existing = existing.parent().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "output path has no existing ancestor",
+            )
+        })?;
+    }
+    let mut canonical = existing.canonicalize()?;
+    for name in suffix.iter().rev() {
+        canonical.push(name);
+    }
+    Ok(canonical)
+}
+
+fn normalize_lexically(path: &Path) -> PathBuf {
+    let mut result = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::Prefix(prefix) => result.push(prefix.as_os_str()),
+            std::path::Component::RootDir => result.push(std::path::MAIN_SEPARATOR.to_string()),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                result.pop();
+            }
+            std::path::Component::Normal(part) => result.push(part),
+        }
+    }
+    result
+}
+
 fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
-    let output_absolute = std::path::absolute(&args.output).unwrap_or_else(|_| args.output.clone());
-    let scan_absolute = std::path::absolute(&args.path).unwrap_or_else(|_| args.path.clone());
+    let scan_absolute = args
+        .path
+        .canonicalize()
+        .unwrap_or_else(|_| std::path::absolute(&args.path).unwrap_or_else(|_| args.path.clone()));
+    let output_absolute = canonicalize_output(&args.output).map_err(|source| {
+        CliError::Usage(format!(
+            "cannot resolve --output {}: {source}",
+            args.output.display()
+        ))
+    })?;
     if output_absolute == scan_absolute {
         return Err(CliError::Usage(
             "--output must not be the scan root; choose a subdirectory or a path outside the repository"
@@ -183,12 +240,16 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
         max_file_size_bytes: args.max_file_size,
         follow_symlinks: args.follow_symlinks,
         include_hidden: args.include_hidden,
-        excluded_absolute_paths: vec![output_absolute],
+        excluded_absolute_paths: vec![output_absolute.clone()],
         ..ScanConfig::default()
     };
     let result = scan(&args.path, &config)?;
-    let (snapshot_path, graph_path) =
-        write_scan_output(&args.output, &result.snapshot, &result.graph, args.force)?;
+    let (snapshot_path, graph_path) = write_scan_output(
+        &output_absolute,
+        &result.snapshot,
+        &result.graph,
+        args.force,
+    )?;
 
     let summary = ScanSummary {
         snapshot_id: result.snapshot.snapshot_id.clone(),

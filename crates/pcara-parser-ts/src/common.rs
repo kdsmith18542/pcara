@@ -4,6 +4,10 @@ use pcara_semantic::{
 };
 use tree_sitter::Node;
 
+/// Maximum syntax-tree depth the extractors will walk. Deeper input is marked
+/// as partial instead of risking stack exhaustion on hostile source.
+pub(crate) const MAX_AST_DEPTH: usize = 512;
+
 /// Convert a Tree-sitter node to the published 1-based range.
 pub(crate) fn range_of(node: Node<'_>) -> SourceRange {
     let start = node.start_position();
@@ -32,7 +36,7 @@ pub(crate) fn slice_text(content: &[u8], start: usize, end: usize) -> Option<&st
 /// technically parse arbitrary bytes, but the contract and all downstream
 /// consumers are UTF-8; failing closed is safer than emitting mangled ranges.
 pub(crate) fn source_text(content: &[u8]) -> Result<&str, String> {
-    if content.iter().take(8192).any(|byte| *byte == 0) {
+    if content.contains(&0) {
         return Err("binary content (NUL byte found)".to_string());
     }
     std::str::from_utf8(content).map_err(|error| format!("source is not valid UTF-8: {error}"))
@@ -40,7 +44,40 @@ pub(crate) fn source_text(content: &[u8]) -> Result<&str, String> {
 
 pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseIssue> {
     let mut issues = Vec::new();
-    collect_issues_recursive(root, content, &mut issues);
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if issues.len() >= 50 {
+            break;
+        }
+        if node.is_error() {
+            let preview = text_of(node, content)
+                .unwrap_or("")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let preview = truncate(&preview, 60);
+            issues.push(ParseIssue {
+                range: range_of(node),
+                message: if preview.is_empty() {
+                    "unexpected syntax".to_string()
+                } else {
+                    format!("unexpected syntax near '{preview}'")
+                },
+            });
+            continue;
+        }
+        if node.is_missing() {
+            issues.push(ParseIssue {
+                range: range_of(node),
+                message: format!("missing syntax node: {}", node.kind()),
+            });
+            continue;
+        }
+        let mut cursor = node.walk();
+        let mut children: Vec<Node<'_>> = node.children(&mut cursor).collect();
+        children.reverse();
+        stack.extend(children);
+    }
     if issues.is_empty() && root.has_error() {
         issues.push(ParseIssue {
             range: range_of(root),
@@ -48,40 +85,6 @@ pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseI
         });
     }
     issues
-}
-
-fn collect_issues_recursive(node: Node<'_>, content: &[u8], issues: &mut Vec<ParseIssue>) {
-    if issues.len() >= 50 {
-        return;
-    }
-    if node.is_error() {
-        let preview = text_of(node, content)
-            .unwrap_or("")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let preview = truncate(&preview, 60);
-        issues.push(ParseIssue {
-            range: range_of(node),
-            message: if preview.is_empty() {
-                "unexpected syntax".to_string()
-            } else {
-                format!("unexpected syntax near '{preview}'")
-            },
-        });
-        return;
-    }
-    if node.is_missing() {
-        issues.push(ParseIssue {
-            range: range_of(node),
-            message: format!("missing syntax node: {}", node.kind()),
-        });
-        return;
-    }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        collect_issues_recursive(child, content, issues);
-    }
 }
 
 pub(crate) fn parse_status(has_error: bool, issues: &[ParseIssue]) -> ParseStatus {

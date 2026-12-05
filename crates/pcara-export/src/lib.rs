@@ -66,6 +66,11 @@ pub enum ExportError {
     OutputIsFile(PathBuf),
     #[error("output directory is not empty: {0} (use --force to overwrite)")]
     OutputExists(PathBuf),
+    #[error("refusing to write invalid {artifact}: {}", errors.join("; "))]
+    InvalidArtifact {
+        artifact: &'static str,
+        errors: Vec<String>,
+    },
 }
 
 /// Write `snapshot.json` and `graph.json` into `output_dir`.
@@ -75,6 +80,32 @@ pub fn write_scan_output(
     graph: &Graph,
     force: bool,
 ) -> Result<(PathBuf, PathBuf), ExportError> {
+    let snapshot_value = serde_json::to_value(snapshot)?;
+    let snapshot_report = validate_document(&snapshot_value)?;
+    if !snapshot_report.is_valid() {
+        return Err(ExportError::InvalidArtifact {
+            artifact: snapshot_report.artifact.as_str(),
+            errors: snapshot_report.errors,
+        });
+    }
+    if graph.snapshot_id != snapshot.snapshot_id {
+        return Err(ExportError::InvalidArtifact {
+            artifact: "graph",
+            errors: vec![format!(
+                "graph snapshot_id {} does not match snapshot {}",
+                graph.snapshot_id, snapshot.snapshot_id
+            )],
+        });
+    }
+    let graph_value = serde_json::to_value(graph)?;
+    let graph_report = validate_document(&graph_value)?;
+    if !graph_report.is_valid() {
+        return Err(ExportError::InvalidArtifact {
+            artifact: graph_report.artifact.as_str(),
+            errors: graph_report.errors,
+        });
+    }
+
     if output_dir.exists() {
         if !output_dir.is_dir() {
             return Err(ExportError::OutputIsFile(output_dir.to_path_buf()));
@@ -233,12 +264,33 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
     check_unique(&imports, "dependency_id", "dependency", errors);
     check_unique(&references, "reference_id", "reference", errors);
 
+    check_date_time(value.get("created_at"), "created_at", errors);
+    if let (Some(profile), Some(policy_profile)) = (
+        value.get("profile").and_then(Value::as_str),
+        value
+            .get("policy")
+            .and_then(|policy| policy.get("profile_id"))
+            .and_then(Value::as_str),
+    ) {
+        if profile != policy_profile {
+            errors.push(format!(
+                "profile {profile:?} does not match policy.profile_id {policy_profile:?}"
+            ));
+        }
+    }
+
     for file in &files {
         if let Some(path) = file.get("path").and_then(Value::as_str) {
             check_relative_path(path, "file path", errors);
         }
+        if let Some(issues) = file.get("parse_errors").and_then(Value::as_array) {
+            for issue in issues {
+                check_range(issue, "parse issue", errors);
+            }
+        }
     }
     for symbol in &symbols {
+        check_range(symbol, "symbol", errors);
         if let Some(file_id) = symbol.get("file_id").and_then(Value::as_str) {
             if !file_ids.contains(file_id) {
                 errors.push(format!("symbol references unknown file_id: {file_id}"));
@@ -253,6 +305,7 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
         }
     }
     for dependency in &imports {
+        check_range(dependency, "dependency", errors);
         if let Some(file_id) = dependency.get("source_file_id").and_then(Value::as_str) {
             if !file_ids.contains(file_id) {
                 errors.push(format!(
@@ -269,6 +322,7 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
         }
     }
     for reference in &references {
+        check_range(reference, "reference", errors);
         if let Some(file_id) = reference.get("file_id").and_then(Value::as_str) {
             if !file_ids.contains(file_id) {
                 errors.push(format!("reference references unknown file_id: {file_id}"));
@@ -375,12 +429,69 @@ fn validate_graph_internal(value: &Value, errors: &mut Vec<String>) {
     for edge in &edges {
         let source = edge.get("source").and_then(Value::as_str).unwrap_or("");
         let target = edge.get("target").and_then(Value::as_str).unwrap_or("");
+        let edge_id = edge.get("edge_id").and_then(Value::as_str).unwrap_or("");
         if !node_ids.contains(source) {
             errors.push(format!("edge references unknown source node: {source}"));
         }
         if !node_ids.contains(target) {
             errors.push(format!("edge references unknown target node: {target}"));
         }
+        if edge
+            .get("evidence")
+            .and_then(Value::as_array)
+            .is_none_or(|evidence| evidence.is_empty())
+        {
+            errors.push(format!("edge {edge_id} has no evidence"));
+        }
+    }
+}
+
+fn check_date_time(value: Option<&Value>, label: &str, errors: &mut Vec<String>) {
+    let Some(text) = value.and_then(Value::as_str) else {
+        errors.push(format!("{label} is missing or not a string"));
+        return;
+    };
+    if time::OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).is_err() {
+        errors.push(format!("{label} is not a valid RFC 3339 date-time: {text}"));
+    }
+}
+
+fn check_range(item: &Value, label: &str, errors: &mut Vec<String>) {
+    let Some(range) = item.get("range") else {
+        errors.push(format!("{label} has no range"));
+        return;
+    };
+    let start_line = range.get("start_line").and_then(Value::as_u64);
+    let start_column = range.get("start_column").and_then(Value::as_u64);
+    let end_line = range.get("end_line").and_then(Value::as_u64);
+    let end_column = range.get("end_column").and_then(Value::as_u64);
+    let start_byte = range.get("start_byte").and_then(Value::as_u64);
+    let end_byte = range.get("end_byte").and_then(Value::as_u64);
+    match (start_line, end_line) {
+        (Some(start), Some(end)) if start > end => {
+            errors.push(format!(
+                "{label} range ends before it starts: {start} > {end}"
+            ));
+        }
+        (Some(start), Some(end))
+            if start == end
+                && start_column
+                    .zip(end_column)
+                    .is_some_and(|(start_col, end_col)| start_col > end_col) =>
+        {
+            errors.push(format!(
+                "{label} range has an end column before its start column: {start}:{start_column:?} > {end}:{end_column:?}"
+            ));
+        }
+        _ => {}
+    }
+    if start_byte
+        .zip(end_byte)
+        .is_some_and(|(start, end)| start > end)
+    {
+        errors.push(format!(
+            "{label} range has an end byte before its start byte: {start_byte:?} > {end_byte:?}"
+        ));
     }
 }
 
@@ -420,5 +531,71 @@ mod tests {
         let error = validate_document(&serde_json::json!({"hello": "world"}))
             .expect_err("unknown document must fail");
         assert!(error.to_string().contains("neither a project snapshot"));
+    }
+
+    const SNAPSHOT_GOLDEN: &str =
+        include_str!("../../pcara-cli/tests/golden/python-basic.snapshot.json");
+
+    fn snapshot_value() -> Value {
+        serde_json::from_str(SNAPSHOT_GOLDEN).expect("golden snapshot is JSON")
+    }
+
+    fn assert_invalid(value: &Value, expected: &str) {
+        let report = validate_document(value).expect("document kind is known");
+        assert!(
+            report.errors.iter().any(|error| error.contains(expected)),
+            "expected an error containing {expected:?}, got {:?}",
+            report.errors
+        );
+    }
+
+    #[test]
+    fn validator_rejects_empty_profile() {
+        let mut value = snapshot_value();
+        value["profile"] = Value::String(String::new());
+        assert_invalid(&value, "shorter than 1 character");
+    }
+
+    #[test]
+    fn validator_rejects_invalid_created_at() {
+        let mut value = snapshot_value();
+        value["created_at"] = Value::String("not-a-date".to_string());
+        assert_invalid(&value, "RFC 3339");
+    }
+
+    #[test]
+    fn validator_rejects_reversed_range() {
+        let mut value = snapshot_value();
+        value["symbols"][0]["range"]["start_byte"] = Value::from(100);
+        value["symbols"][0]["range"]["end_byte"] = Value::from(1);
+        assert_invalid(&value, "end byte before its start byte");
+    }
+
+    #[test]
+    fn validator_rejects_empty_import_target() {
+        let mut value = snapshot_value();
+        value["imports"][0]["target"] = Value::String(String::new());
+        assert_invalid(&value, "shorter than 1 character");
+    }
+
+    #[test]
+    fn validator_rejects_evidence_free_edges() {
+        let mut value = serde_json::json!({
+            "schema_version": "0.1.0",
+            "snapshot_id": "pcara:sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "producer": {"product": "pcara", "product_version": "0.1.0", "engine_version": "0.1.0"},
+            "nodes": [],
+            "edges": []
+        });
+        value["nodes"] = serde_json::json!([{
+            "node_id": "n1", "kind": "file", "label": "a.py", "path": "a.py",
+            "language": "python", "symbol_kind": null, "external": false
+        }]);
+        value["edges"] = serde_json::json!([{
+            "edge_id": "edge:sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "source": "n1", "target": "n1", "kind": "contains",
+            "confidence": "high", "resolution": "resolved", "evidence": []
+        }]);
+        assert_invalid(&value, "has no evidence");
     }
 }

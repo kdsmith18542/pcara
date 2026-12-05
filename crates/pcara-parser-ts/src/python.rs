@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pcara_language::{Parser, SourceFile};
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, Reference, Resolution, Symbol, SymbolKind,
+    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, Reference, Resolution, Symbol,
+    SymbolKind,
 };
 use tree_sitter::Node;
 
 use crate::common::{
     collect_parse_issues, make_dependency, make_symbol, module_name, parse_status, qualify,
-    range_of, reference_id, signature_of, source_text, text_of,
+    range_of, reference_id, signature_of, source_text, text_of, MAX_AST_DEPTH,
 };
 use pcara_language::ParseOutput;
 
@@ -42,8 +43,7 @@ impl Parser for PythonParser {
             return ParseOutput::failed("parser returned no syntax tree");
         };
         let root = tree.root_node();
-        let issues = collect_parse_issues(root, file.content);
-        let status = parse_status(root.has_error(), &issues);
+        let mut issues = collect_parse_issues(root, file.content);
 
         let file_id = stable_id("file", &[file.path]);
         let module = module_name(file.path);
@@ -74,9 +74,20 @@ impl Parser for PythonParser {
             imports: Vec::new(),
             declaration_ranges: Vec::new(),
             seen_imports: BTreeSet::new(),
+            depth: 0,
+            depth_exceeded: false,
         };
 
         visit_children(&root, &mut context, Scope::Module, None, &[]);
+        if context.depth_exceeded {
+            issues.push(ParseIssue {
+                range: range_of(root),
+                message: format!(
+                    "source nesting exceeds the safe analysis depth ({MAX_AST_DEPTH}); deeper constructs were not analysed"
+                ),
+            });
+        }
+        let status = parse_status(root.has_error(), &issues);
 
         let references = collect_references(&root, &context);
         context
@@ -125,6 +136,8 @@ struct Context<'a> {
     imports: Vec<Dependency>,
     declaration_ranges: Vec<(usize, usize)>,
     seen_imports: BTreeSet<(String, usize)>,
+    depth: usize,
+    depth_exceeded: bool,
 }
 
 fn visit_children(
@@ -134,10 +147,16 @@ fn visit_children(
     parent_id: Option<&str>,
     parents: &[String],
 ) {
+    if context.depth >= MAX_AST_DEPTH {
+        context.depth_exceeded = true;
+        return;
+    }
+    context.depth += 1;
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         visit_node(&child, context, scope, parent_id, parents);
     }
+    context.depth -= 1;
 }
 
 fn visit_node(
@@ -386,6 +405,7 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         &by_name,
         module_symbol.as_deref(),
         &mut references,
+        0,
     );
     references
 }
@@ -396,7 +416,11 @@ fn walk_reference_nodes(
     by_name: &BTreeMap<String, Vec<&Symbol>>,
     module_symbol: Option<&str>,
     references: &mut Vec<Reference>,
+    depth: usize,
 ) {
+    if depth >= MAX_AST_DEPTH {
+        return;
+    }
     if node.kind() == "identifier" && is_reference_identifier(node, context) {
         if let Some(name) = text_of(*node, context.content) {
             if let Some(targets) = by_name.get(name) {
@@ -419,7 +443,14 @@ fn walk_reference_nodes(
     }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
-        walk_reference_nodes(&child, context, by_name, module_symbol, references);
+        walk_reference_nodes(
+            &child,
+            context,
+            by_name,
+            module_symbol,
+            references,
+            depth + 1,
+        );
     }
 }
 

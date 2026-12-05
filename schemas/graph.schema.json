@@ -89,6 +89,7 @@
         "resolution": { "enum": ["resolved", "unresolved", "heuristic"] },
         "evidence": {
           "type": "array",
+          "minItems": 1,
           "items": { "$ref": "#/$defs/evidence" }
         }
       }

@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -12,6 +19,7 @@ jobs:
   rust:
     name: Rust workspace
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -27,17 +35,42 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
+
+      - name: Release build
+        run: cargo build --release --locked -p pcara-cli
 
       - name: Doctor
-        run: cargo run --quiet -p pcara-cli -- doctor
+        run: cargo run --quiet --locked -p pcara-cli -- doctor
 
-      - name: Scan acceptance fixture
+      - name: Scan and validate every fixture
         run: |
-          cargo run --quiet -p pcara-cli -- scan fixtures/python-basic \
-            --output target/ci-scan --allow-partial
-          cargo run --quiet -p pcara-cli -- validate target/ci-scan/snapshot.json
-          cargo run --quiet -p pcara-cli -- validate target/ci-scan/graph.json
+          set -euo pipefail
+          for fixture in python-basic typescript-basic polyglot-basic malformed; do
+            output="target/ci-scan/$fixture"
+            cargo run --quiet --locked -p pcara-cli -- scan "fixtures/$fixture" \
+              --output "$output" --allow-partial
+            cargo run --quiet --locked -p pcara-cli -- validate "$output/snapshot.json"
+            cargo run --quiet --locked -p pcara-cli -- validate "$output/graph.json"
+          done
+
+  msrv:
+    name: Minimum supported Rust (1.90)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MSRV toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.90.0"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test on MSRV
+        run: cargo test --workspace --locked

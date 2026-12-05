@@ -1,4 +1,6 @@
 [toolchain]
+# Minimum supported Rust version is 1.90 (declared in Cargo.toml).
+# CI also checks the MSRV; release builds should pin an exact patch release.
 channel = "stable"
 profile = "minimal"
 components = ["rustfmt", "clippy"]

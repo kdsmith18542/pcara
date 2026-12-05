@@ -14,9 +14,9 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 license = "Apache-2.0"
-repository = "https://github.com/polyglot-guru/pcara"
+repository = "https://github.com/kdsmith18542/pcara"
 authors = ["PCARA contributors"]
 
 [workspace.dependencies]
@@ -37,7 +37,7 @@ serde_json = "1.0"
 sha2 = "0.10"
 tempfile = "3"
 thiserror = "2.0"
-time = { version = "0.3", features = ["formatting"] }
+time = { version = "0.3", features = ["formatting", "parsing"] }
 tree-sitter = "0.27"
 tree-sitter-python = "0.25"
 tree-sitter-typescript = "0.23"
