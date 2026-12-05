@@ -24,8 +24,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           components: rustfmt, clippy
 
       - name: Cache cargo
@@ -74,3 +75,19 @@ jobs:
 
       - name: Test on MSRV
         run: cargo test --workspace --locked
+
+  v1-config:
+    name: Legacy v1 config and auth policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose profile is opt-in
+        run: |
+          set -euo pipefail
+          test "$(docker compose -f docker-compose.dev.yml config --services | wc -l)" -eq 0
+          test "$(docker compose -f docker-compose.dev.yml --profile legacy config --services | wc -l)" -eq 9
+
+      - name: JWT secret fails closed
+        run: python3 services/api-gateway/test_auth_secret.py

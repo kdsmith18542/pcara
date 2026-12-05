@@ -1,6 +1,6 @@
 [toolchain]
-# Minimum supported Rust version is 1.90 (declared in Cargo.toml).
-# CI also checks the MSRV; release builds should pin an exact patch release.
-channel = "stable"
+# Tested toolchain; minimum supported Rust version is 1.90 (Cargo.toml).
+# CI pins the same exact toolchain and separately checks the 1.90 MSRV.
+channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
