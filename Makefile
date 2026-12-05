@@ -28,13 +28,13 @@ help:
 # Start development environment
 start:
 	@echo "Starting PCARA development environment..."
-	@docker-compose -f docker-compose.dev.yml up -d --build
+	@docker-compose -f docker-compose.dev.yml --profile legacy up -d --build
 	@echo "Services started. Access frontend at http://localhost:3001"
 
 # Stop all services
 stop:
 	@echo "Stopping PCARA services..."
-	@docker-compose -f docker-compose.dev.yml down
+	@docker-compose -f docker-compose.dev.yml --profile legacy down
 
 # Run v1 tests
 test:
@@ -44,49 +44,49 @@ test:
 
 # Show logs for all services
 logs:
-	@docker-compose -f docker-compose.dev.yml logs -f
+	@docker-compose -f docker-compose.dev.yml --profile legacy logs -f
 
 # Show API Gateway logs specifically
 api-logs:
-	@docker-compose -f docker-compose.dev.yml logs -f api-gateway
+	@docker-compose -f docker-compose.dev.yml --profile legacy logs -f api-gateway
 
 # Clean everything (remove containers and volumes)
 clean:
 	@echo "Cleaning up PCARA environment..."
-	@docker-compose -f docker-compose.dev.yml down -v
+	@docker-compose -f docker-compose.dev.yml --profile legacy down -v
 	@docker system prune -f
 
 # Build all services
 build:
 	@echo "Building PCARA services..."
-	@docker-compose -f docker-compose.dev.yml build
+	@docker-compose -f docker-compose.dev.yml --profile legacy build
 
 # Connect to database shell
 db-shell:
-	@docker-compose -f docker-compose.dev.yml exec postgres psql -U pcara_user -d pcara_dev
+	@docker-compose -f docker-compose.dev.yml --profile legacy exec postgres psql -U pcara_user -d pcara_dev
 
 # Check service status
 status:
 	@echo "PCARA service status:"
 	@echo "====================="
-	@docker-compose -f docker-compose.dev.yml ps
+	@docker-compose -f docker-compose.dev.yml --profile legacy ps
 
 # Phase 1 Rust engine
 rust-build:
-	cargo build --workspace
+	cargo build --workspace --locked
 
 rust-test:
-	cargo test --workspace
+	cargo test --workspace --locked
 
 rust-fmt:
 	cargo fmt --all -- --check
 
 rust-clippy:
-	cargo clippy --workspace --all-targets -- -D warnings
+	cargo clippy --workspace --all-targets --locked -- -D warnings
 
 rust-doctor:
-	cargo run --quiet -p pcara-cli -- doctor
+	cargo run --quiet --locked -p pcara-cli -- doctor
 
 scan-demo:
-	cargo run --quiet -p pcara-cli -- scan fixtures/python-basic \
+	cargo run --quiet --locked -p pcara-cli -- scan fixtures/python-basic \
 		--output target/demo-scan --allow-partial --force

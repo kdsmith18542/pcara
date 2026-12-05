@@ -1,5 +1,9 @@
 # PCARA Port Configuration
 
+> **2026-12-05:** the v1 services are behind the `legacy` Compose profile and
+> publish only on `127.0.0.1`. Start them with
+> `docker compose -f docker-compose.dev.yml --profile legacy up`.
+
 To avoid conflicts with other projects, PCARA uses non-standard ports:
 
 ## Service Ports

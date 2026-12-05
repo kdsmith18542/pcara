@@ -1,12 +1,21 @@
 # Phase 1 status — PCARA Rust vertical slice
 
-**Status:** Implemented and verified locally; ready for gate G1 review  
-**Date:** 2026-12-04  
+**Status:** Implemented and verified locally; P0 hardening underway; gate G1 not signed
+**Date:** 2026-12-04 (hardening update 2026-12-05)
 **Scope:** `07-IMPLEMENTATION-ROADMAP.md` Phase 1 via `docs/PHASE-1-PLAN.md`  
 **Specification baseline:** pack 1.1 (`../../docs/`)  
 **Ratification note:** implementation proceeded under provisional adoption of
 ADR-0001…ADR-0006. G0 product-owner ratification is still required; this
 document records engineering evidence, not a ratification decision.
+
+> **Update 2026-12-05.** The workspace is now committed. The CI workflow is
+> committed but has not yet run on GitHub. P0 fixes applied since the original
+> evidence: optional `--output` defaulting to `./pcara-out`, canonical output
+> paths (`..`/symlink-safe), pre-write artifact validation, safe AST depth
+> limits, full-file NUL detection, MSRV corrected to Rust 1.90, and `--locked`
+> CI commands. The original test/evidence tables below remain as the
+> 2026-12-04 snapshot unless restated. See
+> [`REMAINING-WORK-AUDIT.md`](REMAINING-WORK-AUDIT.md) for open items.
 
 ## 1. What was built
 
@@ -42,7 +51,7 @@ All commands were run from `pcara/` on 2026-12-04.
 |---|---|---|
 | Format | `cargo fmt --all -- --check` | clean |
 | Lints | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed |
+| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed (now 47 after P0 hardening) |
 | Doctor | `cargo run -q -p pcara-cli -- doctor` | all checks pass |
 | Python fixture | `scan fixtures/python-basic` | 5 files, 4 analysed, 16 symbols, 3 imports, 2 refs; exit 4 because `broken.py` is partial |
 | TypeScript fixture | `scan fixtures/typescript-basic` | 6 files, 4 analysed, 16 symbols, 2 imports, 4 refs; exit 4 because `broken.ts` is partial |
@@ -130,6 +139,8 @@ about large repositories.
 - [x] Snapshot and graph validate against published schemas.
 - [x] Capability tiers are reported per language.
 - [x] `scan` works with no database, Redis, ChromaDB, Docker, network or AI.
+- [ ] CI has run on the hosted repository and is green.
+- [ ] G0/G1 decisions are recorded.
 
 ## 7. Known gaps before a 1.0 schema or G1 sign-off
 

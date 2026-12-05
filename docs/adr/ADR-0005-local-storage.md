@@ -9,7 +9,7 @@ v1 stores everything in PostgreSQL and depends on Redis and ChromaDB. The target
 
 ## Decision
 
-**Ratified.** Local mode uses:
+**Proposed.** If ratified, local mode uses:
 
 - a single SQLite database, default `<workspace>/.pcara/workspace.db`, configurable by flag or environment;
 - a content-addressed artifact directory, default `<workspace>/.pcara/artifacts/`, with objects stored under `sha256/<first-two-hex>/<full-hex>`;

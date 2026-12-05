@@ -1,16 +1,15 @@
-version: '3.8'
-
 services:
   # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
     container_name: pcara-postgres-dev
+    profiles: ["legacy"]
     environment:
       POSTGRES_DB: pcara_dev
       POSTGRES_USER: pcara_user
       POSTGRES_PASSWORD: pcara_dev_password
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init:/docker-entrypoint-initdb.d
@@ -24,8 +23,9 @@ services:
   redis:
     image: redis:7-alpine
     container_name: pcara-redis-dev
+    profiles: ["legacy"]
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -34,8 +34,9 @@ services:
   chromadb:
     image: chromadb/chroma:latest
     container_name: pcara-chromadb-dev
+    profiles: ["legacy"]
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - chromadb_data:/chroma/chroma
     environment:
@@ -48,13 +49,15 @@ services:
       context: ./services/api-gateway
       dockerfile: Dockerfile.dev
     container_name: pcara-api-gateway-dev
+    profiles: ["legacy"]
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     environment:
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
       REDIS_URL: redis://redis:6379
       CHROMA_URL: http://chromadb:8000
       GEMINI_API_KEY: ${GEMINI_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,7 +67,6 @@ services:
         condition: service_started
     volumes:
       - ./services/api-gateway:/app
-      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
   # Python Code Analyzer Worker
@@ -73,6 +75,7 @@ services:
       context: ./services/analyzers/python
       dockerfile: Dockerfile.dev
     container_name: pcara-python-analyzer-dev
+    profiles: ["legacy"]
     environment:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
@@ -90,6 +93,7 @@ services:
       context: ./services/analyzers/csharp
       dockerfile: Dockerfile.dev
     container_name: pcara-csharp-analyzer-dev
+    profiles: ["legacy"]
     environment:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
@@ -107,6 +111,7 @@ services:
       context: ./services/analyzers/javascript
       dockerfile: Dockerfile.dev
     container_name: pcara-javascript-analyzer-dev
+    profiles: ["legacy"]
     environment:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
@@ -124,6 +129,7 @@ services:
       context: ./services/polyglot-analyzer
       dockerfile: Dockerfile.dev
     container_name: pcara-polyglot-analyzer-dev
+    profiles: ["legacy"]
     environment:
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
@@ -141,8 +147,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.dev
     container_name: pcara-frontend-dev
+    profiles: ["legacy"]
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules

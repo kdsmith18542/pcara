@@ -6,7 +6,20 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("JWT_SECRET", "your-secret-key-here")
+_PLACEHOLDER_SECRETS = {
+    "",
+    "your-secret-key-here",
+    "your_jwt_secret_here",
+    "changeme",
+    "change-me",
+}
+SECRET_KEY = os.getenv("JWT_SECRET", "").strip()
+if SECRET_KEY in _PLACEHOLDER_SECRETS or len(SECRET_KEY) < 32:
+    raise RuntimeError(
+        "JWT_SECRET is unset, too short, or still a placeholder; refusing to "
+        "start the v1 API with a weak signing key. Set JWT_SECRET to a strong "
+        "random value (for example: openssl rand -hex 32)."
+    )
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 

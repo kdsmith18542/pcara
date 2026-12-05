@@ -9,8 +9,30 @@ Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
 `flock -w 7200 /tmp/opencode/compile.lock`.
 
-## 1. Verdict
+## 0. Progress update — 2026-12-05
 
+P0 execution started after the audit. Current status:
+
+| Item | Status | Evidence |
+|---|---|---|
+| P0-01 v1 baseline committed | Done | commit `08076bd` |
+| P0-02 Phase 1 committed | Done | commit `e3aaded` |
+| P0-03 CI committed | Partial | workflow committed; no hosted run yet |
+| P0-04 build contract | Partial | MSRV 1.90, fixed repo URL, `--locked`; toolchain still `stable` |
+| P0-05 CLI contract | Partial | `scan <fixture>` now defaults to `./pcara-out`; exit 3 still undefined |
+| P0-06 output canonicalization | Done | `..`/symlink/root tests pass |
+| P0-07 stack safety | Done | deep-nesting scan is partial, not a crash |
+| P0-08 pre-write validation | Done | invalid profile/date/range/target/evidence rejected |
+| P0-09 unresolved references | Open | parser still emits only resolved same-file refs |
+| P0-10 v1 profile gate | Done | `docker compose config --services` is empty by default |
+| P0-11 socket + JWT | Done (auth untested at runtime) | socket removed; JWT fails closed; ports bound to localhost |
+| P0-12 docs truth | Partial | README, status, ADR-0005, Makefile, env example updated |
+| P0-13 gate review | Open | product-owner decisions still required |
+
+Local verification after the fixes: 47 tests pass, fmt/clippy clean, all four
+fixtures scan and validate, and `doctor` passes. CI has not run on GitHub.
+
+## 1. Verdict
 | Area | State |
 |---|---|
 | Phase 0 audit | Content complete; G0 not signed |

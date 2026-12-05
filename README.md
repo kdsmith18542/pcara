@@ -23,9 +23,8 @@ cargo run -p pcara-cli -- doctor
 # Report detected languages and achieved capability tiers
 cargo run -p pcara-cli -- languages fixtures/python-basic
 
-# Write an immutable snapshot plus graph
-cargo run -p pcara-cli -- scan fixtures/python-basic \
-  --output /tmp/pcara-out --allow-partial
+# Write an immutable snapshot plus graph (defaults to ./pcara-out)
+cargo run --locked -p pcara-cli -- scan fixtures/python-basic --allow-partial
 
 # Validate an export against the published schema
 cargo run -p pcara-cli -- validate /tmp/pcara-out/snapshot.json
@@ -46,7 +45,8 @@ Scans exit `0` on success, `4` when a file was only partially analysed, `2` for
 invalid arguments/output state and `1` for execution errors. `--allow-partial`
 overrides exit `4`. Paths in exports are repository-relative POSIX paths. An
 output directory inside the repository is excluded from its own input;
-`--output` equal to the scan root is refused.
+`--output` equal to the scan root is refused. `--output` defaults to
+`./pcara-out`.
 
 Phase 1 scope and limitations are deliberate: declaration-level symbols,
 import/dependency edges and name-based same-file references; no cross-file
@@ -81,61 +81,52 @@ bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
 
 ## Quick Start
 
-### Prerequisites
-- Docker and Docker Compose
-- Git
+### Rust engine (recommended)
 
-### Development Setup
+Prerequisites: Rust 1.90 or newer (`rustup` recommended) and Git. No database,
+queue, Docker, network or AI provider is required.
 
-1. Clone the repository:
-```bash
-git clone <repository-url>
+```sh
+git clone https://github.com/kdsmith18542/pcara.git
 cd pcara
+
+cargo run --locked -p pcara-cli -- doctor
+cargo run --locked -p pcara-cli -- scan fixtures/python-basic --allow-partial
+cargo run --locked -p pcara-cli -- validate pcara-out/snapshot.json
+cargo run --locked -p pcara-cli -- validate pcara-out/graph.json
 ```
 
-2. Copy environment variables:
-```bash
+### Legacy v1 stack (opt-in)
+
+The v1 Python/Docker application is retained as migration material only. It is
+**not** the v2 analysis path and is gated behind the `legacy` Compose profile.
+It now refuses to start without a strong `JWT_SECRET`.
+
+```sh
 cp .env.example .env
+# Set JWT_SECRET in .env, for example: openssl rand -hex 32
+docker compose -f docker-compose.dev.yml --profile legacy up --build
 ```
 
-3. Edit `.env` file and add your Google Gemini API key:
-```bash
-GEMINI_API_KEY=your_api_key_here
-```
+Access: frontend http://localhost:3001, API http://localhost:8081, ChromaDB
+http://localhost:8001. The v1 analysis fan-out has known defects; see
+[`CURRENT_STATE.md`](CURRENT_STATE.md).
 
-4. Start the development environment:
-```bash
-docker-compose -f docker-compose.dev.yml up --build
-```
+### Services (legacy v1 only)
 
-5. Access the application:
-- Frontend: http://localhost:3001
-- API Gateway: http://localhost:8081
-- ChromaDB: http://localhost:8001
-
-### Services
-
-The application consists of several containerized services:
-
-- **Frontend**: React.js application with Material-UI for user interface
-- **API Gateway**: FastAPI backend handling authentication and orchestration
-- **Language Analyzers**: 
-  - Python Analyzer: Advanced Python code analysis
-  - C# Analyzer: .NET and C# codebase analysis  
-  - JavaScript Analyzer: JavaScript/TypeScript analysis with framework detection
-- **Polyglot Analyzer**: Cross-language dependency and architectural analysis (PCARA's unique feature)
-- **PostgreSQL**: Primary database for application data
-- **Redis**: Job queue and caching for distributed analysis
-- **ChromaDB**: Vector database for RAG and semantic search functionality
+- **Frontend**: React application
+- **API Gateway**: FastAPI authentication and orchestration
+- **Python / C# / JavaScript analyzers**: v1 Docker workers
+- **Polyglot Analyzer**: v1 regex cross-language heuristics
+- **PostgreSQL / Redis / ChromaDB**: v1 persistence, queue and vector store
 
 ## Architecture
 
-PCARA follows a microservices architecture with:
-- Docker containerization for all services
-- Redis-based job queue for asynchronous processing
-- PostgreSQL for structured data storage
-- ChromaDB for vector embeddings and semantic search
-- Google Gemini API for AI-powered responses
+The supported engine is a local Rust workspace: Tree-sitter parsing, normalized
+snapshot and graph exports, and a CLI that never executes repository code. The
+retained v1 stack is a Docker microservice application (PostgreSQL, Redis,
+ChromaDB, Gemini RAG) kept for migration evidence and UI/auth reuse. Do not
+deploy the legacy stack as the supported product.
 
 ## Development Workflow
 
