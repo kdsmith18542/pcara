@@ -19,7 +19,7 @@ P0 execution started after the audit. Current status:
 | P0-02 Phase 1 committed | Done | commit `e3aaded` |
 | P0-03 CI committed | Partial | workflow committed; no hosted run yet |
 | P0-04 build contract | Partial | MSRV 1.90, fixed repo URL, `--locked`; toolchain still `stable` |
-| P0-05 CLI contract | Partial | `scan <fixture>` now defaults to `./pcara-out`; exit 3 still undefined |
+| P0-05 CLI contract | Done | `scan <fixture>` defaults to `./pcara-out`; ADR-0002 reserves exit 3 |
 | P0-06 output canonicalization | Done | `..`/symlink/root tests pass |
 | P0-07 stack safety | Done | deep-nesting scan is partial, not a crash |
 | P0-08 pre-write validation | Done | invalid profile/date/range/target/evidence rejected |
