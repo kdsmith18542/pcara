@@ -136,11 +136,11 @@ pub(crate) fn symbol_id(
     path: &str,
     kind: SymbolKind,
     qualified_name: &str,
-    start_byte: usize,
+    ordinal: usize,
 ) -> String {
     stable_id(
         "symbol",
-        &[path, kind.as_str(), qualified_name, &start_byte.to_string()],
+        &[path, kind.as_str(), qualified_name, &ordinal.to_string()],
     )
 }
 
@@ -148,16 +148,13 @@ pub(crate) fn dependency_id(
     path: &str,
     kind: DependencyKind,
     target: &str,
-    start_byte: usize,
+    ordinal: usize,
 ) -> String {
-    stable_id(
-        "dep",
-        &[path, kind.as_str(), target, &start_byte.to_string()],
-    )
+    stable_id("dep", &[path, kind.as_str(), target, &ordinal.to_string()])
 }
 
-pub(crate) fn reference_id(path: &str, name: &str, start_byte: usize) -> String {
-    stable_id("ref", &[path, name, &start_byte.to_string()])
+pub(crate) fn reference_id(path: &str, name: &str, ordinal: usize) -> String {
+    stable_id("ref", &[path, name, &ordinal.to_string()])
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -172,9 +169,10 @@ pub(crate) fn make_symbol(
     node: Node<'_>,
     signature: Option<String>,
     exported: Option<bool>,
+    ordinal: usize,
 ) -> Symbol {
     Symbol {
-        symbol_id: symbol_id(path, kind, qualified_name, node.start_byte()),
+        symbol_id: symbol_id(path, kind, qualified_name, ordinal),
         file_id: file_id.to_string(),
         language: language.to_string(),
         kind,
@@ -195,9 +193,10 @@ pub(crate) fn make_dependency(
     target: &str,
     kind: DependencyKind,
     node: Node<'_>,
+    ordinal: usize,
 ) -> Dependency {
     Dependency {
-        dependency_id: dependency_id(path, kind, target, node.start_byte()),
+        dependency_id: dependency_id(path, kind, target, ordinal),
         source_file_id: file_id.to_string(),
         target: target.to_string(),
         target_file_id: None,

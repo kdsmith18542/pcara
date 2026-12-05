@@ -404,6 +404,59 @@ fn empty_profile_is_rejected_as_a_usage_error() {
 }
 
 #[test]
+fn symbol_and_import_ids_survive_line_shifts() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("create repo");
+    let source = "import os\n\ndef first():\n    return 1\n";
+    fs::write(repo.join("app.py"), source).expect("write source");
+
+    let scan = |output: &Path| {
+        let result = pcara()
+            .arg("scan")
+            .arg(&repo)
+            .arg("--output")
+            .arg(output)
+            .output()
+            .expect("run scan");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        read_json(&output.join("snapshot.json"))
+    };
+
+    let first = scan(&temp.path().join("out1"));
+    fs::write(repo.join("app.py"), format!("# shifted\n\n\n{source}")).expect("rewrite source");
+    let second = scan(&temp.path().join("out2"));
+
+    let symbol_id = |snapshot: &serde_json::Value| {
+        snapshot["symbols"]
+            .as_array()
+            .expect("symbols")
+            .iter()
+            .find(|symbol| symbol["qualified_name"] == "app.first")
+            .and_then(|symbol| symbol["symbol_id"].as_str())
+            .expect("first symbol")
+            .to_string()
+    };
+    let dependency_id = |snapshot: &serde_json::Value| {
+        snapshot["imports"]
+            .as_array()
+            .expect("imports")
+            .iter()
+            .find(|dependency| dependency["target"] == "os")
+            .and_then(|dependency| dependency["dependency_id"].as_str())
+            .expect("os import")
+            .to_string()
+    };
+
+    assert_eq!(symbol_id(&first), symbol_id(&second));
+    assert_eq!(dependency_id(&first), dependency_id(&second));
+}
+
+#[test]
 fn deeply_nested_source_is_partial_not_a_crash() {
     let temp = tempfile::tempdir().expect("temp dir");
     let repo = temp.path().join("repo");

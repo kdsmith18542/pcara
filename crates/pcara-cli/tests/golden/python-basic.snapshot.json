@@ -137,7 +137,7 @@
       "target_file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29"
     },
     {
-      "dependency_id": "dep:sha256:5b7d1c079674391c0fef9ff26d7042dacab4e89ef550e79d282d8f9a5538fb3e",
+      "dependency_id": "dep:sha256:a7ac5e0fa0024f3d31608f66065b1aa88b8b60951486592b77fc5e762a33c2b9",
       "evidence": {
         "method": "tree-sitter",
         "parser": "tree-sitter-python",
@@ -272,7 +272,7 @@
         "parser_version": "0.25.0"
       },
       "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
-      "from_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "from_symbol_id": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af",
       "name": "User",
       "range": {
         "end_byte": 239,
@@ -282,9 +282,9 @@
         "start_column": 19,
         "start_line": 15
       },
-      "reference_id": "ref:sha256:283c5f9855d6000f70925f3d54f7b90e983a416b2b077bc7ef65600340e76cea",
+      "reference_id": "ref:sha256:41249426c5a6189685f15f53b26e786aaa0051632e9be5f042c815209d91f9e5",
       "resolution": "heuristic",
-      "target_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+      "target_symbol_id": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c"
     },
     {
       "evidence": {
@@ -293,7 +293,7 @@
         "parser_version": "0.25.0"
       },
       "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
-      "from_symbol_id": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a",
+      "from_symbol_id": "symbol:sha256:4b5cf37ffe8f8b96391ff273c637a5992857c90108a608ee569c98bdf577904c",
       "name": "User",
       "range": {
         "end_byte": 357,
@@ -303,9 +303,9 @@
         "start_column": 25,
         "start_line": 21
       },
-      "reference_id": "ref:sha256:e68b3e98d1c75f275eb977c537ac4142c87742147f5c613842baddbf4e8c6230",
+      "reference_id": "ref:sha256:3496d4730ee2a60e4a14dc932053eb2e559f7d649dd8c6d870839728dff4519b",
       "resolution": "heuristic",
-      "target_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+      "target_symbol_id": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c"
     }
   ],
   "repository": {
@@ -411,7 +411,7 @@
         "start_line": 3
       },
       "signature": null,
-      "symbol_id": "symbol:sha256:e6b8848dcc1f6a93ef4a3cf3d100caf8f1e136665e392a78b8806c2d28b9e729"
+      "symbol_id": "symbol:sha256:eb44e85afa55dc8db748ae3343f42cccda1f64a9884f00e3a728a6c77443f5cd"
     },
     {
       "evidence": {
@@ -459,7 +459,7 @@
         "start_line": 3
       },
       "signature": null,
-      "symbol_id": "symbol:sha256:16cea6dabf377e0cfe3e82753201479bebd4927359eb08ea6b12274699c5b389"
+      "symbol_id": "symbol:sha256:e222054e32e4051ea98a3945041acfd32ceb695fff05753cd07066b1fc54f4a2"
     },
     {
       "evidence": {
@@ -483,7 +483,7 @@
         "start_line": 6
       },
       "signature": "class User:",
-      "symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+      "symbol_id": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c"
     },
     {
       "evidence": {
@@ -496,7 +496,7 @@
       "kind": "method",
       "language": "python",
       "name": "__init__",
-      "parent_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "parent_symbol_id": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c",
       "qualified_name": "pkg.models.User.__init__",
       "range": {
         "end_byte": 146,
@@ -507,7 +507,7 @@
         "start_line": 7
       },
       "signature": "def __init__(self, name: str):",
-      "symbol_id": "symbol:sha256:f64f595d94a7b0dab12da95f72562ef3c522a7345885a66b003cd88c0a507e68"
+      "symbol_id": "symbol:sha256:62cfd6c5b4bda3e49d701db2cf33005353ea50be7f5fa19eacea785b4bf7ee70"
     },
     {
       "evidence": {
@@ -520,7 +520,7 @@
       "kind": "method",
       "language": "python",
       "name": "display",
-      "parent_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "parent_symbol_id": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c",
       "qualified_name": "pkg.models.User.display",
       "range": {
         "end_byte": 202,
@@ -531,7 +531,7 @@
         "start_line": 10
       },
       "signature": "def display(self) -> str:",
-      "symbol_id": "symbol:sha256:2e8b792c13055d29434a124d589d6a69aa2f0d2c78151bc06b486bbe48801d2a"
+      "symbol_id": "symbol:sha256:5164941815903fe819cde557b9a7b30c88c9071dcfbb9a4d9771db9dedca9f0f"
     },
     {
       "evidence": {
@@ -555,7 +555,7 @@
         "start_line": 14
       },
       "signature": "class Team:",
-      "symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746"
+      "symbol_id": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af"
     },
     {
       "evidence": {
@@ -568,7 +568,7 @@
       "kind": "variable",
       "language": "python",
       "name": "members",
-      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "parent_symbol_id": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af",
       "qualified_name": "pkg.models.Team.members",
       "range": {
         "end_byte": 228,
@@ -579,7 +579,7 @@
         "start_line": 15
       },
       "signature": "members: list[User]",
-      "symbol_id": "symbol:sha256:33093cebad3f8dd401086771ae988f36f29ec528b36f80b27c56ae21a58b7005"
+      "symbol_id": "symbol:sha256:b7c07baf76e45afa0a0180e0b3e073640c747dc88c7257915b1678b626fb0d19"
     },
     {
       "evidence": {
@@ -592,7 +592,7 @@
       "kind": "method",
       "language": "python",
       "name": "__init__",
-      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "parent_symbol_id": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af",
       "qualified_name": "pkg.models.Team.__init__",
       "range": {
         "end_byte": 327,
@@ -603,7 +603,7 @@
         "start_line": 17
       },
       "signature": "def __init__(self, name: str):",
-      "symbol_id": "symbol:sha256:87b967dcc146b1847729ecc0c4c3ef29feefd280f92c5714692773a837b51f05"
+      "symbol_id": "symbol:sha256:e79410b72dfb26368ea818420860fa3800d4f8ae862ce9fbd57ae483469af61d"
     },
     {
       "evidence": {
@@ -616,7 +616,7 @@
       "kind": "method",
       "language": "python",
       "name": "add",
-      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "parent_symbol_id": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af",
       "qualified_name": "pkg.models.Team.add",
       "range": {
         "end_byte": 401,
@@ -627,7 +627,7 @@
         "start_line": 21
       },
       "signature": "def add(self, user: User) -> None:",
-      "symbol_id": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a"
+      "symbol_id": "symbol:sha256:4b5cf37ffe8f8b96391ff273c637a5992857c90108a608ee569c98bdf577904c"
     },
     {
       "evidence": {
@@ -675,7 +675,7 @@
         "start_line": 5
       },
       "signature": "def load_team(name: str) -> Team:",
-      "symbol_id": "symbol:sha256:4585f5e4c258232e1ac2651e02d5a8368b5cff3a9c3d4cc180e22af6f7efabeb"
+      "symbol_id": "symbol:sha256:188d6b8967683b562d62334205002897606f0f5e793dd549caa72e91a377e757"
     },
     {
       "evidence": {
@@ -699,7 +699,7 @@
         "start_line": 11
       },
       "signature": "def env_name() -> str:",
-      "symbol_id": "symbol:sha256:d826592f14d6d2b3ebacd88a5a263677da2349805040d3f4a76b27fd3028b378"
+      "symbol_id": "symbol:sha256:4b1a43d59d3e3103524f8771e4aa8fb99e6f08f1139ba252a3759fc5490bfa0d"
     }
   ]
 }

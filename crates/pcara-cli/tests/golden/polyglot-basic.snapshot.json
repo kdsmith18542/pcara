@@ -330,7 +330,7 @@
         "start_line": 4
       },
       "signature": "def create_order(order_id: str) -> Order:",
-      "symbol_id": "symbol:sha256:5fe95e85254f3713301e058baebe0102dfa6014ac3852568b8dcaf1230bb53c3"
+      "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c"
     },
     {
       "evidence": {
@@ -402,7 +402,7 @@
         "start_line": 2
       },
       "signature": "def __init__(self, order_id: str, status: str):",
-      "symbol_id": "symbol:sha256:f09497b3197141920dc7a12a94cc6540d71bf4e979c90be809afac662547bda4"
+      "symbol_id": "symbol:sha256:c844819998a44e9791fba9254b271114a6921df9d5cf0f177e0def50ff303872"
     },
     {
       "evidence": {
@@ -450,7 +450,7 @@
         "start_line": 3
       },
       "signature": "async function fetchOrder(orderId: string): Promise<Order>",
-      "symbol_id": "symbol:sha256:397e76a0a33d98b4029488cbc96b8a0b73de76a384f1aa252a97aadfa4efade3"
+      "symbol_id": "symbol:sha256:fb253425fac9e212ce62b4a7f082e9679263716144385794fcae94f16f267932"
     },
     {
       "evidence": {
@@ -498,7 +498,7 @@
         "start_line": 1
       },
       "signature": "interface Order",
-      "symbol_id": "symbol:sha256:d86ab615f4a98341a41ded1a1adf461355f713a6e0324da3e085384c57ab4597"
+      "symbol_id": "symbol:sha256:70862c76a3495bd79aa945953eb3a91580483838ffdb9b663cff214fe45ed425"
     }
   ]
 }

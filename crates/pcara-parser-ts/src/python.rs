@@ -63,6 +63,7 @@ impl Parser for PythonParser {
             root,
             None,
             None,
+            0,
         );
 
         let mut context = Context {
@@ -195,6 +196,11 @@ fn visit_class(
         return;
     };
     let qualified = qualify(context.module, parents, name);
+    let ordinal = context
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Class && symbol.qualified_name == qualified)
+        .count();
     let symbol = make_symbol(
         context.path,
         context.file_id,
@@ -206,6 +212,7 @@ fn visit_class(
         *node,
         signature_of(*node, context.content, "body"),
         None,
+        ordinal,
     );
     let symbol_id = symbol.symbol_id.clone();
     context
@@ -246,6 +253,11 @@ fn visit_function(
         SymbolKind::Function
     };
     let qualified = qualify(context.module, parents, name);
+    let ordinal = context
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.kind == kind && symbol.qualified_name == qualified)
+        .count();
     let symbol = make_symbol(
         context.path,
         context.file_id,
@@ -257,6 +269,7 @@ fn visit_function(
         *node,
         signature_of(*node, context.content, "body"),
         None,
+        ordinal,
     );
     let symbol_id = symbol.symbol_id.clone();
     context
@@ -306,6 +319,11 @@ fn visit_assignment(
                 .and_then(|bytes| std::str::from_utf8(bytes).ok())
         })
         .map(|text| text.trim().to_string());
+    let ordinal = context
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Variable && symbol.qualified_name == qualified)
+        .count();
     let symbol = make_symbol(
         context.path,
         context.file_id,
@@ -317,6 +335,7 @@ fn visit_assignment(
         left,
         signature,
         None,
+        ordinal,
     );
     context
         .declaration_ranges
@@ -375,6 +394,11 @@ fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, no
     if !context.seen_imports.insert(key) {
         return;
     }
+    let ordinal = context
+        .imports
+        .iter()
+        .filter(|dependency| dependency.kind == kind && dependency.target == target)
+        .count();
     context.imports.push(make_dependency(
         context.path,
         context.file_id,
@@ -382,6 +406,7 @@ fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, no
         target,
         kind,
         node,
+        ordinal,
     ));
 }
 
@@ -399,12 +424,14 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         .map(|symbol| symbol.symbol_id.clone());
 
     let mut references = Vec::new();
+    let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
     walk_reference_nodes(
         root,
         context,
         &by_name,
         module_symbol.as_deref(),
         &mut references,
+        &mut name_counts,
         0,
     );
     references
@@ -416,6 +443,7 @@ fn walk_reference_nodes(
     by_name: &BTreeMap<String, Vec<&Symbol>>,
     module_symbol: Option<&str>,
     references: &mut Vec<Reference>,
+    name_counts: &mut BTreeMap<String, usize>,
     depth: usize,
 ) {
     if depth >= MAX_AST_DEPTH {
@@ -427,8 +455,11 @@ fn walk_reference_nodes(
                 if targets.len() == 1 {
                     let target = targets[0];
                     let from = enclosing_symbol(node, context).or(module_symbol);
+                    let count = name_counts.entry(name.to_string()).or_insert(0);
+                    let ordinal = *count;
+                    *count += 1;
                     references.push(Reference {
-                        reference_id: reference_id(context.path, name, node.start_byte()),
+                        reference_id: reference_id(context.path, name, ordinal),
                         file_id: context.file_id.to_string(),
                         from_symbol_id: from.map(str::to_string),
                         target_symbol_id: Some(target.symbol_id.clone()),
@@ -449,6 +480,7 @@ fn walk_reference_nodes(
             by_name,
             module_symbol,
             references,
+            name_counts,
             depth + 1,
         );
     }

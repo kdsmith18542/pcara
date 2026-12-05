@@ -51,7 +51,7 @@ All commands were run from `pcara/` on 2026-12-04.
 |---|---|---|
 | Format | `cargo fmt --all -- --check` | clean |
 | Lints | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed (now 50 after P0/P1 hardening) |
+| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed (now 51 after P0/P1 hardening) |
 | Doctor | `cargo run -q -p pcara-cli -- doctor` | all checks pass |
 | Python fixture | `scan fixtures/python-basic` | 5 files, 4 analysed, 16 symbols, 3 imports, 2 refs; exit 4 because `broken.py` is partial |
 | TypeScript fixture | `scan fixtures/typescript-basic` | 6 files, 4 analysed, 16 symbols, 2 imports, 4 refs; exit 4 because `broken.ts` is partial |
@@ -81,7 +81,9 @@ only when a contract change is intentional.
 - categorical confidence, explicit resolution state and evidence on every edge.
 
 Repository-relative POSIX paths only. Line/column are 1-based; byte offsets are
-0-based. IDs are SHA-256-derived from stable identity inputs. `snapshot_id`
+0-based. IDs are SHA-256-derived from stable identity inputs. Symbol, import and
+reference IDs use path, kind/name and occurrence ordinal rather than byte
+offsets, so inserting lines does not change unrelated identities. `snapshot_id`
 covers sorted file paths and content hashes, engine version and profile;
 timestamps and host paths are excluded.
 
