@@ -1,6 +1,13 @@
 # PCARA v2: Unified Polyglot Analysis Engine
 ## Technical Specification
 
+> **Status:** directional note, not an implementation plan. This document
+> assumes existing Go/Rust microservices that are not present in the repository
+> (v1 is Python/Node/C#). The authoritative target and migration rules are in
+> [`../../docs/`](../../docs/) and the Phase 0 audit is in
+> [`../CURRENT_STATE.md`](../CURRENT_STATE.md). Do not treat this note as
+> evidence that any v2 component already exists.
+
 ### 1. Executive Summary
 PCARA (Polyglot Codebase Analyzer and Refactor Assistant) is transitioning from a distributed microservices model to a **Single Unified Library/Binary**. This shift optimizes for deterministic analysis, local-first performance, and zero-cost scaling. By focusing on the "connective tissue" between programming languages (FFI, APIs, shared headers), PCARA fills a critical gap in the static analysis market currently ignored by single-language tools.
 
