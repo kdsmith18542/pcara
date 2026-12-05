@@ -105,11 +105,15 @@ fn truncate(value: &str, max_chars: usize) -> String {
 
 /// Python-style dotted module name for a repository-relative path.
 pub(crate) fn module_name(path: &str) -> String {
-    let without_extension = path
-        .strip_suffix(".tsx")
-        .or_else(|| path.strip_suffix(".ts"))
-        .or_else(|| path.strip_suffix(".py"))
-        .unwrap_or(path);
+    let lower = path.to_ascii_lowercase();
+    let extension_len = if lower.ends_with(".tsx") {
+        4
+    } else if lower.ends_with(".ts") || lower.ends_with(".py") {
+        3
+    } else {
+        0
+    };
+    let without_extension = &path[..path.len() - extension_len];
     let dotted = without_extension.replace('/', ".");
     if let Some(parent) = dotted.strip_suffix(".__init__") {
         parent.to_string()
@@ -251,4 +255,26 @@ pub(crate) fn unquote(value: &str) -> String {
         trimmed
     };
     without_quotes.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_names_strip_extensions_case_insensitively() {
+        assert_eq!(module_name("pkg/service.py"), "pkg.service");
+        assert_eq!(module_name("pkg/SERVICE.PY"), "pkg.SERVICE");
+        assert_eq!(module_name("pkg/__init__.py"), "pkg");
+        assert_eq!(module_name("src/App.tsx"), "src.App");
+    }
+
+    #[test]
+    fn source_text_rejects_nul_after_the_first_8kb() {
+        let mut content = vec![b'a'; 9_000];
+        content.push(0);
+        assert!(source_text(&content)
+            .expect_err("NUL must be rejected")
+            .contains("NUL"));
+    }
 }

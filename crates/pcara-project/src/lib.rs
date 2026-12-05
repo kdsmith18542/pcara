@@ -367,6 +367,7 @@ pub fn discover(
         let content_sha256 = sha256_hex(&content);
         let language = detect(&relative);
         let filename = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let generated = is_generated(&filename, &relative);
 
         files.push(DiscoveredFile {
             relative_path: relative,
@@ -375,7 +376,7 @@ pub fn discover(
             content_sha256,
             size_bytes,
             language,
-            generated: Some(is_generated(&filename, &entry.path().to_string_lossy())),
+            generated: Some(generated),
             vendored: is_vendored(&filename),
         });
     }
@@ -498,8 +499,13 @@ fn repository_identity(root: &Path, root_name: String) -> RepositoryIdentity {
 
 /// Read a Git revision without invoking Git. Supports a normal `.git`
 /// directory, a `.git` file (worktree/submodule) and packed refs. Dirty state
-/// is intentionally unknown in Phase 1.
+/// is intentionally unknown in Phase 1. Only the scan root is inspected so
+/// fixtures inside a larger repository keep deterministic snapshots.
 fn git_revision(root: &Path) -> Option<String> {
+    git_revision_at(root)
+}
+
+fn git_revision_at(root: &Path) -> Option<String> {
     let dot_git = root.join(".git");
     let git_dir = if dot_git.is_dir() {
         dot_git
@@ -654,6 +660,28 @@ mod tests {
                 .iter()
                 .any(|exclusion| exclusion.path == "large.py"
                     && exclusion.reason.contains("max size"))
+        );
+    }
+
+    #[test]
+    fn generated_detection_uses_repository_relative_paths() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path().join("generated").join("repo");
+        write(&root.join("app.py"), "x = 1\n");
+        write(&root.join("src/generated/api.py"), "x = 2\n");
+
+        let project = discover(&root, &DiscoveryConfig::default()).expect("discover");
+        let generated: Vec<(&str, Option<bool>)> = project
+            .files
+            .iter()
+            .map(|file| (file.relative_path.as_str(), file.generated))
+            .collect();
+        assert_eq!(
+            generated,
+            vec![
+                ("app.py", Some(false)),
+                ("src/generated/api.py", Some(true))
+            ]
         );
     }
 }

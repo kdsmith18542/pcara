@@ -52,7 +52,7 @@ impl ValidationReport {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
-    #[error("cannot write {path}: {source}")]
+    #[error("I/O error for {path}: {source}")]
     Io {
         path: PathBuf,
         #[source]

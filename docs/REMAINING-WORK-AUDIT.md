@@ -29,7 +29,7 @@ P0 execution started after the audit. Current status:
 | P0-12 docs truth | Partial | README, status, ADR-0005, Makefile, env example updated |
 | P0-13 gate review | Open | product-owner decisions still required |
 
-Local verification after the fixes: 47 tests pass, fmt/clippy clean, all four
+Local verification after the fixes: 50 tests pass, fmt/clippy clean, all four
 fixtures scan and validate, and `doctor` passes. CI has not run on GitHub.
 
 ## 1. Verdict

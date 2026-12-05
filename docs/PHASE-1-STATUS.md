@@ -51,7 +51,7 @@ All commands were run from `pcara/` on 2026-12-04.
 |---|---|---|
 | Format | `cargo fmt --all -- --check` | clean |
 | Lints | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed (now 47 after P0 hardening) |
+| Unit/golden/determinism tests | `cargo test --workspace` | 37 passed, 0 failed (now 50 after P0/P1 hardening) |
 | Doctor | `cargo run -q -p pcara-cli -- doctor` | all checks pass |
 | Python fixture | `scan fixtures/python-basic` | 5 files, 4 analysed, 16 symbols, 3 imports, 2 refs; exit 4 because `broken.py` is partial |
 | TypeScript fixture | `scan fixtures/typescript-basic` | 6 files, 4 analysed, 16 symbols, 2 imports, 4 refs; exit 4 because `broken.ts` is partial |
