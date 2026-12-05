@@ -1,4 +1,8 @@
-# PCARA - Polyglot Codebase Analyzer & Refactor Assistant
+# Polyglot.Guru — PCARA engine
+
+PCARA (Polyglot Codebase Analyzer & Refactor Assistant) is the local analysis
+engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
+is Phase 3 work; the engine and repository retain the PCARA name.
 
 > **Status (2026-12-04): Phase 1 Rust engine implemented.** The repository now
 > contains the v1 Python/Docker application **and** the new Rust workspace

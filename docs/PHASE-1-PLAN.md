@@ -91,7 +91,7 @@ These fields are the minimum; names may change before the 1.0 schema, but the sh
 
 ### 3.5 Graph
 
-`nodes` (one per file and symbol, with stable IDs and labels) and `edges` (`contains`, `imports`, `declares`, `references` where available). Every edge has `edge_id`, `source`, `target`, `kind`, `confidence`, `evidence`. Unresolved reference edges are emitted as `unresolved`, never silently dropped.
+`nodes` (one per file and symbol, with stable IDs and labels) and `edges` (`contains`, `imports`, `declares`, `references` where available). Every edge has `edge_id`, `source`, `target`, `kind`, `confidence`, `evidence`. **Phase 1 amendment (2026-12-05):** reference edges are emitted only when a same-file target is unambiguous. Unresolved references are not emitted; the omission is declared in snapshot `limitations`. A cross-file resolver and an explicit unresolved-reference model are Phase 2 deliverables. This supersedes the earlier draft expectation that unresolved edges would be emitted in Phase 1.
 
 ### 3.6 Determinism
 

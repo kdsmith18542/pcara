@@ -1,6 +1,6 @@
 # ADR-0002 — CLI contract
 
-**Status:** Proposed (Phase 0, 2026-12-03) — pending G0 ratification  
+**Status:** Accepted (2026-12-05) — G0 ratified  
 **Related:** `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §5; `../07-IMPLEMENTATION-ROADMAP.md` Phases 1–3
 
 ## Context

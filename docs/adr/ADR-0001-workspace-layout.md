@@ -1,6 +1,6 @@
 # ADR-0001 — Workspace layout and non-destructive migration
 
-**Status:** Proposed (Phase 0, 2026-12-03) — pending G0 ratification  
+**Status:** Accepted (2026-12-05) — G0 ratified  
 **Supersedes:** none  
 **Related:** specification pack ADR-002, ADR-003, ADR-007; `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §2
 

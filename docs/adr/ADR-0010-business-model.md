@@ -1,6 +1,6 @@
 # ADR-0010 — Business model decision memo
 
-**Status:** Proposed (Phase 0, 2026-12-03) — **not ratified**  
+**Status:** Accepted as direction (2026-12-05) — recommendation A + selective D; hosted monetization deferred; open questions remain for Phase 9  
 **Related:** specification pack ADR-010; `../01-MASTER-SPECIFICATION.md` §1.1; `../07-IMPLEMENTATION-ROADMAP.md` Phase 9
 
 ## Context

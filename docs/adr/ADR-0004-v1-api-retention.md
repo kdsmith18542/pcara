@@ -1,6 +1,6 @@
 # ADR-0004 — v1 API and frontend retention
 
-**Status:** Proposed (Phase 0, 2026-12-03) — pending G0 ratification  
+**Status:** Accepted (2026-12-05) — G0 ratified  
 **Related:** specification pack ADR-003; `../07-IMPLEMENTATION-ROADMAP.md` Phase 3
 
 ## Context

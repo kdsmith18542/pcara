@@ -17,19 +17,23 @@ P0 execution started after the audit. Current status:
 |---|---|---|
 | P0-01 v1 baseline committed | Done | commit `08076bd` |
 | P0-02 Phase 1 committed | Done | commit `e3aaded` |
-| P0-03 CI committed | Partial | workflow committed; no hosted run yet |
-| P0-04 build contract | Partial | MSRV 1.90, fixed repo URL, `--locked`; toolchain still `stable` |
+| P0-03 CI committed | Partial | workflow committed; hosted run pending |
+| P0-04 build contract | Done | toolchain pinned to 1.100.1; MSRV 1.90 job; `--locked` |
 | P0-05 CLI contract | Done | `scan <fixture>` defaults to `./pcara-out`; ADR-0002 reserves exit 3 |
 | P0-06 output canonicalization | Done | `..`/symlink/root tests pass |
 | P0-07 stack safety | Done | deep-nesting scan is partial, not a crash |
 | P0-08 pre-write validation | Done | invalid profile/date/range/target/evidence rejected |
-| P0-09 unresolved references | Open | parser still emits only resolved same-file refs |
+| P0-09 unresolved references | Done — contract amended | Phase 1 defers unresolved emission to Phase 2 and declares it in snapshot limitations (2026-12-05) |
 | P0-10 v1 profile gate | Done | `docker compose config --services` is empty by default |
-| P0-11 socket + JWT | Done (auth untested at runtime) | socket removed; JWT fails closed; ports bound to localhost |
-| P0-12 docs truth | Partial | README, status, ADR-0005, Makefile, env example updated |
-| P0-13 gate review | Open | product-owner decisions still required |
+| P0-11 socket + JWT | Done | socket removed; JWT fail-closed with runtime test; ports bound to localhost |
+| P0-12 docs truth | Done | README, status, ADRs, Makefile, env example, branding updated |
+| P0-13 gate review | G0 passed; G1 conditional | `docs/G0-G1-REVIEW.md`; hosted CI still pending |
+| P1-01 stable semantic IDs | Done | IDs use path/kind/qualified-name/ordinal; line-shift regression test added |
+| P1-04 validator hardening | Partial | dates, ranges, evidence and pre-write validation done; cross-artifact checks pending |
+| P1-05 generated detection | Done | repository-relative path test added |
+| P1-06 edge semantics | Partial | full-file NUL, uppercase module names and error wording fixed; byte columns/subdir VCS remain |
 
-Local verification after the fixes: 50 tests pass, fmt/clippy clean, all four
+Local verification after the fixes: 51 tests pass, fmt/clippy clean, all four
 fixtures scan and validate, and `doctor` passes. CI has not run on GitHub.
 
 ## 1. Verdict
@@ -174,7 +178,7 @@ V1-03, V1-04, V1-05, P0-10, P0-11. Do not archive v1 until Phase 3 parity
 | D-02 | Ratify/reject ADR-0010 business model. | Product owner | G0/Phase 9 |
 | D-03 | SQLite local store: Phase 1, Phase 2, or deferred? | Architecture | P1-09 |
 | D-04 | `--output` optional? Exit 3 semantics? | Product owner + Rust | P0-05 |
-| D-05 | Unresolved references: emit edges or amend contract? | Architecture | P0-09 |
+| D-05 | Unresolved references: emit edges or amend contract? | Architecture | Resolved 2026-12-05: defer to Phase 2; Phase 1 limitation is explicit |
 | D-06 | Schema 1.0 timing; one contract package or separate finding/extension packages? | Architecture | P2/P3 |
 | D-07 | Branding/domain: Polyglot.Guru vs PCARA; canonical repo URL; schema `$id` domain. | Product owner | P0-12 |
 | D-08 | Hosted control plane: FastAPI vs .NET; REST vs gRPC; event broker; artifact store. | Architecture | Phase 3/9 |
@@ -190,7 +194,7 @@ V1-03, V1-04, V1-05, P0-10, P0-11. Do not archive v1 until Phase 3 parity
 | `pcara scan <fixture>` | Fails; `--output` is required. |
 | Parse errors do not panic | False; deep nesting aborts with stack overflow (exit 134). |
 | Output equal to root/self-ingestion is prevented | Bypassed by `..` and symlink aliases. |
-| Unresolved references are never dropped | False; they are dropped in `pcara-graph`. |
+| Unresolved references are never dropped | Superseded 2026-12-05: Phase 1 contract now defers unresolved references to Phase 2 and declares the limitation in the snapshot. |
 | Capability tiers are achieved | Static, not scan-derived; failed files can still report syntax support. |
 | ADR-0005 ratified | Contradictory text; no SQLite implementation. |
 | v1 is not on the v2 path | True by intent, false in default operation: Compose still starts it first. |

@@ -1,6 +1,6 @@
 # ADR-0006 — Output schemas and versioning
 
-**Status:** Proposed (Phase 0, 2026-12-03) — pending G0 ratification  
+**Status:** Accepted (2026-12-05) — G0 ratified  
 **Related:** `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §6; `../06-SHARED-CONTRACTS-INTEGRATION.md` §3, §5
 
 ## Context

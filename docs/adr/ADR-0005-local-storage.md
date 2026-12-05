@@ -1,6 +1,6 @@
 # ADR-0005 — Local workspace storage
 
-**Status:** Proposed (Phase 0, 2026-12-03) — recommends ratification of specification pack ADR-009  
+**Status:** Accepted (2026-12-05) — G0 ratified; SQLite implementation scoped to Phase 2  
 **Related:** `../01-MASTER-SPECIFICATION.md` ADR-009; `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §6; `../06-SHARED-CONTRACTS-INTEGRATION.md` §5
 
 ## Context
@@ -9,7 +9,7 @@ v1 stores everything in PostgreSQL and depends on Redis and ChromaDB. The target
 
 ## Decision
 
-**Proposed.** If ratified, local mode uses:
+**Accepted.** Phase 1 remains stateless (exports only); the SQLite workspace is implemented with Phase 2 incremental analysis. Local mode will use:
 
 - a single SQLite database, default `<workspace>/.pcara/workspace.db`, configurable by flag or environment;
 - a content-addressed artifact directory, default `<workspace>/.pcara/artifacts/`, with objects stored under `sha256/<first-two-hex>/<full-hex>`;
@@ -24,7 +24,7 @@ Additional rules:
 
 1. `.pcara/` is git-ignored by default. It may contain absolute paths and caches, but published exports must use repository-relative POSIX paths.
 2. No secrets, API keys or credentials are written to the workspace. Provider keys come from the environment or OS keychain (specification pack ADR-008).
-3. `pcara doctor` verifies the workspace is writable, the schema version is supported, and the artifact directory is consistent.
+3. In Phase 2, `pcara doctor` verifies the workspace is writable, the schema version is supported, and the artifact directory is consistent.
 4. SQLite is a cache/index, not a second source of truth for published contracts. A corrupt workspace can be discarded and rebuilt by scanning the repository again.
 5. Encryption at rest is out of scope for Phase 1. If hosted/team mode requires it, add it through a separate ADR rather than assuming SQLCipher.
 
