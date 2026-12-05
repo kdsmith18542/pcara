@@ -17,7 +17,7 @@ P0 execution started after the audit. Current status:
 |---|---|---|
 | P0-01 v1 baseline committed | Done | commit `08076bd` |
 | P0-02 Phase 1 committed | Done | commit `e3aaded` |
-| P0-03 CI committed | Partial | workflow committed; hosted run pending |
+| P0-03 CI committed | Done | hosted run 47562189644 green (Rust, MSRV, v1 config/auth) |
 | P0-04 build contract | Done | toolchain pinned to 1.100.1; MSRV 1.90 job; `--locked` |
 | P0-05 CLI contract | Done | `scan <fixture>` defaults to `./pcara-out`; ADR-0002 reserves exit 3 |
 | P0-06 output canonicalization | Done | `..`/symlink/root tests pass |
@@ -27,14 +27,16 @@ P0 execution started after the audit. Current status:
 | P0-10 v1 profile gate | Done | `docker compose config --services` is empty by default |
 | P0-11 socket + JWT | Done | socket removed; JWT fail-closed with runtime test; ports bound to localhost |
 | P0-12 docs truth | Done | README, status, ADRs, Makefile, env example, branding updated |
-| P0-13 gate review | G0 passed; G1 conditional | `docs/G0-G1-REVIEW.md`; hosted CI still pending |
+| P0-13 gate review | Done | G0 passed; G1 passed 2026-12-05; see `docs/G0-G1-REVIEW.md` |
 | P1-01 stable semantic IDs | Done | IDs use path/kind/qualified-name/ordinal; line-shift regression test added |
 | P1-04 validator hardening | Partial | dates, ranges, evidence and pre-write validation done; cross-artifact checks pending |
 | P1-05 generated detection | Done | repository-relative path test added |
 | P1-06 edge semantics | Partial | full-file NUL, uppercase module names and error wording fixed; byte columns/subdir VCS remain |
 
 Local verification after the fixes: 51 tests pass, fmt/clippy clean, all four
-fixtures scan and validate, and `doctor` passes. CI has not run on GitHub.
+fixtures scan and validate, and `doctor` passes. Hosted CI run
+[47562189644](https://github.com/kdsmith18542/pcara/actions/runs/47562189644)
+is green; G1 is recorded as passed in `docs/G0-G1-REVIEW.md`.
 
 ## 1. Verdict
 | Area | State |

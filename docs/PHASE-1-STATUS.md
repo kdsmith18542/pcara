@@ -1,6 +1,6 @@
 # Phase 1 status — PCARA Rust vertical slice
 
-**Status:** Implemented and verified locally; P0 hardening underway; gate G1 not signed
+**Status:** Implemented and verified locally; G1 passed 2026-12-05; Phase 2 not started
 **Date:** 2026-12-04 (hardening update 2026-12-05)
 **Scope:** `07-IMPLEMENTATION-ROADMAP.md` Phase 1 via `docs/PHASE-1-PLAN.md`  
 **Specification baseline:** pack 1.1 (`../../docs/`)  
@@ -141,8 +141,8 @@ about large repositories.
 - [x] Snapshot and graph validate against published schemas.
 - [x] Capability tiers are reported per language.
 - [x] `scan` works with no database, Redis, ChromaDB, Docker, network or AI.
-- [ ] CI has run on the hosted repository and is green.
-- [ ] G0/G1 decisions are recorded.
+- [x] CI has run on the hosted repository and is green.
+- [x] G0/G1 decisions are recorded.
 
 ## 7. Known gaps before a 1.0 schema or G1 sign-off
 

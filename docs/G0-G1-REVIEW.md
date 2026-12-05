@@ -36,8 +36,11 @@ G0 does not authorize Phase 4–9 or hosted work.
 
 ## G1 — Phase 1 Rust vertical slice
 
-**Decision: CONDITIONAL PASS pending the first hosted CI run.**  
-If the committed workflow cannot run green, G1 reopens; do not start Phase 2.
+**Decision: PASSED (2026-12-05).**  
+Hosted CI run: https://github.com/kdsmith18542/pcara/actions/runs/47562189644  
+All jobs green: Rust workspace (fmt, clippy, 51 tests, release build,
+doctor, all four fixture scans/validations), MSRV 1.90, and legacy v1
+config/auth policy.
 
 | G1 requirement | Evidence | Status |
 |---|---|---|
@@ -45,7 +48,7 @@ If the committed workflow cannot run green, G1 reopens; do not start Phase 2.
 | Stable normalized output | Double-scan determinism test; IDs now ordinal-based and survive line shifts | Met |
 | Parse errors/unsupported constructs reported | Malformed fixture; deep-nesting test; diagnostics | Met |
 | No repository scripts/binaries executed | Passive Tree-sitter parsing; no process spawn | Met |
-| Unit/golden tests in CI | 51 local tests; workflow committed | Local met; hosted run pending |
+| Unit/golden tests in CI | 51 local tests; hosted CI run 47562189644 green | Met |
 | No DB/Redis/Chroma/Docker/network/AI for scan | `doctor` and fixture scans | Met |
 | Capability tiers reported | Snapshot/CLI tiers; static registry limitation remains | Met with documented limitation |
 | Performance evidence | Release self-scan 0.05 s / ~10.8 MiB; 133 files / 46 analysed | Met for small sample |
@@ -68,7 +71,7 @@ should not be used to re-estimate Phase 2 without the bridge work.
 
 ## G2 — not started
 
-Phase 2 may begin only after the hosted CI run is green. G2 still requires:
+Phase 2 may begin now that G1 is recorded as passed.
 
 - evidence-backed HTTP/OpenAPI and Protobuf/C-ABI bridges;
 - confirmed vs candidate distinction;
@@ -80,8 +83,9 @@ No Phase 2 code has been started.
 
 ## Conditions and follow-ups
 
-1. Push the committed branch and make the CI run green (G1 condition).
-2. Publish the workflow/run URL in this document.
+1. ~~Push the committed branch and make the CI run green.~~ Done:
+   https://github.com/kdsmith18542/pcara/actions/runs/47562189644
+2. ~~Publish the workflow/run URL in this document.~~ Done above.
 3. Complete R-03 (NOTICE/SBOM) before any public binary release.
 4. Re-verify the five OpenRouter items before implementing any AI adapter.
-5. Do not start Phase 2 until G1 is recorded as passed.
+5. Phase 2 starts with the bridge/identity ADR and schema 0.2, not extractors.
