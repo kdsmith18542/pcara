@@ -55,3 +55,4 @@ data/
 /target/
 **/*.rs.bk
 .pcara/
+/pcara-out/

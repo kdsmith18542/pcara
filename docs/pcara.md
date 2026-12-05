@@ -1,3 +1,9 @@
+> **Historical document.** This is the July 2025 v1 blueprint (version 3.1).
+> It is retained for context only; it does not describe the current Rust engine
+> or the supported product. Monetization, infrastructure, quota and premium
+> feature claims here are unvalidated. See [`../CURRENT_STATE.md`](../CURRENT_STATE.md)
+> and [`REMAINING-WORK-AUDIT.md`](REMAINING-WORK-AUDIT.md).
+
 That's a significant change, but not a showstopper! Losing the Atlantic.Net VPS means adjusting the initial plan, but the core strategy with your powerful dedicated server and existing 4vCPU VPS remains very strong. Starting locally is a practical approach while you wait for the dedicated server.
 
 Let's update the blueprint to reflect these changes.

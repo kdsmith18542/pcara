@@ -24,8 +24,8 @@ Adopt the proposed command shape, with Phase 1 implementing only the subset need
 
 Rules:
 
-1. Default output is a versioned JSON snapshot plus a graph export in a caller-selected directory. Machine-readable output goes to stdout only when explicitly requested; diagnostics go to stderr.
-2. Exit codes are `0` success, `1` execution/analysis error, `2` invalid arguments/configuration, `3` analysis completed but a configured policy threshold failed, `4` partial/incomplete analysis. No exit code implies “secure” or “vulnerability-free”.
+1. Default output is a versioned JSON snapshot plus a graph export in a caller-selected directory; when `--output` is omitted the CLI uses `./pcara-out` in the current working directory. Machine-readable output goes to stdout only when explicitly requested; diagnostics go to stderr.
+2. Exit codes are `0` success, `1` execution/analysis error, `2` invalid arguments/configuration, `3` analysis completed but a configured policy threshold failed, `4` partial/incomplete analysis. Exit `3` is reserved until a policy engine exists; Phase 1 never emits it. No exit code implies “secure” or “vulnerability-free”.
 3. Command names, flags and output shapes are stable within a major version. Removing/renaming a flag requires a major version.
 4. The CLI and the library call the same engine facade; the CLI must not contain analysis logic that the library lacks.
 5. `scan` never executes repository code (ADR-004). It never requires a database, queue, vector store or network.

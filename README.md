@@ -59,25 +59,25 @@ bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
 > currently supports Python and TypeScript/TSX only and reports its achieved
 > capability tiers per language.
 
-### Core Analysis Capabilities
-- **Multi-language Code Analysis**: Support for Python, JavaScript/TypeScript, C#, Java, Go, and more
-- **Polyglot Cross-Language Dependencies**: Unique analysis of dependencies and communication patterns across different programming languages
-- **Architectural Analysis**: Identify architectural debt, patterns, and hotspots
-- **Complexity Analysis**: Identify high-complexity functions and areas for improvement
-- **Security Analysis**: Basic security vulnerability detection
-- **Syntax Analysis**: Comprehensive syntax validation and statistics
+### Core Analysis Capabilities (v1 scope; see caveat above)
+- **Language coverage**: Python, JavaScript/TypeScript and C# workers exist in v1; Go and Java analyzers are present in the tree but are not started by Compose and are not supported.
+- **Polyglot Cross-Language Dependencies**: v1 regex heuristics only; not evidence-backed bridge extraction.
+- **Architectural Analysis**: v1 heuristics; not part of the Rust engine yet.
+- **Complexity Analysis**: v1 heuristics.
+- **Security Analysis**: v1 regex/name blocklists, not a security audit.
+- **Syntax Analysis**: v1 syntax checks; the Rust engine reports parse status and diagnostics.
 
-### Polyglot Intelligence (PCARA's Unique Value)
-- **Cross-Language API Detection**: Identify HTTP APIs, message queues, and communication patterns between language components
-- **Shared Resource Analysis**: Find configuration files, databases, and resources used across multiple languages
-- **Architectural Insight Generation**: Assess coupling levels, communication complexity, and maintainability scores
-- **Hotspot Identification**: Detect architectural bottlenecks and highly connected components
-- **Migration Recommendations**: Get actionable advice for improving polyglot architecture
+### Polyglot Intelligence (target, not current)
+- **Cross-Language API Detection**: planned for Phase 2; not implemented.
+- **Shared Resource Analysis**: planned for Phase 2; not implemented.
+- **Architectural Insight Generation**: planned; not implemented.
+- **Hotspot Identification**: planned; not implemented.
+- **Migration Recommendations**: planned; not implemented.
 
-### AI-Powered Features
-- **RAG System**: Get intelligent answers about your codebase using natural language
-- **Code Interpreter**: Premium feature for deep codebase understanding
-- **Automated Recommendations**: AI-generated suggestions for refactoring and improvements
+### AI-Powered Features (v1 only; not on the supported path)
+- **RAG System**: v1 code exists but is not functional in the supported stack and is not enabled by default.
+- **Code Interpreter**: not implemented.
+- **Automated Recommendations**: not implemented.
 
 ## Quick Start
 
