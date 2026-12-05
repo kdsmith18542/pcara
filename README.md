@@ -4,13 +4,14 @@ PCARA (Polyglot Codebase Analyzer & Refactor Assistant) is the local analysis
 engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
 is Phase 3 work; the engine and repository retain the PCARA name.
 
-> **Status (2026-12-04): Phase 1 Rust engine implemented.** The repository now
-> contains the v1 Python/Docker application **and** the new Rust workspace
-> (`crates/`). The Phase 0 audit is in [`CURRENT_STATE.md`](CURRENT_STATE.md);
-> Phase 1 evidence is in [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
-> The v1 stack remains migration material and is not on the v2 analysis path.
-> Go and Java analyzer directories exist but are **not** started by
-> `docker-compose.dev.yml`.
+> **Status (2026-12-05): G0 and G1 passed; CI green; Phase 2 not started.**
+> The repository contains the v1 Python/Docker application **and** the Phase 1
+> Rust workspace (`crates/`). The Phase 0 audit is in
+> [`CURRENT_STATE.md`](CURRENT_STATE.md); gates are recorded in
+> [`docs/G0-G1-REVIEW.md`](docs/G0-G1-REVIEW.md); remaining work is in
+> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> The v1 stack is legacy migration material behind the `legacy` Compose profile.
+> Go and Java analyzer directories exist but are **not** started by Compose.
 
 A comprehensive platform for analyzing and understanding complex, multi-language codebases with AI-powered insights and refactoring guidance.
 
