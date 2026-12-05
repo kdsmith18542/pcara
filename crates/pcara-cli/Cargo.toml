@@ -1,0 +1,27 @@
+[package]
+name = "pcara-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "pcara"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+pcara-core.workspace = true
+pcara-export.workspace = true
+pcara-project.workspace = true
+pcara-semantic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

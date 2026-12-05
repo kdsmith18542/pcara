@@ -1,36 +1,45 @@
 # PCARA Development Makefile
 
-.PHONY: help start stop test logs clean build
+.PHONY: help start stop test logs clean build db-shell status \
+	rust-build rust-test rust-fmt rust-clippy rust-doctor scan-demo
 
 # Default target
 help:
-	@echo "🚀 PCARA Development Commands"
-	@echo "==============================="
-	@echo "start    - Start development environment"
-	@echo "stop     - Stop all services"
-	@echo "test     - Run setup tests"
-	@echo "logs     - Show all service logs"
-	@echo "clean    - Stop and remove all containers/volumes"
-	@echo "build    - Build all services"
-	@echo "db-shell - Connect to PostgreSQL database"
-	@echo "api-logs - Show API Gateway logs"
-	@echo "help     - Show this help message"
+	@echo "PCARA development commands"
+	@echo "=========================="
+	@echo "v1 compatibility stack:"
+	@echo "  start       - Start the Docker development environment"
+	@echo "  stop        - Stop all services"
+	@echo "  test        - Run the v1 setup smoke test"
+	@echo "  logs        - Show all service logs"
+	@echo "  clean       - Stop and remove all containers/volumes"
+	@echo "  build       - Build all Docker services"
+	@echo "  db-shell    - Connect to PostgreSQL"
+	@echo "  api-logs    - Show API Gateway logs"
+	@echo "  status      - Show service status"
+	@echo "Phase 1 Rust engine:"
+	@echo "  rust-build  - Build the Cargo workspace"
+	@echo "  rust-test   - Run workspace tests and golden fixtures"
+	@echo "  rust-fmt    - Check formatting"
+	@echo "  rust-clippy - Run clippy with warnings denied"
+	@echo "  rust-doctor - Check local engine readiness"
+	@echo "  scan-demo   - Scan fixtures/python-basic into target/demo-scan"
 
 # Start development environment
 start:
-	@echo "🚀 Starting PCARA development environment..."
+	@echo "Starting PCARA development environment..."
 	@docker-compose -f docker-compose.dev.yml up -d --build
-	@echo "✅ Services started. Access frontend at http://localhost:3001"
+	@echo "Services started. Access frontend at http://localhost:3001"
 
 # Stop all services
 stop:
-	@echo "🛑 Stopping PCARA services..."
+	@echo "Stopping PCARA services..."
 	@docker-compose -f docker-compose.dev.yml down
 
-# Run tests
+# Run v1 tests
 test:
-	@echo "🧪 Running PCARA setup tests..."
-	@sleep 5  # Wait for services to be ready
+	@echo "Running PCARA setup tests..."
+	@sleep 5
 	@python3 test-setup.py
 
 # Show logs for all services
@@ -43,13 +52,13 @@ api-logs:
 
 # Clean everything (remove containers and volumes)
 clean:
-	@echo "🧹 Cleaning up PCARA environment..."
+	@echo "Cleaning up PCARA environment..."
 	@docker-compose -f docker-compose.dev.yml down -v
 	@docker system prune -f
 
 # Build all services
 build:
-	@echo "🔨 Building PCARA services..."
+	@echo "Building PCARA services..."
 	@docker-compose -f docker-compose.dev.yml build
 
 # Connect to database shell
@@ -58,6 +67,26 @@ db-shell:
 
 # Check service status
 status:
-	@echo "📊 PCARA Service Status:"
-	@echo "========================"
+	@echo "PCARA service status:"
+	@echo "====================="
 	@docker-compose -f docker-compose.dev.yml ps
+
+# Phase 1 Rust engine
+rust-build:
+	cargo build --workspace
+
+rust-test:
+	cargo test --workspace
+
+rust-fmt:
+	cargo fmt --all -- --check
+
+rust-clippy:
+	cargo clippy --workspace --all-targets -- -D warnings
+
+rust-doctor:
+	cargo run --quiet -p pcara-cli -- doctor
+
+scan-demo:
+	cargo run --quiet -p pcara-cli -- scan fixtures/python-basic \
+		--output target/demo-scan --allow-partial --force

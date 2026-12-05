@@ -1,0 +1,733 @@
+{
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [
+    {
+      "code": "parse.partial",
+      "diagnostic_id": "diag:sha256:2f37f266c34e48507511403820e86c77a974f1e3a938a0b0c444a9d849f1ff33",
+      "message": "1 syntax issue(s); declaration extraction may be incomplete",
+      "path": "src/broken.ts",
+      "range": {
+        "end_byte": 30,
+        "end_column": 9,
+        "end_line": 2,
+        "start_byte": 24,
+        "start_column": 3,
+        "start_line": 2
+      },
+      "severity": "warning"
+    }
+  ],
+  "exclusions": [],
+  "files": [
+    {
+      "content_sha256": "5bae42891cd780416ae451fff651237a8f758c960a87702fd7d400afa9afbb13",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 385,
+      "vendored": false
+    },
+    {
+      "content_sha256": "6e725206cb0318ab12cbc0ca521773cbda6da709a9527ef41a7400dbe1121107",
+      "file_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "src/App.tsx",
+      "size_bytes": 142,
+      "vendored": false
+    },
+    {
+      "content_sha256": "385caa27cfc022fc345914cc9e51b4afb250c9c6bb474c48de24f7c4fe1e959c",
+      "file_id": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [
+        {
+          "message": "unexpected syntax near 'fetch('",
+          "range": {
+            "end_byte": 30,
+            "end_column": 9,
+            "end_line": 2,
+            "start_byte": 24,
+            "start_column": 3,
+            "start_line": 2
+          }
+        }
+      ],
+      "parse_status": "partial",
+      "path": "src/broken.ts",
+      "size_bytes": 33,
+      "vendored": false
+    },
+    {
+      "content_sha256": "5837b24f51786c254134c3b39369b5077890006d18e3dd9425b61ce8ddfdc393",
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "src/models.ts",
+      "size_bytes": 300,
+      "vendored": false
+    },
+    {
+      "content_sha256": "5205ded5033e95e21985ece0bec0227bfe029184ab16abad4c72959e6d512389",
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "src/service.ts",
+      "size_bytes": 296,
+      "vendored": false
+    },
+    {
+      "content_sha256": "07ff58d3bbf45c234427b31470e3fd9d92620bc666fac8ae5d93413660dcfe41",
+      "file_id": "file:sha256:c86b8a3b032feec8d91aa149fafed6ab03b9a57b07334b1d8d408f1de7417a16",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "tsconfig.json",
+      "size_bytes": 98,
+      "vendored": false
+    }
+  ],
+  "imports": [
+    {
+      "dependency_id": "dep:sha256:44da32b7d8a2a5bf735b8a2e81bf4b34073aed90cda17890544155a3b218ca30",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 37,
+        "end_column": 38,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "target": "./service",
+      "target_file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314"
+    },
+    {
+      "dependency_id": "dep:sha256:64068dea76b3068521f73a6b860f228c3777a7e9d99c360c42d35499f2bc6efa",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 38,
+        "end_column": 39,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "./models",
+      "target_file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043"
+    }
+  ],
+  "inventory": {
+    "analyzed_file_count": 4,
+    "file_count": 6,
+    "import_count": 2,
+    "language_ids": [
+      "typescript"
+    ],
+    "reference_count": 4,
+    "symbol_count": 16
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "TypeScript / TSX",
+      "extensions": [
+        ".ts",
+        ".tsx"
+      ],
+      "file_count": 4,
+      "grammar": {
+        "name": "tree-sitter-typescript",
+        "version": "0.23.2"
+      },
+      "language_id": "typescript",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type checker, call graph or data flow in Phase 1",
+        "decorators are parsed as syntax but not interpreted",
+        "plain JavaScript files are not in the Phase 1 scope"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1"
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "from_symbol_id": "symbol:sha256:1595833e39203c6fa3fc91e728bb34a2f6ff0dcbc22f35e21a5280e3b552b16d",
+      "name": "User",
+      "range": {
+        "end_byte": 130,
+        "end_column": 24,
+        "end_line": 9,
+        "start_byte": 126,
+        "start_column": 20,
+        "start_line": 9
+      },
+      "reference_id": "ref:sha256:46735fc26e93290c5a30ae16712e1a0158b98cd81e49aa7b9160f17543a627be",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "from_symbol_id": "symbol:sha256:92160190b0cad7623e2d717862efe737213dc454fc74e6dd6a3bdac6c0de3c98",
+      "name": "User",
+      "range": {
+        "end_byte": 195,
+        "end_column": 17,
+        "end_line": 13,
+        "start_byte": 191,
+        "start_column": 13,
+        "start_line": 13
+      },
+      "reference_id": "ref:sha256:4ea09cf039f603c7997f2b3ccd104ffc670edeeb14668b0d627ec141a01f9867",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "from_symbol_id": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26",
+      "name": "loadTeam",
+      "range": {
+        "end_byte": 279,
+        "end_column": 11,
+        "end_line": 13,
+        "start_byte": 271,
+        "start_column": 3,
+        "start_line": 13
+      },
+      "reference_id": "ref:sha256:41f0931f882696fee86ed675b19b7c394278710a2ecebed859e510f2bcd00786",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:af71241e29fa3778fcb81274041626e1d06b85e8ac6a2e772495cb24735bd7f8"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "from_symbol_id": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26",
+      "name": "defaultName",
+      "range": {
+        "end_byte": 291,
+        "end_column": 23,
+        "end_line": 13,
+        "start_byte": 280,
+        "start_column": 12,
+        "start_line": 13
+      },
+      "reference_id": "ref:sha256:ad66132fcff2f74c852bc1840638fef76a6dd31f79daf0a6e6aa4569664cace1",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:1602ffe1a46e0b3b8ba113b7aa32cd12b87ef20565a15e11fec8d2b7c793bce0"
+    }
+  ],
+  "repository": {
+    "dirty": null,
+    "revision": null,
+    "root_name": "typescript-basic",
+    "vcs": "none"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:e1944a5f3e8f416761e2bcec5100667651374de054bc76e6a4ac5e9c799cee06",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "kind": "module",
+      "language": "typescript",
+      "name": "App",
+      "parent_symbol_id": null,
+      "qualified_name": "src.App",
+      "range": {
+        "end_byte": 142,
+        "end_column": 1,
+        "end_line": 7,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:ff6a2347959ea650e2d02d330839a30b5ff2aa1a0ab9dd499d3194487a63a15b"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "kind": "function",
+      "language": "typescript",
+      "name": "App",
+      "parent_symbol_id": null,
+      "qualified_name": "src.App.App",
+      "range": {
+        "end_byte": 141,
+        "end_column": 2,
+        "end_line": 6,
+        "start_byte": 46,
+        "start_column": 8,
+        "start_line": 3
+      },
+      "signature": "function App(): JSX.Element",
+      "symbol_id": "symbol:sha256:0f2f9754605f1eccb08fa934c79383aa2fb22e742438c0bb850c8ac0afed8efc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "kind": "module",
+      "language": "typescript",
+      "name": "broken",
+      "parent_symbol_id": null,
+      "qualified_name": "src.broken",
+      "range": {
+        "end_byte": 33,
+        "end_column": 1,
+        "end_line": 3,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:3b6753a6c7fe1e17e9a0f29f994538309e41c1be32085218370b78bf1a448f5c"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "kind": "class",
+      "language": "typescript",
+      "name": "Broken",
+      "parent_symbol_id": null,
+      "qualified_name": "src.broken.Broken",
+      "range": {
+        "end_byte": 32,
+        "end_column": 11,
+        "end_line": 2,
+        "start_byte": 7,
+        "start_column": 8,
+        "start_line": 1
+      },
+      "signature": "class Broken",
+      "symbol_id": "symbol:sha256:235ca00d5f4d13929c2d0c3ad7c38d9ed548e341c221ac6f84a8255b8fdc9d42"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "module",
+      "language": "typescript",
+      "name": "models",
+      "parent_symbol_id": null,
+      "qualified_name": "src.models",
+      "range": {
+        "end_byte": 300,
+        "end_column": 1,
+        "end_line": 21,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:27a387f94d6d914d151f8c1dab1a96e0f34459d81ddac0c547c8b689fd924317"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "interface",
+      "language": "typescript",
+      "name": "User",
+      "parent_symbol_id": null,
+      "qualified_name": "src.models.User",
+      "range": {
+        "end_byte": 55,
+        "end_column": 2,
+        "end_line": 4,
+        "start_byte": 7,
+        "start_column": 8,
+        "start_line": 1
+      },
+      "signature": "interface User",
+      "symbol_id": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "type",
+      "language": "typescript",
+      "name": "UserId",
+      "parent_symbol_id": null,
+      "qualified_name": "src.models.UserId",
+      "range": {
+        "end_byte": 85,
+        "end_column": 29,
+        "end_line": 6,
+        "start_byte": 64,
+        "start_column": 8,
+        "start_line": 6
+      },
+      "signature": "type UserId = string;",
+      "symbol_id": "symbol:sha256:6c50e32ce6edb0f56be743734044bdfd32bb0bd591c7032aadcb5b5cc4b7ad7f"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "class",
+      "language": "typescript",
+      "name": "Team",
+      "parent_symbol_id": null,
+      "qualified_name": "src.models.Team",
+      "range": {
+        "end_byte": 299,
+        "end_column": 2,
+        "end_line": 20,
+        "start_byte": 94,
+        "start_column": 8,
+        "start_line": 8
+      },
+      "signature": "class Team",
+      "symbol_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "variable",
+      "language": "typescript",
+      "name": "members",
+      "parent_symbol_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "qualified_name": "src.models.Team.members",
+      "range": {
+        "end_byte": 137,
+        "end_column": 31,
+        "end_line": 9,
+        "start_byte": 109,
+        "start_column": 3,
+        "start_line": 9
+      },
+      "signature": "members: User[]",
+      "symbol_id": "symbol:sha256:1595833e39203c6fa3fc91e728bb34a2f6ff0dcbc22f35e21a5280e3b552b16d"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "method",
+      "language": "typescript",
+      "name": "constructor",
+      "parent_symbol_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "qualified_name": "src.models.Team.constructor",
+      "range": {
+        "end_byte": 177,
+        "end_column": 38,
+        "end_line": 11,
+        "start_byte": 142,
+        "start_column": 3,
+        "start_line": 11
+      },
+      "signature": "constructor(public name: string)",
+      "symbol_id": "symbol:sha256:0671fbdaff04fe4911e3eb1ef5e90b7a23d76ae6bde705f2136e4371da005063"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "method",
+      "language": "typescript",
+      "name": "add",
+      "parent_symbol_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "qualified_name": "src.models.Team.add",
+      "range": {
+        "end_byte": 237,
+        "end_column": 4,
+        "end_line": 15,
+        "start_byte": 181,
+        "start_column": 3,
+        "start_line": 13
+      },
+      "signature": "add(user: User): void",
+      "symbol_id": "symbol:sha256:92160190b0cad7623e2d717862efe737213dc454fc74e6dd6a3bdac6c0de3c98"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "kind": "method",
+      "language": "typescript",
+      "name": "size",
+      "parent_symbol_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "qualified_name": "src.models.Team.size",
+      "range": {
+        "end_byte": 297,
+        "end_column": 4,
+        "end_line": 19,
+        "start_byte": 241,
+        "start_column": 3,
+        "start_line": 17
+      },
+      "signature": "get size(): number",
+      "symbol_id": "symbol:sha256:1c44485adc54f01b7ae77692f8d1a35f2bbebcaf7e1218cccf40ea94c8641f32"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "kind": "module",
+      "language": "typescript",
+      "name": "service",
+      "parent_symbol_id": null,
+      "qualified_name": "src.service",
+      "range": {
+        "end_byte": 296,
+        "end_column": 1,
+        "end_line": 15,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:ce503588f1df8ae7064a4e6205e49adf8da8ff1cd6647c0944071b2d4019caf7"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "kind": "function",
+      "language": "typescript",
+      "name": "loadTeam",
+      "parent_symbol_id": null,
+      "qualified_name": "src.service.loadTeam",
+      "range": {
+        "end_byte": 192,
+        "end_column": 2,
+        "end_line": 8,
+        "start_byte": 47,
+        "start_column": 8,
+        "start_line": 3
+      },
+      "signature": "function loadTeam(name: string): Team",
+      "symbol_id": "symbol:sha256:af71241e29fa3778fcb81274041626e1d06b85e8ac6a2e772495cb24735bd7f8"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "kind": "variable",
+      "language": "typescript",
+      "name": "defaultName",
+      "parent_symbol_id": null,
+      "qualified_name": "src.service.defaultName",
+      "range": {
+        "end_byte": 218,
+        "end_column": 25,
+        "end_line": 10,
+        "start_byte": 207,
+        "start_column": 14,
+        "start_line": 10
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:1602ffe1a46e0b3b8ba113b7aa32cd12b87ef20565a15e11fec8d2b7c793bce0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "kind": "function",
+      "language": "typescript",
+      "name": "boot",
+      "parent_symbol_id": null,
+      "qualified_name": "src.service.boot",
+      "range": {
+        "end_byte": 295,
+        "end_column": 2,
+        "end_line": 14,
+        "start_byte": 245,
+        "start_column": 16,
+        "start_line": 12
+      },
+      "signature": "function boot(): void",
+      "symbol_id": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26"
+    }
+  ]
+}

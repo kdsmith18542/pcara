@@ -1,0 +1,18 @@
+[package]
+name = "pcara-parser-ts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+pcara-language.workspace = true
+pcara-semantic.workspace = true
+tree-sitter.workspace = true
+tree-sitter-python.workspace = true
+tree-sitter-typescript.workspace = true
+
+[lints]
+workspace = true

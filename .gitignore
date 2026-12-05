@@ -49,3 +49,9 @@ desktop.ini
 
 # Local tool settings
 .claude/settings.local.json
+data/
+
+# Rust workspace
+/target/
+**/*.rs.bk
+.pcara/

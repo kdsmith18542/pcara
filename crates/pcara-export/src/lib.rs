@@ -1,0 +1,424 @@
+//! Versioned JSON export, writing and validation.
+//!
+//! The schemas are embedded in the binary so `pcara validate` and `pcara
+//! doctor` work from any directory without installing assets.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use pcara_semantic::{compute_snapshot_id, Graph, Snapshot};
+use serde::Serialize;
+use serde_json::Value;
+
+pub const SNAPSHOT_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../schemas/project-snapshot.schema.json"
+));
+pub const GRAPH_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../schemas/graph.schema.json"
+));
+
+pub const SNAPSHOT_FILE: &str = "snapshot.json";
+pub const GRAPH_FILE: &str = "graph.json";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactKind {
+    Snapshot,
+    Graph,
+}
+
+impl ArtifactKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Snapshot => "project-snapshot",
+            Self::Graph => "graph",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ValidationReport {
+    pub artifact: ArtifactKind,
+    pub errors: Vec<String>,
+}
+
+impl ValidationReport {
+    pub fn is_valid(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ExportError {
+    #[error("cannot write {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot serialize export: {0}")]
+    Serialize(#[from] serde_json::Error),
+    #[error("cannot load embedded schema: {0}")]
+    Schema(String),
+    #[error("output directory is a file: {0}")]
+    OutputIsFile(PathBuf),
+    #[error("output directory is not empty: {0} (use --force to overwrite)")]
+    OutputExists(PathBuf),
+}
+
+/// Write `snapshot.json` and `graph.json` into `output_dir`.
+pub fn write_scan_output(
+    output_dir: &Path,
+    snapshot: &Snapshot,
+    graph: &Graph,
+    force: bool,
+) -> Result<(PathBuf, PathBuf), ExportError> {
+    if output_dir.exists() {
+        if !output_dir.is_dir() {
+            return Err(ExportError::OutputIsFile(output_dir.to_path_buf()));
+        }
+        let not_empty = fs::read_dir(output_dir)
+            .map_err(|source| ExportError::Io {
+                path: output_dir.to_path_buf(),
+                source,
+            })?
+            .next()
+            .is_some();
+        if not_empty && !force {
+            return Err(ExportError::OutputExists(output_dir.to_path_buf()));
+        }
+    } else {
+        fs::create_dir_all(output_dir).map_err(|source| ExportError::Io {
+            path: output_dir.to_path_buf(),
+            source,
+        })?;
+    }
+
+    let snapshot_path = output_dir.join(SNAPSHOT_FILE);
+    let graph_path = output_dir.join(GRAPH_FILE);
+    write_json_atomic(&snapshot_path, snapshot)?;
+    write_json_atomic(&graph_path, graph)?;
+    Ok((snapshot_path, graph_path))
+}
+
+fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), ExportError> {
+    let bytes = canonical_json_bytes(value)?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, bytes).map_err(|source| ExportError::Io {
+        path: temp.clone(),
+        source,
+    })?;
+    fs::rename(&temp, path).map_err(|source| {
+        let _ = fs::remove_file(&temp);
+        ExportError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+    })
+}
+
+/// Canonical human-readable JSON: UTF-8, LF, two-space indent, trailing LF.
+pub fn canonical_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, ExportError> {
+    let mut bytes = serde_json::to_vec_pretty(value)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+pub fn read_json(path: &Path) -> Result<Value, ExportError> {
+    let bytes = fs::read(path).map_err(|source| ExportError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    serde_json::from_slice(&bytes).map_err(ExportError::from)
+}
+
+/// Validate a snapshot or graph document against its published schema and
+/// internal references. The artifact kind is detected from required fields.
+pub fn validate_document(value: &Value) -> Result<ValidationReport, ExportError> {
+    let artifact = detect_artifact(value).ok_or_else(|| {
+        ExportError::Schema(
+            "document is neither a project snapshot (files/symbols) nor a graph (nodes/edges)"
+                .to_string(),
+        )
+    })?;
+    let (schema_text, name) = match artifact {
+        ArtifactKind::Snapshot => (SNAPSHOT_SCHEMA, "project-snapshot.schema.json"),
+        ArtifactKind::Graph => (GRAPH_SCHEMA, "graph.schema.json"),
+    };
+    let schema: Value = serde_json::from_str(schema_text)
+        .map_err(|error| ExportError::Schema(format!("{name}: {error}")))?;
+    let validator = jsonschema::validator_for(&schema)
+        .map_err(|error| ExportError::Schema(format!("{name}: {error}")))?;
+
+    let mut errors: Vec<String> = validator
+        .iter_errors(value)
+        .map(|error| {
+            let path = error.instance_path().to_string();
+            if path.is_empty() {
+                error.to_string()
+            } else {
+                format!("{path}: {error}")
+            }
+        })
+        .collect();
+
+    match artifact {
+        ArtifactKind::Snapshot => validate_snapshot_internal(value, &mut errors),
+        ArtifactKind::Graph => validate_graph_internal(value, &mut errors),
+    }
+
+    Ok(ValidationReport { artifact, errors })
+}
+
+pub fn detect_artifact(value: &Value) -> Option<ArtifactKind> {
+    let object = value.as_object()?;
+    if object.contains_key("files") && object.contains_key("symbols") {
+        Some(ArtifactKind::Snapshot)
+    } else if object.contains_key("nodes") && object.contains_key("edges") {
+        Some(ArtifactKind::Graph)
+    } else {
+        None
+    }
+}
+
+/// Check that the embedded schemas parse and compile as JSON Schema.
+pub fn schemas_well_formed() -> Result<(), String> {
+    for (text, name) in [
+        (SNAPSHOT_SCHEMA, "project-snapshot.schema.json"),
+        (GRAPH_SCHEMA, "graph.schema.json"),
+    ] {
+        let schema: Value = serde_json::from_str(text)
+            .map_err(|error| format!("{name} is not valid JSON: {error}"))?;
+        jsonschema::validator_for(&schema)
+            .map_err(|error| format!("{name} is not a valid schema: {error}"))?;
+    }
+    Ok(())
+}
+
+fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
+    let files = value
+        .get("files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let symbols = value
+        .get("symbols")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let imports = value
+        .get("imports")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let references = value
+        .get("references")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let file_ids: BTreeSet<&str> = files
+        .iter()
+        .filter_map(|file| file.get("file_id").and_then(Value::as_str))
+        .collect();
+    let symbol_ids: BTreeSet<&str> = symbols
+        .iter()
+        .filter_map(|symbol| symbol.get("symbol_id").and_then(Value::as_str))
+        .collect();
+
+    check_unique(&files, "file_id", "file", errors);
+    check_unique(&symbols, "symbol_id", "symbol", errors);
+    check_unique(&imports, "dependency_id", "dependency", errors);
+    check_unique(&references, "reference_id", "reference", errors);
+
+    for file in &files {
+        if let Some(path) = file.get("path").and_then(Value::as_str) {
+            check_relative_path(path, "file path", errors);
+        }
+    }
+    for symbol in &symbols {
+        if let Some(file_id) = symbol.get("file_id").and_then(Value::as_str) {
+            if !file_ids.contains(file_id) {
+                errors.push(format!("symbol references unknown file_id: {file_id}"));
+            }
+        }
+        if let Some(parent) = symbol.get("parent_symbol_id").and_then(Value::as_str) {
+            if !symbol_ids.contains(parent) {
+                errors.push(format!(
+                    "symbol references unknown parent_symbol_id: {parent}"
+                ));
+            }
+        }
+    }
+    for dependency in &imports {
+        if let Some(file_id) = dependency.get("source_file_id").and_then(Value::as_str) {
+            if !file_ids.contains(file_id) {
+                errors.push(format!(
+                    "dependency references unknown source_file_id: {file_id}"
+                ));
+            }
+        }
+        if let Some(file_id) = dependency.get("target_file_id").and_then(Value::as_str) {
+            if !file_ids.contains(file_id) {
+                errors.push(format!(
+                    "dependency references unknown target_file_id: {file_id}"
+                ));
+            }
+        }
+    }
+    for reference in &references {
+        if let Some(file_id) = reference.get("file_id").and_then(Value::as_str) {
+            if !file_ids.contains(file_id) {
+                errors.push(format!("reference references unknown file_id: {file_id}"));
+            }
+        }
+        if let Some(symbol_id) = reference.get("from_symbol_id").and_then(Value::as_str) {
+            if !symbol_ids.contains(symbol_id) {
+                errors.push(format!(
+                    "reference references unknown from_symbol_id: {symbol_id}"
+                ));
+            }
+        }
+        if let Some(symbol_id) = reference.get("target_symbol_id").and_then(Value::as_str) {
+            if !symbol_ids.contains(symbol_id) {
+                errors.push(format!(
+                    "reference references unknown target_symbol_id: {symbol_id}"
+                ));
+            }
+        }
+    }
+
+    if let Ok(snapshot) = serde_json::from_value::<Snapshot>(value.clone()) {
+        let expected = compute_snapshot_id(&snapshot.files, &snapshot.profile);
+        if expected != snapshot.snapshot_id {
+            errors.push(format!(
+                "snapshot_id does not match file contents: expected {expected}, found {}",
+                snapshot.snapshot_id
+            ));
+        }
+        let inventory = &snapshot.inventory;
+        let checks = [
+            ("file_count", inventory.file_count, snapshot.files.len()),
+            (
+                "analyzed_file_count",
+                inventory.analyzed_file_count,
+                snapshot
+                    .files
+                    .iter()
+                    .filter(|file| file.parse_status != pcara_semantic::ParseStatus::Skipped)
+                    .count(),
+            ),
+            (
+                "symbol_count",
+                inventory.symbol_count,
+                snapshot.symbols.len(),
+            ),
+            (
+                "import_count",
+                inventory.import_count,
+                snapshot.imports.len(),
+            ),
+            (
+                "reference_count",
+                inventory.reference_count,
+                snapshot.references.len(),
+            ),
+        ];
+        for (name, recorded, actual) in checks {
+            if recorded != actual as u64 {
+                errors.push(format!(
+                    "inventory.{name} is {recorded}, but the document contains {actual}"
+                ));
+            }
+        }
+        let language_ids: Vec<&str> = snapshot
+            .languages
+            .iter()
+            .map(|language| language.language_id.as_str())
+            .collect();
+        let recorded: Vec<&str> = inventory.language_ids.iter().map(String::as_str).collect();
+        if language_ids != recorded {
+            errors.push(
+                "inventory.language_ids does not match the languages array order/content"
+                    .to_string(),
+            );
+        }
+    }
+}
+
+fn validate_graph_internal(value: &Value, errors: &mut Vec<String>) {
+    let nodes = value
+        .get("nodes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let edges = value
+        .get("edges")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let node_ids: BTreeSet<&str> = nodes
+        .iter()
+        .filter_map(|node| node.get("node_id").and_then(Value::as_str))
+        .collect();
+
+    check_unique(&nodes, "node_id", "graph node", errors);
+    check_unique(&edges, "edge_id", "graph edge", errors);
+
+    for node in &nodes {
+        if let Some(path) = node.get("path").and_then(Value::as_str) {
+            check_relative_path(path, "graph node path", errors);
+        }
+    }
+    for edge in &edges {
+        let source = edge.get("source").and_then(Value::as_str).unwrap_or("");
+        let target = edge.get("target").and_then(Value::as_str).unwrap_or("");
+        if !node_ids.contains(source) {
+            errors.push(format!("edge references unknown source node: {source}"));
+        }
+        if !node_ids.contains(target) {
+            errors.push(format!("edge references unknown target node: {target}"));
+        }
+    }
+}
+
+fn check_unique(items: &[Value], field: &str, label: &str, errors: &mut Vec<String>) {
+    let mut seen = BTreeSet::new();
+    for item in items {
+        if let Some(id) = item.get(field).and_then(Value::as_str) {
+            if !seen.insert(id) {
+                errors.push(format!("duplicate {label} {field}: {id}"));
+            }
+        }
+    }
+}
+
+fn check_relative_path(path: &str, label: &str, errors: &mut Vec<String>) {
+    if path.starts_with('/') || path.contains('\\') || path.split('/').any(|part| part == "..") {
+        errors.push(format!(
+            "{label} is not a repository-relative POSIX path: {path}"
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_schemas_load_and_are_valid_json_schema() {
+        for text in [SNAPSHOT_SCHEMA, GRAPH_SCHEMA] {
+            let schema: Value = serde_json::from_str(text).expect("schema is JSON");
+            jsonschema::validator_for(&schema).expect("schema is valid");
+        }
+    }
+
+    #[test]
+    fn unknown_document_is_rejected() {
+        let error = validate_document(&serde_json::json!({"hello": "world"}))
+            .expect_err("unknown document must fail");
+        assert!(error.to_string().contains("neither a project snapshot"));
+    }
+}

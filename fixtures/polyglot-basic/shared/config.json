@@ -1,0 +1,5 @@
+{
+  "api_base": "/api",
+  "orders_path": "/orders",
+  "default_status": "pending"
+}

@@ -1,0 +1,541 @@
+{
+  "edges": [
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5fae557df02431edd8a46562839942f2c13cbc352a44dca757980696cdac73ea",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:2b8d603aad92e6941c3a1a6396873e4feb11992b98c7ec818bf732153a6cc92f",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "symbol:sha256:1602ffe1a46e0b3b8ba113b7aa32cd12b87ef20565a15e11fec8d2b7c793bce0"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:4f7a0af3b746eac05b6a4cc3352efdef268320414f39ffd5bb49cb3599e7cdd4",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "symbol:sha256:af71241e29fa3778fcb81274041626e1d06b85e8ac6a2e772495cb24735bd7f8"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:444c5a853582a3d2ca8a1318592bb7325324ddba401c42dc58dbb385dfd54ada",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:486465ee20f167bbe7d98a4adaf1aa3c05bd44de3a5917ffc132e660585512d3",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "target": "symbol:sha256:ce503588f1df8ae7064a4e6205e49adf8da8ff1cd6647c0944071b2d4019caf7"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:dd605a6de53b84ae67fd5c97605df0a5ddc8e806b919e90f5f6f8ed99db0877d",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "target": "symbol:sha256:235ca00d5f4d13929c2d0c3ad7c38d9ed548e341c221ac6f84a8255b8fdc9d42"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:fb1222a7bbd7a3ecc2e753506eecac1dcc8858270038c0fb5739b5d7a788d2ff",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "target": "symbol:sha256:3b6753a6c7fe1e17e9a0f29f994538309e41c1be32085218370b78bf1a448f5c"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f31dbf8802072e141060303ffbe9e48c881669e2bc5afd48e79d8c2d26d8cfc5",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "target": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5ceb65ee917b896eeb1d7e67da85889cf17d133c3404c261640b3d49887ac543",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "target": "symbol:sha256:0f2f9754605f1eccb08fa934c79383aa2fb22e742438c0bb850c8ac0afed8efc"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f3e0ffa8e7c6c9180d3eec05ca3a4a35eb8aa38b96e743521e35e8c1aa403f0a",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "target": "symbol:sha256:ff6a2347959ea650e2d02d330839a30b5ff2aa1a0ab9dd499d3194487a63a15b"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f44a257e432c14109dcf0aaa5e4c44422ddf25360a089514758fb022c2a81c34",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "target": "symbol:sha256:27a387f94d6d914d151f8c1dab1a96e0f34459d81ddac0c547c8b689fd924317"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:70c2f9793699be7d13f6887fcb59bd6265fd1efe70a7c923cfd95a8496aeb89e",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "target": "symbol:sha256:6c50e32ce6edb0f56be743734044bdfd32bb0bd591c7032aadcb5b5cc4b7ad7f"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:03aac3c7b31e10e59b9400314ae12eda41212cd8748de7df319f95c98384555d",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "target": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:1348fc6887de855c30f740071cc970eb053f66e4882b547e42800284fd439e47",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "target": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:6f029d05768db9b63317361013f1da3cb8930a19164af3154ff5e2a7279db0c6",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:1595833e39203c6fa3fc91e728bb34a2f6ff0dcbc22f35e21a5280e3b552b16d",
+      "target": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:83e02371aa2e04f3560e174eb06c26efb07ada3bdd9022dcb80c7bc0e30bbaf2",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:92160190b0cad7623e2d717862efe737213dc454fc74e6dd6a3bdac6c0de3c98",
+      "target": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:69e2b6cb861eaf3363bdb5599ae14a6c943888a5b2d0e106b2d1dc1840ab87b2",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "target": "symbol:sha256:0671fbdaff04fe4911e3eb1ef5e90b7a23d76ae6bde705f2136e4371da005063"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:b7d1d5f063899c23f400d451c3909d3a2ddf74de09f51f952845185cfe7616f8",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "target": "symbol:sha256:1595833e39203c6fa3fc91e728bb34a2f6ff0dcbc22f35e21a5280e3b552b16d"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:6a31a869ef9155c3bbd84fce081fb9ab600a6bf47b9f30bb89bdc964107f6c00",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "target": "symbol:sha256:1c44485adc54f01b7ae77692f8d1a35f2bbebcaf7e1218cccf40ea94c8641f32"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:18db217a49023141f4ca6303f11432655a929649fdb8f6f0e2d36d2e5e3a1c1c",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "target": "symbol:sha256:92160190b0cad7623e2d717862efe737213dc454fc74e6dd6a3bdac6c0de3c98"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:b56b68bf530fb7af200212729cf63401afc3e507eaf157f23b648833d822fe6c",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26",
+      "target": "symbol:sha256:1602ffe1a46e0b3b8ba113b7aa32cd12b87ef20565a15e11fec8d2b7c793bce0"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:07207c94f918c985879593ac69ff4bc34c2bd54a4ca59ae3beb0bcc486c4af76",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26",
+      "target": "symbol:sha256:af71241e29fa3778fcb81274041626e1d06b85e8ac6a2e772495cb24735bd7f8"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "src/App.tsx",
+      "language": "typescript",
+      "node_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "path": "src/App.tsx",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "src/broken.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:15d2d38f3689b61fbea473bc198bbf9b1b78daf5a3edae992dade65ae3e859fa",
+      "path": "src/broken.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "src/models.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+      "path": "src/models.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "src/service.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "path": "src/service.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "tsconfig.json",
+      "language": null,
+      "node_id": "file:sha256:c86b8a3b032feec8d91aa149fafed6ab03b9a57b07334b1d8d408f1de7417a16",
+      "path": "tsconfig.json",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.App",
+      "language": "typescript",
+      "node_id": "symbol:sha256:ff6a2347959ea650e2d02d330839a30b5ff2aa1a0ab9dd499d3194487a63a15b",
+      "path": "src/App.tsx",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.App.App",
+      "language": "typescript",
+      "node_id": "symbol:sha256:0f2f9754605f1eccb08fa934c79383aa2fb22e742438c0bb850c8ac0afed8efc",
+      "path": "src/App.tsx",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.broken",
+      "language": "typescript",
+      "node_id": "symbol:sha256:3b6753a6c7fe1e17e9a0f29f994538309e41c1be32085218370b78bf1a448f5c",
+      "path": "src/broken.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.broken.Broken",
+      "language": "typescript",
+      "node_id": "symbol:sha256:235ca00d5f4d13929c2d0c3ad7c38d9ed548e341c221ac6f84a8255b8fdc9d42",
+      "path": "src/broken.ts",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models",
+      "language": "typescript",
+      "node_id": "symbol:sha256:27a387f94d6d914d151f8c1dab1a96e0f34459d81ddac0c547c8b689fd924317",
+      "path": "src/models.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.Team",
+      "language": "typescript",
+      "node_id": "symbol:sha256:a6a3e2038bc05d1cea05ce04075c8f882384725ec64b72967bf74be38573da03",
+      "path": "src/models.ts",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.Team.add",
+      "language": "typescript",
+      "node_id": "symbol:sha256:92160190b0cad7623e2d717862efe737213dc454fc74e6dd6a3bdac6c0de3c98",
+      "path": "src/models.ts",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.Team.constructor",
+      "language": "typescript",
+      "node_id": "symbol:sha256:0671fbdaff04fe4911e3eb1ef5e90b7a23d76ae6bde705f2136e4371da005063",
+      "path": "src/models.ts",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.Team.members",
+      "language": "typescript",
+      "node_id": "symbol:sha256:1595833e39203c6fa3fc91e728bb34a2f6ff0dcbc22f35e21a5280e3b552b16d",
+      "path": "src/models.ts",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.Team.size",
+      "language": "typescript",
+      "node_id": "symbol:sha256:1c44485adc54f01b7ae77692f8d1a35f2bbebcaf7e1218cccf40ea94c8641f32",
+      "path": "src/models.ts",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.User",
+      "language": "typescript",
+      "node_id": "symbol:sha256:bcf5b5ad8dbefdaaa336341bc96f2e739da3838e29c490cff8f5bf74cbaecbcb",
+      "path": "src/models.ts",
+      "symbol_kind": "interface"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.models.UserId",
+      "language": "typescript",
+      "node_id": "symbol:sha256:6c50e32ce6edb0f56be743734044bdfd32bb0bd591c7032aadcb5b5cc4b7ad7f",
+      "path": "src/models.ts",
+      "symbol_kind": "type"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.service",
+      "language": "typescript",
+      "node_id": "symbol:sha256:ce503588f1df8ae7064a4e6205e49adf8da8ff1cd6647c0944071b2d4019caf7",
+      "path": "src/service.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.service.boot",
+      "language": "typescript",
+      "node_id": "symbol:sha256:b083b81b081aaed66ffdb403e3ca1435def592e8b61a9ffea5c60b2285c19c26",
+      "path": "src/service.ts",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.service.defaultName",
+      "language": "typescript",
+      "node_id": "symbol:sha256:1602ffe1a46e0b3b8ba113b7aa32cd12b87ef20565a15e11fec8d2b7c793bce0",
+      "path": "src/service.ts",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "src.service.loadTeam",
+      "language": "typescript",
+      "node_id": "symbol:sha256:af71241e29fa3778fcb81274041626e1d06b85e8ac6a2e772495cb24735bd7f8",
+      "path": "src/service.ts",
+      "symbol_kind": "function"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:e1944a5f3e8f416761e2bcec5100667651374de054bc76e6a4ac5e9c799cee06"
+}

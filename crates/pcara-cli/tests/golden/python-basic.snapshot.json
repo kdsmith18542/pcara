@@ -1,0 +1,705 @@
+{
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [
+    {
+      "code": "parse.partial",
+      "diagnostic_id": "diag:sha256:bb2bab19e41484bdd238af27a84ab741df86b74326ed701df0653a3514b03d2b",
+      "message": "1 syntax issue(s); declaration extraction may be incomplete",
+      "path": "broken.py",
+      "range": {
+        "end_byte": 11,
+        "end_column": 12,
+        "end_line": 1,
+        "start_byte": 11,
+        "start_column": 12,
+        "start_line": 1
+      },
+      "severity": "warning"
+    }
+  ],
+  "exclusions": [
+    {
+      "kind": "directory",
+      "path": "vendored",
+      "reason": "excluded directory name: vendored"
+    }
+  ],
+  "files": [
+    {
+      "content_sha256": "0f89ea6e3ac647aaacd17cfdf6af4f87983236b0bf4e10eea143b9ba0c01a674",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 281,
+      "vendored": false
+    },
+    {
+      "content_sha256": "6b8c8a725c23dc076d9a2c185ce4e02435746bc3b4f99906d13de360e56898c7",
+      "file_id": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [
+        {
+          "message": "missing syntax node: )",
+          "range": {
+            "end_byte": 11,
+            "end_column": 12,
+            "end_line": 1,
+            "start_byte": 11,
+            "start_column": 12,
+            "start_line": 1
+          }
+        }
+      ],
+      "parse_status": "partial",
+      "path": "broken.py",
+      "size_bytes": 22,
+      "vendored": false
+    },
+    {
+      "content_sha256": "dda2ac38bbf3a114b9350f7782d68704ece41e59413ce8722da35fa31c11b1b1",
+      "file_id": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "pkg/__init__.py",
+      "size_bytes": 56,
+      "vendored": false
+    },
+    {
+      "content_sha256": "d5e614c9c305a404ac5dc5fed7372cea0fa2ab434e92ddadd2805691ec36a916",
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "pkg/models.py",
+      "size_bytes": 402,
+      "vendored": false
+    },
+    {
+      "content_sha256": "d55accd9e1bd5bf086cee5d64655a0a67e3d5e96464be3866f50fab5038ecfc5",
+      "file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "pkg/service.py",
+      "size_bytes": 215,
+      "vendored": false
+    }
+  ],
+  "imports": [
+    {
+      "dependency_id": "dep:sha256:11741c1d2721961ad9a4b7c87515e541b49b79a5090ae3aa7df086eb481d2862",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 30,
+        "end_column": 31,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "target": ".service",
+      "target_file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac"
+    },
+    {
+      "dependency_id": "dep:sha256:90ed7d26a35128027bf5075b1e814940dd85044d852d47adac5da0e39fc0e53f",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 30,
+        "end_column": 31,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": ".models",
+      "target_file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29"
+    },
+    {
+      "dependency_id": "dep:sha256:5b7d1c079674391c0fef9ff26d7042dacab4e89ef550e79d282d8f9a5538fb3e",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 40,
+        "end_column": 10,
+        "end_line": 2,
+        "start_byte": 31,
+        "start_column": 1,
+        "start_line": 2
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "os",
+      "target_file_id": null
+    }
+  ],
+  "inventory": {
+    "analyzed_file_count": 4,
+    "file_count": 5,
+    "import_count": 3,
+    "language_ids": [
+      "python"
+    ],
+    "reference_count": 2,
+    "symbol_count": 16
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Python",
+      "extensions": [
+        ".py"
+      ],
+      "file_count": 4,
+      "grammar": {
+        "name": "tree-sitter-python",
+        "version": "0.25.0"
+      },
+      "language_id": "python",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type inference, call graph or data flow in Phase 1",
+        "dynamic imports and runtime-generated symbols are not extracted"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1"
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "4c7afef2838aebacb49c176586a1f178e46ba1a250cd198a626c5ddb1840a8a2",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "from_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "name": "User",
+      "range": {
+        "end_byte": 239,
+        "end_column": 23,
+        "end_line": 15,
+        "start_byte": 235,
+        "start_column": 19,
+        "start_line": 15
+      },
+      "reference_id": "ref:sha256:283c5f9855d6000f70925f3d54f7b90e983a416b2b077bc7ef65600340e76cea",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "from_symbol_id": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a",
+      "name": "User",
+      "range": {
+        "end_byte": 357,
+        "end_column": 29,
+        "end_line": 21,
+        "start_byte": 353,
+        "start_column": 25,
+        "start_line": 21
+      },
+      "reference_id": "ref:sha256:e68b3e98d1c75f275eb977c537ac4142c87742147f5c613842baddbf4e8c6230",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    }
+  ],
+  "repository": {
+    "dirty": null,
+    "revision": null,
+    "root_name": "python-basic",
+    "vcs": "none"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:08093008ecf4ad416a0891ed53d448bb36f4887a4ff96d5f67819578184c1f62",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "kind": "function",
+      "language": "python",
+      "name": "broken",
+      "parent_symbol_id": null,
+      "qualified_name": "broken.broken",
+      "range": {
+        "end_byte": 21,
+        "end_column": 9,
+        "end_line": 2,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": "def broken(:",
+      "symbol_id": "symbol:sha256:f9228dd1411080bbb46cdd81d3680501e8d22a1b8e04cbfddc84e50201a32581"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "kind": "module",
+      "language": "python",
+      "name": "broken",
+      "parent_symbol_id": null,
+      "qualified_name": "broken",
+      "range": {
+        "end_byte": 22,
+        "end_column": 1,
+        "end_line": 3,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:41cfc2b9bc1924dcb18ac7ba1841c0ba6b5fa03a39550bd05b4a01358840e307"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "kind": "module",
+      "language": "python",
+      "name": "pkg",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg",
+      "range": {
+        "end_byte": 56,
+        "end_column": 1,
+        "end_line": 4,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:ac106ea61607b3461598cf48a752c17162ac4e0f23aea77deeda63469ba1d920"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "kind": "variable",
+      "language": "python",
+      "name": "__all__",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.__all__",
+      "range": {
+        "end_byte": 39,
+        "end_column": 8,
+        "end_line": 3,
+        "start_byte": 32,
+        "start_column": 1,
+        "start_line": 3
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:e6b8848dcc1f6a93ef4a3cf3d100caf8f1e136665e392a78b8806c2d28b9e729"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "module",
+      "language": "python",
+      "name": "models",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.models",
+      "range": {
+        "end_byte": 402,
+        "end_column": 1,
+        "end_line": 23,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:97de74e260e419c97fb97458ca150774e354a9b3ec7037353882ee44ce87bead"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "variable",
+      "language": "python",
+      "name": "DEFAULT_ROLE",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.models.DEFAULT_ROLE",
+      "range": {
+        "end_byte": 61,
+        "end_column": 13,
+        "end_line": 3,
+        "start_byte": 49,
+        "start_column": 1,
+        "start_line": 3
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:16cea6dabf377e0cfe3e82753201479bebd4927359eb08ea6b12274699c5b389"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "class",
+      "language": "python",
+      "name": "User",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.models.User",
+      "range": {
+        "end_byte": 202,
+        "end_column": 25,
+        "end_line": 11,
+        "start_byte": 75,
+        "start_column": 1,
+        "start_line": 6
+      },
+      "signature": "class User:",
+      "symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "method",
+      "language": "python",
+      "name": "__init__",
+      "parent_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "qualified_name": "pkg.models.User.__init__",
+      "range": {
+        "end_byte": 146,
+        "end_column": 25,
+        "end_line": 8,
+        "start_byte": 91,
+        "start_column": 5,
+        "start_line": 7
+      },
+      "signature": "def __init__(self, name: str):",
+      "symbol_id": "symbol:sha256:f64f595d94a7b0dab12da95f72562ef3c522a7345885a66b003cd88c0a507e68"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "method",
+      "language": "python",
+      "name": "display",
+      "parent_symbol_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "qualified_name": "pkg.models.User.display",
+      "range": {
+        "end_byte": 202,
+        "end_column": 25,
+        "end_line": 11,
+        "start_byte": 152,
+        "start_column": 5,
+        "start_line": 10
+      },
+      "signature": "def display(self) -> str:",
+      "symbol_id": "symbol:sha256:2e8b792c13055d29434a124d589d6a69aa2f0d2c78151bc06b486bbe48801d2a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "class",
+      "language": "python",
+      "name": "Team",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.models.Team",
+      "range": {
+        "end_byte": 401,
+        "end_column": 34,
+        "end_line": 22,
+        "start_byte": 205,
+        "start_column": 1,
+        "start_line": 14
+      },
+      "signature": "class Team:",
+      "symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "variable",
+      "language": "python",
+      "name": "members",
+      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "qualified_name": "pkg.models.Team.members",
+      "range": {
+        "end_byte": 228,
+        "end_column": 12,
+        "end_line": 15,
+        "start_byte": 221,
+        "start_column": 5,
+        "start_line": 15
+      },
+      "signature": "members: list[User]",
+      "symbol_id": "symbol:sha256:33093cebad3f8dd401086771ae988f36f29ec528b36f80b27c56ae21a58b7005"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "method",
+      "language": "python",
+      "name": "__init__",
+      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "qualified_name": "pkg.models.Team.__init__",
+      "range": {
+        "end_byte": 327,
+        "end_column": 26,
+        "end_line": 19,
+        "start_byte": 246,
+        "start_column": 5,
+        "start_line": 17
+      },
+      "signature": "def __init__(self, name: str):",
+      "symbol_id": "symbol:sha256:87b967dcc146b1847729ecc0c4c3ef29feefd280f92c5714692773a837b51f05"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "kind": "method",
+      "language": "python",
+      "name": "add",
+      "parent_symbol_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "qualified_name": "pkg.models.Team.add",
+      "range": {
+        "end_byte": 401,
+        "end_column": 34,
+        "end_line": 22,
+        "start_byte": 333,
+        "start_column": 5,
+        "start_line": 21
+      },
+      "signature": "def add(self, user: User) -> None:",
+      "symbol_id": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "kind": "module",
+      "language": "python",
+      "name": "service",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.service",
+      "range": {
+        "end_byte": 215,
+        "end_column": 1,
+        "end_line": 13,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:c9f17d447594c10c6e86774ab8e404279bb24c0872d5e38a723f68f1d8c8c1ea"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "kind": "function",
+      "language": "python",
+      "name": "load_team",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.service.load_team",
+      "range": {
+        "end_byte": 139,
+        "end_column": 16,
+        "end_line": 8,
+        "start_byte": 43,
+        "start_column": 1,
+        "start_line": 5
+      },
+      "signature": "def load_team(name: str) -> Team:",
+      "symbol_id": "symbol:sha256:4585f5e4c258232e1ac2651e02d5a8368b5cff3a9c3d4cc180e22af6f7efabeb"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "kind": "function",
+      "language": "python",
+      "name": "env_name",
+      "parent_symbol_id": null,
+      "qualified_name": "pkg.service.env_name",
+      "range": {
+        "end_byte": 214,
+        "end_column": 50,
+        "end_line": 12,
+        "start_byte": 142,
+        "start_column": 1,
+        "start_line": 11
+      },
+      "signature": "def env_name() -> str:",
+      "symbol_id": "symbol:sha256:d826592f14d6d2b3ebacd88a5a263677da2349805040d3f4a76b27fd3028b378"
+    }
+  ]
+}

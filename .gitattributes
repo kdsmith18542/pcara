@@ -1,0 +1,14 @@
+* text=auto
+
+*.rs text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+
+# Deterministic fixture bytes: goldens depend on content hashes.
+fixtures/** text eol=lf
+fixtures/malformed/binary.py binary
+fixtures/malformed/invalid_utf8.ts binary

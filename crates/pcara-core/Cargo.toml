@@ -1,0 +1,24 @@
+[package]
+name = "pcara-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+pcara-export.workspace = true
+pcara-graph.workspace = true
+pcara-language.workspace = true
+pcara-parser-ts.workspace = true
+pcara-project.workspace = true
+pcara-semantic.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

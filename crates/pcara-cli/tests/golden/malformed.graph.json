@@ -1,0 +1,130 @@
+{
+  "edges": [
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:6623ea074b2194baa97b1c762ca5388c84e8f160d6ec8418f434b2c56a82eeb2",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:132bb6d18d205e0727231209dadff10400c891d9abcea0169f6bf85a06ffa358",
+      "target": "symbol:sha256:a696d7def779729649879fa0bea0d56f8266902a94af204cb1c2cf7fef059e5a"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f54fc0cb5f183ac4dec08180ac5a4adfb8206d85cc91f205edc2942450205c56",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "target": "symbol:sha256:14483af946cba9787d7c9c66133296b69a8ee5fea42ce7948f95296fe8179fc9"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:287f80182d8d0d86b5b6ab053b65f3cc1f66ae58c570d078720d3a6151a2ff62",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "target": "symbol:sha256:9e37c2956e37312ac3cd6ff3203ebf976169cc7d99695caf65680f2745e56d0f"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "binary.py",
+      "language": "python",
+      "node_id": "file:sha256:7e16469c14f4ff69b4306ff4e108d02a4ffbe348904c8f3b8c44161f72f66c61",
+      "path": "binary.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "deep/a/b/c/d/e/f.py",
+      "language": "python",
+      "node_id": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "path": "deep/a/b/c/d/e/f.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "empty.py",
+      "language": "python",
+      "node_id": "file:sha256:132bb6d18d205e0727231209dadff10400c891d9abcea0169f6bf85a06ffa358",
+      "path": "empty.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "invalid_utf8.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:b817689036f4f9a4b8f97cb1b4e3ceb6613c75b32875369a9e1ddd8c6e8f3c04",
+      "path": "invalid_utf8.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "deep.a.b.c.d.e.f",
+      "language": "python",
+      "node_id": "symbol:sha256:9e37c2956e37312ac3cd6ff3203ebf976169cc7d99695caf65680f2745e56d0f",
+      "path": "deep/a/b/c/d/e/f.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "deep.a.b.c.d.e.f.deep_function",
+      "language": "python",
+      "node_id": "symbol:sha256:14483af946cba9787d7c9c66133296b69a8ee5fea42ce7948f95296fe8179fc9",
+      "path": "deep/a/b/c/d/e/f.py",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "empty",
+      "language": "python",
+      "node_id": "symbol:sha256:a696d7def779729649879fa0bea0d56f8266902a94af204cb1c2cf7fef059e5a",
+      "path": "empty.py",
+      "symbol_kind": "module"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:7d69806af634d1a06ba9f1245fd6d3926141e8d0fb61df17c9c54bafc7b9ca47"
+}

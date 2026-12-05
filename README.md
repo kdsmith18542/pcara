@@ -1,8 +1,63 @@
 # PCARA - Polyglot Codebase Analyzer & Refactor Assistant
 
+> **Status (2026-12-04): Phase 1 Rust engine implemented.** The repository now
+> contains the v1 Python/Docker application **and** the new Rust workspace
+> (`crates/`). The Phase 0 audit is in [`CURRENT_STATE.md`](CURRENT_STATE.md);
+> Phase 1 evidence is in [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
+> The v1 stack remains migration material and is not on the v2 analysis path.
+> Go and Java analyzer directories exist but are **not** started by
+> `docker-compose.dev.yml`.
+
 A comprehensive platform for analyzing and understanding complex, multi-language codebases with AI-powered insights and refactoring guidance.
 
+## Phase 1 Rust engine (implemented)
+
+The local engine analyses Python and TypeScript/TSX with Tree-sitter. It needs
+no database, queue, vector store, Docker, network or AI, and it never executes
+repository code.
+
+```sh
+# Check local readiness and grammar linkage
+cargo run -p pcara-cli -- doctor
+
+# Report detected languages and achieved capability tiers
+cargo run -p pcara-cli -- languages fixtures/python-basic
+
+# Write an immutable snapshot plus graph
+cargo run -p pcara-cli -- scan fixtures/python-basic \
+  --output /tmp/pcara-out --allow-partial
+
+# Validate an export against the published schema
+cargo run -p pcara-cli -- validate /tmp/pcara-out/snapshot.json
+cargo run -p pcara-cli -- validate /tmp/pcara-out/graph.json
+
+# Run all unit, golden and determinism tests
+cargo test --workspace
+```
+
+Outputs:
+
+- `snapshot.json` — versioned file inventory, symbols, imports, references,
+  per-language capability tiers, diagnostics and exclusions.
+- `graph.json` — deterministic typed graph (`contains`, `imports`,
+  `references`) with evidence and explicit resolution state.
+
+Scans exit `0` on success, `4` when a file was only partially analysed, `2` for
+invalid arguments/output state and `1` for execution errors. `--allow-partial`
+overrides exit `4`. Paths in exports are repository-relative POSIX paths. An
+output directory inside the repository is excluded from its own input;
+`--output` equal to the scan root is refused.
+
+Phase 1 scope and limitations are deliberate: declaration-level symbols,
+import/dependency edges and name-based same-file references; no cross-file
+reference resolution, call graph, data flow, type inference or cross-language
+bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
+
 ## Features
+
+> The list below describes the retained v1 application. The Phase 1 Rust engine
+> currently supports Python and TypeScript/TSX only and reports its achieved
+> capability tiers per language.
 
 ### Core Analysis Capabilities
 - **Multi-language Code Analysis**: Support for Python, JavaScript/TypeScript, C#, Java, Go, and more

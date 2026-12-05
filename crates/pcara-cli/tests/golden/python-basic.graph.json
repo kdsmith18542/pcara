@@ -1,0 +1,526 @@
+{
+  "edges": [
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:0a6d045a0b0e1ef3f3889a9ce8c98853c53486c48282ab968f9cf42e63dbecda",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "target": "symbol:sha256:16cea6dabf377e0cfe3e82753201479bebd4927359eb08ea6b12274699c5b389"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:87b41c39103bc5517ea57ec304213bd34563308ad0581af1844366d201f58629",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "target": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5f9a5dddcba8d90a7667f30e478bf700025b30d84f93286d38ac48a55a272ae0",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "target": "symbol:sha256:97de74e260e419c97fb97458ca150774e354a9b3ec7037353882ee44ce87bead"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:66c5f5c6194b2fcb13ed05bfb22ce940a4d8daad0f0f94df5e3dff43dfe719f8",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "target": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:04c8ca7290b5dee4a528400f148e3c968fddf5a211cae247396ef5046cd5379b",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:51b5bbd97c016e0836e728aa18cf42b025b85db7ab152d8fd6cba0a9ffce1980",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "unresolved",
+      "source": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "module:sha256:bdefd5f2989bc71a5c8e0ed6a51ec0953e4e866b254e9236bf824fe30b141c62"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:780ce23e8f2e6a8d38667fdd7f5d4de8fbb6b7ed7657df11f454c3dea5a880d2",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "symbol:sha256:4585f5e4c258232e1ac2651e02d5a8368b5cff3a9c3d4cc180e22af6f7efabeb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:178d4eba58f7c860d72c222d685b2ee35a772437691a59ade61fed71000caa64",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "symbol:sha256:c9f17d447594c10c6e86774ab8e404279bb24c0872d5e38a723f68f1d8c8c1ea"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:31b87e57610a3b24dec49c9901ae0f93d191c7aab2eed1b03c2b90f2dd189635",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "target": "symbol:sha256:d826592f14d6d2b3ebacd88a5a263677da2349805040d3f4a76b27fd3028b378"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:4f61901aabfb554eb5bc30128fd4688726b2fe6dbb4dc4428449d296b2c0b9e4",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "target": "symbol:sha256:41cfc2b9bc1924dcb18ac7ba1841c0ba6b5fa03a39550bd05b4a01358840e307"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:13fa46b2e2873a3046f9ec88edaea12e1123352dfdbbf5ab78b987d5608e19d9",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "target": "symbol:sha256:f9228dd1411080bbb46cdd81d3680501e8d22a1b8e04cbfddc84e50201a32581"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5909dd6388b86ceeb57fa0025deb489ffacd94fb8e872689829ff465615e6b74",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "target": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:de165ed89683a992b1877151a2872c8cd8bdd7639166c405ccf0348c9458355d",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "target": "symbol:sha256:ac106ea61607b3461598cf48a752c17162ac4e0f23aea77deeda63469ba1d920"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:6d8f32d727471326355fd88ac503dae79f56e910bf47c0c0e186402024b47b40",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "target": "symbol:sha256:e6b8848dcc1f6a93ef4a3cf3d100caf8f1e136665e392a78b8806c2d28b9e729"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:7adfa916be8718b41bde9950997299ac33a30ef065e5227df7104a8f9b7a9ad7",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "target": "symbol:sha256:33093cebad3f8dd401086771ae988f36f29ec528b36f80b27c56ae21a58b7005"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:d199835b3768dbad1b9b9a743f9b30b0e223f6dfe916c9860560f299d9e97f99",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "target": "symbol:sha256:87b967dcc146b1847729ecc0c4c3ef29feefd280f92c5714692773a837b51f05"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:54e10c602664ee030401c485593d9ed307b4c5e2f74e18dc212454553769fbbd",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "target": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:15b86205b23ddcda48bc8bb623fe8cdb8fc6e146066d90c985c3582fcf2075ec",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "target": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:18612b993d16b9690c6e855156b6990d32dfdcbcb81d55cc4a4f0f087071a9f3",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "target": "symbol:sha256:2e8b792c13055d29434a124d589d6a69aa2f0d2c78151bc06b486bbe48801d2a"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:295e2affcd81b0281dd49539eee5dace11a1763cf297cc0828a4b4cf29769c32",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "target": "symbol:sha256:f64f595d94a7b0dab12da95f72562ef3c522a7345885a66b003cd88c0a507e68"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:ae743c0d6d5ca258a347b513d61ab57eb42a09e2419f4881d11659e49bda67f5",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a",
+      "target": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "broken.py",
+      "language": "python",
+      "node_id": "file:sha256:2fb78547562689aa9f32398df29ee1ab325e6b2a935a8b7648761e105339fe6a",
+      "path": "broken.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "pkg/__init__.py",
+      "language": "python",
+      "node_id": "file:sha256:d9157d21a80d4abf211cb078eaa8f04ec468616dc0ce95127e3b1c417512157d",
+      "path": "pkg/__init__.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "pkg/models.py",
+      "language": "python",
+      "node_id": "file:sha256:0a1c7deefd0d7237eb98c2783d2f062d9a6fc216ba961113e916fd4587468e29",
+      "path": "pkg/models.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "pkg/service.py",
+      "language": "python",
+      "node_id": "file:sha256:2f84b855409c2fe0eefd8e1f36caca76ebe20d1ff7d108547cae0d0d6ba681ac",
+      "path": "pkg/service.py",
+      "symbol_kind": null
+    },
+    {
+      "external": true,
+      "kind": "module",
+      "label": "os",
+      "language": "python",
+      "node_id": "module:sha256:bdefd5f2989bc71a5c8e0ed6a51ec0953e4e866b254e9236bf824fe30b141c62",
+      "path": null,
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "broken",
+      "language": "python",
+      "node_id": "symbol:sha256:41cfc2b9bc1924dcb18ac7ba1841c0ba6b5fa03a39550bd05b4a01358840e307",
+      "path": "broken.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "broken.broken",
+      "language": "python",
+      "node_id": "symbol:sha256:f9228dd1411080bbb46cdd81d3680501e8d22a1b8e04cbfddc84e50201a32581",
+      "path": "broken.py",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg",
+      "language": "python",
+      "node_id": "symbol:sha256:ac106ea61607b3461598cf48a752c17162ac4e0f23aea77deeda63469ba1d920",
+      "path": "pkg/__init__.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.__all__",
+      "language": "python",
+      "node_id": "symbol:sha256:e6b8848dcc1f6a93ef4a3cf3d100caf8f1e136665e392a78b8806c2d28b9e729",
+      "path": "pkg/__init__.py",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models",
+      "language": "python",
+      "node_id": "symbol:sha256:97de74e260e419c97fb97458ca150774e354a9b3ec7037353882ee44ce87bead",
+      "path": "pkg/models.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.DEFAULT_ROLE",
+      "language": "python",
+      "node_id": "symbol:sha256:16cea6dabf377e0cfe3e82753201479bebd4927359eb08ea6b12274699c5b389",
+      "path": "pkg/models.py",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.Team",
+      "language": "python",
+      "node_id": "symbol:sha256:1b72f404fcf689cbe3d9796a4345167155d7c5e6a5521ea41378e79e04153746",
+      "path": "pkg/models.py",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.Team.__init__",
+      "language": "python",
+      "node_id": "symbol:sha256:87b967dcc146b1847729ecc0c4c3ef29feefd280f92c5714692773a837b51f05",
+      "path": "pkg/models.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.Team.add",
+      "language": "python",
+      "node_id": "symbol:sha256:ddf62ee8e901b775f24aa7fdd7aa71be6fefc37db63edacb0c0f819016b9c17a",
+      "path": "pkg/models.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.Team.members",
+      "language": "python",
+      "node_id": "symbol:sha256:33093cebad3f8dd401086771ae988f36f29ec528b36f80b27c56ae21a58b7005",
+      "path": "pkg/models.py",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.User",
+      "language": "python",
+      "node_id": "symbol:sha256:c018598b2790a471495b286d6091da65975505e7faa6c4c983ffc248f67dc3b8",
+      "path": "pkg/models.py",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.User.__init__",
+      "language": "python",
+      "node_id": "symbol:sha256:f64f595d94a7b0dab12da95f72562ef3c522a7345885a66b003cd88c0a507e68",
+      "path": "pkg/models.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.models.User.display",
+      "language": "python",
+      "node_id": "symbol:sha256:2e8b792c13055d29434a124d589d6a69aa2f0d2c78151bc06b486bbe48801d2a",
+      "path": "pkg/models.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.service",
+      "language": "python",
+      "node_id": "symbol:sha256:c9f17d447594c10c6e86774ab8e404279bb24c0872d5e38a723f68f1d8c8c1ea",
+      "path": "pkg/service.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.service.env_name",
+      "language": "python",
+      "node_id": "symbol:sha256:d826592f14d6d2b3ebacd88a5a263677da2349805040d3f4a76b27fd3028b378",
+      "path": "pkg/service.py",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "pkg.service.load_team",
+      "language": "python",
+      "node_id": "symbol:sha256:4585f5e4c258232e1ac2651e02d5a8368b5cff3a9c3d4cc180e22af6f7efabeb",
+      "path": "pkg/service.py",
+      "symbol_kind": "function"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:08093008ecf4ad416a0891ed53d448bb36f4887a4ff96d5f67819578184c1f62"
+}

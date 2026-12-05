@@ -1,0 +1,367 @@
+{
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [
+    {
+      "code": "parse.failed",
+      "diagnostic_id": "diag:sha256:dd4e4fdfa34f5684b6a37adcaa4cde3ded55fe1ecadd3091a52e7fe8ebf96f5a",
+      "message": "binary content (NUL byte found)",
+      "path": "binary.py",
+      "range": {
+        "end_byte": 0,
+        "end_column": 1,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "severity": "error"
+    },
+    {
+      "code": "parse.failed",
+      "diagnostic_id": "diag:sha256:3eb954e7105e4d6010c2b90f97194719e0e1e119df37fb46cd7674ec6f63353a",
+      "message": "source is not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 23",
+      "path": "invalid_utf8.ts",
+      "range": {
+        "end_byte": 0,
+        "end_column": 1,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "severity": "error"
+    }
+  ],
+  "exclusions": [
+    {
+      "kind": "symlink",
+      "path": "escape",
+      "reason": "symbolic link not followed (policy; use --follow-symlinks to opt in)"
+    }
+  ],
+  "files": [
+    {
+      "content_sha256": "b7ace12ffc53f19ec3c4c8248fc1406ce6c3fb5f48e6162ba28c3e2313f402a2",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 270,
+      "vendored": false
+    },
+    {
+      "content_sha256": "6f87d2d7cc2c7a76476d7d0ddf41469ec7e44c008e5bbbdeba76ecc48b3e1666",
+      "file_id": "file:sha256:7e16469c14f4ff69b4306ff4e108d02a4ffbe348904c8f3b8c44161f72f66c61",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [
+        {
+          "message": "binary content (NUL byte found)",
+          "range": {
+            "end_byte": 0,
+            "end_column": 1,
+            "end_line": 1,
+            "start_byte": 0,
+            "start_column": 1,
+            "start_line": 1
+          }
+        }
+      ],
+      "parse_status": "failed",
+      "path": "binary.py",
+      "size_bytes": 24,
+      "vendored": false
+    },
+    {
+      "content_sha256": "f82e32e72e0f0d5a7f60a08834161f97c101c8a6d6f5937f0ef84f5cb77da574",
+      "file_id": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "deep/a/b/c/d/e/f.py",
+      "size_bytes": 44,
+      "vendored": false
+    },
+    {
+      "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "file_id": "file:sha256:132bb6d18d205e0727231209dadff10400c891d9abcea0169f6bf85a06ffa358",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "empty.py",
+      "size_bytes": 0,
+      "vendored": false
+    },
+    {
+      "content_sha256": "393a168c4e8487745cfd2dff6b3ea0dd99304825f3ed7deac4f390aebc4688ae",
+      "file_id": "file:sha256:b817689036f4f9a4b8f97cb1b4e3ceb6613c75b32875369a9e1ddd8c6e8f3c04",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [
+        {
+          "message": "source is not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 23",
+          "range": {
+            "end_byte": 0,
+            "end_column": 1,
+            "end_line": 1,
+            "start_byte": 0,
+            "start_column": 1,
+            "start_line": 1
+          }
+        }
+      ],
+      "parse_status": "failed",
+      "path": "invalid_utf8.ts",
+      "size_bytes": 28,
+      "vendored": false
+    }
+  ],
+  "imports": [],
+  "inventory": {
+    "analyzed_file_count": 4,
+    "file_count": 5,
+    "import_count": 0,
+    "language_ids": [
+      "python",
+      "typescript"
+    ],
+    "reference_count": 0,
+    "symbol_count": 3
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Python",
+      "extensions": [
+        ".py"
+      ],
+      "file_count": 3,
+      "grammar": {
+        "name": "tree-sitter-python",
+        "version": "0.25.0"
+      },
+      "language_id": "python",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type inference, call graph or data flow in Phase 1",
+        "dynamic imports and runtime-generated symbols are not extracted"
+      ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "TypeScript / TSX",
+      "extensions": [
+        ".ts",
+        ".tsx"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-typescript",
+        "version": "0.23.2"
+      },
+      "language_id": "typescript",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type checker, call graph or data flow in Phase 1",
+        "decorators are parsed as syntax but not interpreted",
+        "plain JavaScript files are not in the Phase 1 scope"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1"
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "c8414b8c9be999f7eefa8c68e29e32d6a414da8b246f503838e5f584820830ff",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [],
+  "repository": {
+    "dirty": null,
+    "revision": null,
+    "root_name": "malformed",
+    "vcs": "none"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:7d69806af634d1a06ba9f1245fd6d3926141e8d0fb61df17c9c54bafc7b9ca47",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "kind": "function",
+      "language": "python",
+      "name": "deep_function",
+      "parent_symbol_id": null,
+      "qualified_name": "deep.a.b.c.d.e.f.deep_function",
+      "range": {
+        "end_byte": 43,
+        "end_column": 23,
+        "end_line": 2,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": "def deep_function():",
+      "symbol_id": "symbol:sha256:14483af946cba9787d7c9c66133296b69a8ee5fea42ce7948f95296fe8179fc9"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:c6de502e9c15eae871449479bdd6d550b641700b46e4af82b272fc53bb1866bf",
+      "kind": "module",
+      "language": "python",
+      "name": "f",
+      "parent_symbol_id": null,
+      "qualified_name": "deep.a.b.c.d.e.f",
+      "range": {
+        "end_byte": 44,
+        "end_column": 1,
+        "end_line": 3,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:9e37c2956e37312ac3cd6ff3203ebf976169cc7d99695caf65680f2745e56d0f"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:132bb6d18d205e0727231209dadff10400c891d9abcea0169f6bf85a06ffa358",
+      "kind": "module",
+      "language": "python",
+      "name": "empty",
+      "parent_symbol_id": null,
+      "qualified_name": "empty",
+      "range": {
+        "end_byte": 0,
+        "end_column": 1,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:a696d7def779729649879fa0bea0d56f8266902a94af204cb1c2cf7fef059e5a"
+    }
+  ]
+}

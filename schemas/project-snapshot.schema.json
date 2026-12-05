@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/0.1.0/project-snapshot.schema.json",
+  "title": "PCARA Project Snapshot",
+  "description": "Immutable, versioned repository analysis snapshot. Paths are repository-relative POSIX paths; absolute host paths are forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "producer",
+    "repository",
+    "profile",
+    "policy",
+    "created_at",
+    "inventory",
+    "files",
+    "symbols",
+    "imports",
+    "references",
+    "languages",
+    "diagnostics",
+    "exclusions",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^pcara:sha256:[0-9a-f]{64}$"
+    },
+    "producer": { "$ref": "#/$defs/producer" },
+    "repository": { "$ref": "#/$defs/repository" },
+    "profile": { "type": "string", "minLength": 1 },
+    "policy": { "$ref": "#/$defs/policy" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "inventory": { "$ref": "#/$defs/inventory" },
+    "files": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "symbols": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/symbol" }
+    },
+    "imports": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/dependency" }
+    },
+    "references": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reference" }
+    },
+    "languages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/language_capability" }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/excluded_region" }
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "product_version", "engine_version"],
+      "properties": {
+        "product": { "const": "pcara" },
+        "product_version": { "type": "string", "minLength": 1 },
+        "engine_version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root_name", "vcs", "revision", "dirty"],
+      "properties": {
+        "root_name": { "type": "string", "minLength": 1 },
+        "vcs": { "enum": ["git", "none", "unknown"] },
+        "revision": { "type": ["string", "null"] },
+        "dirty": { "type": ["boolean", "null"] }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "exclusions_sha256",
+        "max_file_size_bytes",
+        "follow_symlinks",
+        "include_hidden",
+        "excluded_directory_names"
+      ],
+      "properties": {
+        "profile_id": { "type": "string", "minLength": 1 },
+        "exclusions_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "max_file_size_bytes": { "type": "integer", "minimum": 0 },
+        "follow_symlinks": { "type": "boolean" },
+        "include_hidden": { "type": "boolean" },
+        "excluded_directory_names": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_count",
+        "analyzed_file_count",
+        "symbol_count",
+        "import_count",
+        "reference_count",
+        "language_ids"
+      ],
+      "properties": {
+        "file_count": { "type": "integer", "minimum": 0 },
+        "analyzed_file_count": { "type": "integer", "minimum": 0 },
+        "symbol_count": { "type": "integer", "minimum": 0 },
+        "import_count": { "type": "integer", "minimum": 0 },
+        "reference_count": { "type": "integer", "minimum": 0 },
+        "language_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_line",
+        "start_column",
+        "end_line",
+        "end_column",
+        "start_byte",
+        "end_byte"
+      ],
+      "properties": {
+        "start_line": { "type": "integer", "minimum": 1 },
+        "start_column": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "end_column": { "type": "integer", "minimum": 1 },
+        "start_byte": { "type": "integer", "minimum": 0 },
+        "end_byte": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "parser", "parser_version"],
+      "properties": {
+        "method": { "type": "string", "minLength": 1 },
+        "parser": { "type": "string", "minLength": 1 },
+        "parser_version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "parse_issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["range", "message"],
+      "properties": {
+        "range": { "$ref": "#/$defs/range" },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_id",
+        "path",
+        "content_sha256",
+        "size_bytes",
+        "language",
+        "generated",
+        "vendored",
+        "parse_status",
+        "parse_errors"
+      ],
+      "properties": {
+        "file_id": { "type": "string", "pattern": "^file:sha256:[0-9a-f]{64}$" },
+        "path": { "type": "string", "minLength": 1 },
+        "content_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "language": { "type": ["string", "null"] },
+        "generated": { "type": ["boolean", "null"] },
+        "vendored": { "type": "boolean" },
+        "parse_status": {
+          "enum": ["parsed", "partial", "failed", "skipped"]
+        },
+        "parse_errors": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/parse_issue" }
+        }
+      }
+    },
+    "symbol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbol_id",
+        "file_id",
+        "language",
+        "kind",
+        "name",
+        "qualified_name",
+        "parent_symbol_id",
+        "range",
+        "signature",
+        "exported",
+        "evidence"
+      ],
+      "properties": {
+        "symbol_id": {
+          "type": "string",
+          "pattern": "^symbol:sha256:[0-9a-f]{64}$"
+        },
+        "file_id": { "type": "string" },
+        "language": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": [
+            "module",
+            "class",
+            "function",
+            "method",
+            "variable",
+            "interface",
+            "type",
+            "other"
+          ]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "qualified_name": { "type": "string", "minLength": 1 },
+        "parent_symbol_id": { "type": ["string", "null"] },
+        "range": { "$ref": "#/$defs/range" },
+        "signature": { "type": ["string", "null"] },
+        "exported": { "type": ["boolean", "null"] },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dependency_id",
+        "source_file_id",
+        "target",
+        "target_file_id",
+        "kind",
+        "range",
+        "resolution",
+        "evidence"
+      ],
+      "properties": {
+        "dependency_id": {
+          "type": "string",
+          "pattern": "^dep:sha256:[0-9a-f]{64}$"
+        },
+        "source_file_id": { "type": "string" },
+        "target": { "type": "string", "minLength": 1 },
+        "target_file_id": { "type": ["string", "null"] },
+        "kind": { "enum": ["import", "require", "include", "module"] },
+        "range": { "$ref": "#/$defs/range" },
+        "resolution": { "enum": ["resolved", "unresolved", "heuristic"] },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference_id",
+        "file_id",
+        "from_symbol_id",
+        "target_symbol_id",
+        "name",
+        "range",
+        "resolution",
+        "evidence"
+      ],
+      "properties": {
+        "reference_id": {
+          "type": "string",
+          "pattern": "^ref:sha256:[0-9a-f]{64}$"
+        },
+        "file_id": { "type": "string" },
+        "from_symbol_id": { "type": ["string", "null"] },
+        "target_symbol_id": { "type": ["string", "null"] },
+        "name": { "type": "string", "minLength": 1 },
+        "range": { "$ref": "#/$defs/range" },
+        "resolution": { "enum": ["resolved", "unresolved", "heuristic"] },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "status": {
+          "enum": ["supported", "partial", "heuristic", "unsupported"]
+        }
+      }
+    },
+    "grammar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "language_capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language_id",
+        "display_name",
+        "file_count",
+        "extensions",
+        "grammar",
+        "capabilities",
+        "limitations"
+      ],
+      "properties": {
+        "language_id": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string", "minLength": 1 },
+        "file_count": { "type": "integer", "minimum": 0 },
+        "extensions": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^\\." }
+        },
+        "grammar": { "$ref": "#/$defs/grammar" },
+        "capabilities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/capability" }
+        },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnostic_id",
+        "severity",
+        "code",
+        "message",
+        "path",
+        "range"
+      ],
+      "properties": {
+        "diagnostic_id": {
+          "type": "string",
+          "pattern": "^diag:sha256:[0-9a-f]{64}$"
+        },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "path": { "type": ["string", "null"] },
+        "range": { "oneOf": [{ "$ref": "#/$defs/range" }, { "type": "null" }] }
+      }
+    },
+    "excluded_region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "reason"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["directory", "file", "symlink"] },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

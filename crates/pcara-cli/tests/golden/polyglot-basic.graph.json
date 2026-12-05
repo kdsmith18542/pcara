@@ -1,0 +1,313 @@
+{
+  "edges": [
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:23a68046d6a5826f1c3eaa0acb16ef16be4397ed9c86a801655f5691d523b914",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "target": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:19b36d6068974cab9180203f7528579a1a482c2f4cae729a2f5b99ebfaa06e7d",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "target": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:442285c421857263b3c35aa92f639c6672539549398308d24833e7e782d16d3f",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "target": "symbol:sha256:5fe95e85254f3713301e058baebe0102dfa6014ac3852568b8dcaf1230bb53c3"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:0a7918a08c76a5fa4f5ba6dc1e8038a493453aa914e1673546156a6b784e26e5",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:ad475d46a407f4d87edc98c9be72f7f2a174215eb673b497d42736c06d5671c6",
+      "target": "symbol:sha256:635ff72e33cf827d01ec2ae360896feaadfbf3a13188d0e4a26ac3f76e0526ff"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:9915b50891b02f14ac81a9fe505f4f17d681524f84b9a9615240d45ff44f5b00",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:ad475d46a407f4d87edc98c9be72f7f2a174215eb673b497d42736c06d5671c6",
+      "target": "symbol:sha256:d86ab615f4a98341a41ded1a1adf461355f713a6e0324da3e085384c57ab4597"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:48f23cb5962861747d5e3a9c3e5782cd5f8ef9161e78e5c16cb0e3933904bdbd",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "file:sha256:ad475d46a407f4d87edc98c9be72f7f2a174215eb673b497d42736c06d5671c6"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:c7bf0d66ae62975466c30dd2d76ca29ef01e12aa8291fe62537d7d30796900bb",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "symbol:sha256:397e76a0a33d98b4029488cbc96b8a0b73de76a384f1aa252a97aadfa4efade3"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:507935f55107e7fc661a35e7d95df4f154051a942d399aa3309f9216fe7cc9f5",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "symbol:sha256:aef08ccdc7a5e6892f56a41b4d4e9a81437b339526d852f0848aeebff9171bf7"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:3ac018bd60f7e3859920ac00763b182cf7c33bc829950c82ea81b2d7dca5f4fe",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9",
+      "target": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:29c5adf72cc251c5c1b0581940c3fb20c250b2040c8df21306617a4cc34ebe23",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9",
+      "target": "symbol:sha256:274f41a54289debdaf589b286c275f6ad075725ea099bb2e4733b9379f442987"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:a283a8053a356be2f6699fd4ab9a7113b38dd30decd7fd205fe4e4c1a09d1ac6",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a",
+      "target": "symbol:sha256:f09497b3197141920dc7a12a94cc6540d71bf4e979c90be809afac662547bda4"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "backend/app.py",
+      "language": "python",
+      "node_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "path": "backend/app.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "backend/models.py",
+      "language": "python",
+      "node_id": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9",
+      "path": "backend/models.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "frontend/client.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "path": "frontend/client.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "frontend/types.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:ad475d46a407f4d87edc98c9be72f7f2a174215eb673b497d42736c06d5671c6",
+      "path": "frontend/types.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "shared/config.json",
+      "language": null,
+      "node_id": "file:sha256:ab57c045362b466d5b202cba9238f271299e7d3e1b0dd7cec537e9969df43f18",
+      "path": "shared/config.json",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.app",
+      "language": "python",
+      "node_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3",
+      "path": "backend/app.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.app.create_order",
+      "language": "python",
+      "node_id": "symbol:sha256:5fe95e85254f3713301e058baebe0102dfa6014ac3852568b8dcaf1230bb53c3",
+      "path": "backend/app.py",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.models",
+      "language": "python",
+      "node_id": "symbol:sha256:274f41a54289debdaf589b286c275f6ad075725ea099bb2e4733b9379f442987",
+      "path": "backend/models.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.models.Order",
+      "language": "python",
+      "node_id": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a",
+      "path": "backend/models.py",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.models.Order.__init__",
+      "language": "python",
+      "node_id": "symbol:sha256:f09497b3197141920dc7a12a94cc6540d71bf4e979c90be809afac662547bda4",
+      "path": "backend/models.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.client",
+      "language": "typescript",
+      "node_id": "symbol:sha256:aef08ccdc7a5e6892f56a41b4d4e9a81437b339526d852f0848aeebff9171bf7",
+      "path": "frontend/client.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.client.fetchOrder",
+      "language": "typescript",
+      "node_id": "symbol:sha256:397e76a0a33d98b4029488cbc96b8a0b73de76a384f1aa252a97aadfa4efade3",
+      "path": "frontend/client.ts",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.types",
+      "language": "typescript",
+      "node_id": "symbol:sha256:635ff72e33cf827d01ec2ae360896feaadfbf3a13188d0e4a26ac3f76e0526ff",
+      "path": "frontend/types.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.types.Order",
+      "language": "typescript",
+      "node_id": "symbol:sha256:d86ab615f4a98341a41ded1a1adf461355f713a6e0324da3e085384c57ab4597",
+      "path": "frontend/types.ts",
+      "symbol_kind": "interface"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.1.0",
+  "snapshot_id": "pcara:sha256:58a2d04721d02c30464d434208a51436e6e9b470b9fdc498fec8321049f7a4be"
+}

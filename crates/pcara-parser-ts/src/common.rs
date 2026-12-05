@@ -1,0 +1,251 @@
+use pcara_semantic::{
+    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, ParseStatus, SourceRange, Symbol,
+    SymbolKind,
+};
+use tree_sitter::Node;
+
+/// Convert a Tree-sitter node to the published 1-based range.
+pub(crate) fn range_of(node: Node<'_>) -> SourceRange {
+    let start = node.start_position();
+    let end = node.end_position();
+    SourceRange::new(
+        start.row as u32 + 1,
+        start.column as u32 + 1,
+        end.row as u32 + 1,
+        end.column as u32 + 1,
+        node.start_byte() as u64,
+        node.end_byte() as u64,
+    )
+}
+
+pub(crate) fn text_of<'a>(node: Node<'_>, content: &'a [u8]) -> Option<&'a str> {
+    node.utf8_text(content).ok()
+}
+
+pub(crate) fn slice_text(content: &[u8], start: usize, end: usize) -> Option<&str> {
+    content
+        .get(start..end)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+}
+
+/// Reject non-UTF-8 and NUL-containing source before parsing. Tree-sitter can
+/// technically parse arbitrary bytes, but the contract and all downstream
+/// consumers are UTF-8; failing closed is safer than emitting mangled ranges.
+pub(crate) fn source_text(content: &[u8]) -> Result<&str, String> {
+    if content.iter().take(8192).any(|byte| *byte == 0) {
+        return Err("binary content (NUL byte found)".to_string());
+    }
+    std::str::from_utf8(content).map_err(|error| format!("source is not valid UTF-8: {error}"))
+}
+
+pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseIssue> {
+    let mut issues = Vec::new();
+    collect_issues_recursive(root, content, &mut issues);
+    if issues.is_empty() && root.has_error() {
+        issues.push(ParseIssue {
+            range: range_of(root),
+            message: "parser reported an unspecified syntax error".to_string(),
+        });
+    }
+    issues
+}
+
+fn collect_issues_recursive(node: Node<'_>, content: &[u8], issues: &mut Vec<ParseIssue>) {
+    if issues.len() >= 50 {
+        return;
+    }
+    if node.is_error() {
+        let preview = text_of(node, content)
+            .unwrap_or("")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let preview = truncate(&preview, 60);
+        issues.push(ParseIssue {
+            range: range_of(node),
+            message: if preview.is_empty() {
+                "unexpected syntax".to_string()
+            } else {
+                format!("unexpected syntax near '{preview}'")
+            },
+        });
+        return;
+    }
+    if node.is_missing() {
+        issues.push(ParseIssue {
+            range: range_of(node),
+            message: format!("missing syntax node: {}", node.kind()),
+        });
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_issues_recursive(child, content, issues);
+    }
+}
+
+pub(crate) fn parse_status(has_error: bool, issues: &[ParseIssue]) -> ParseStatus {
+    if has_error || !issues.is_empty() {
+        ParseStatus::Partial
+    } else {
+        ParseStatus::Parsed
+    }
+}
+
+fn truncate(value: &str, max_chars: usize) -> String {
+    let mut result: String = value.chars().take(max_chars).collect();
+    if value.chars().count() > max_chars {
+        result.push('…');
+    }
+    result
+}
+
+/// Python-style dotted module name for a repository-relative path.
+pub(crate) fn module_name(path: &str) -> String {
+    let without_extension = path
+        .strip_suffix(".tsx")
+        .or_else(|| path.strip_suffix(".ts"))
+        .or_else(|| path.strip_suffix(".py"))
+        .unwrap_or(path);
+    let dotted = without_extension.replace('/', ".");
+    if let Some(parent) = dotted.strip_suffix(".__init__") {
+        parent.to_string()
+    } else if dotted == "__init__" {
+        "module".to_string()
+    } else {
+        dotted
+    }
+}
+
+pub(crate) fn qualify(module: &str, parents: &[String], name: &str) -> String {
+    if parents.is_empty() {
+        format!("{module}.{name}")
+    } else {
+        format!("{module}.{}.{name}", parents.join("."))
+    }
+}
+
+pub(crate) fn symbol_id(
+    path: &str,
+    kind: SymbolKind,
+    qualified_name: &str,
+    start_byte: usize,
+) -> String {
+    stable_id(
+        "symbol",
+        &[path, kind.as_str(), qualified_name, &start_byte.to_string()],
+    )
+}
+
+pub(crate) fn dependency_id(
+    path: &str,
+    kind: DependencyKind,
+    target: &str,
+    start_byte: usize,
+) -> String {
+    stable_id(
+        "dep",
+        &[path, kind.as_str(), target, &start_byte.to_string()],
+    )
+}
+
+pub(crate) fn reference_id(path: &str, name: &str, start_byte: usize) -> String {
+    stable_id("ref", &[path, name, &start_byte.to_string()])
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn make_symbol(
+    path: &str,
+    file_id: &str,
+    language: &str,
+    kind: SymbolKind,
+    name: &str,
+    qualified_name: &str,
+    parent_symbol_id: Option<String>,
+    node: Node<'_>,
+    signature: Option<String>,
+    exported: Option<bool>,
+) -> Symbol {
+    Symbol {
+        symbol_id: symbol_id(path, kind, qualified_name, node.start_byte()),
+        file_id: file_id.to_string(),
+        language: language.to_string(),
+        kind,
+        name: name.to_string(),
+        qualified_name: qualified_name.to_string(),
+        parent_symbol_id,
+        range: range_of(node),
+        signature,
+        exported,
+        evidence: Evidence::tree_sitter(parser_name(language), parser_version(language)),
+    }
+}
+
+pub(crate) fn make_dependency(
+    path: &str,
+    file_id: &str,
+    language: &str,
+    target: &str,
+    kind: DependencyKind,
+    node: Node<'_>,
+) -> Dependency {
+    Dependency {
+        dependency_id: dependency_id(path, kind, target, node.start_byte()),
+        source_file_id: file_id.to_string(),
+        target: target.to_string(),
+        target_file_id: None,
+        kind,
+        range: range_of(node),
+        resolution: pcara_semantic::Resolution::Unresolved,
+        evidence: Evidence::tree_sitter(parser_name(language), parser_version(language)),
+    }
+}
+
+pub(crate) fn parser_name(language: &str) -> &'static str {
+    match language {
+        "python" => "tree-sitter-python",
+        "typescript" => "tree-sitter-typescript",
+        _ => "tree-sitter",
+    }
+}
+
+pub(crate) fn parser_version(language: &str) -> &'static str {
+    match language {
+        "python" => "0.25.0",
+        "typescript" => "0.23.2",
+        _ => "unknown",
+    }
+}
+
+/// Signature text from the node start to the start of its body field, falling
+/// back to the first line of the node. Kept as source text, never synthesized.
+pub(crate) fn signature_of(node: Node<'_>, content: &[u8], body_field: &str) -> Option<String> {
+    let end = node
+        .child_by_field_name(body_field)
+        .map(|body| body.start_byte())
+        .unwrap_or_else(|| {
+            let text = text_of(node, content).unwrap_or("");
+            let first_line = text.lines().next().unwrap_or("");
+            node.start_byte() + first_line.len()
+        });
+    let signature = slice_text(content, node.start_byte(), end)?;
+    let signature = signature.trim();
+    if signature.is_empty() {
+        None
+    } else {
+        Some(signature.to_string())
+    }
+}
+
+pub(crate) fn unquote(value: &str) -> String {
+    let trimmed = value.trim();
+    let without_quotes = if (trimmed.starts_with('\'') && trimmed.ends_with('\''))
+        || (trimmed.starts_with('"') && trimmed.ends_with('"'))
+        || (trimmed.starts_with('`') && trimmed.ends_with('`'))
+    {
+        &trimmed[1..trimmed.len().saturating_sub(1)]
+    } else {
+        trimmed
+    };
+    without_quotes.to_string()
+}
