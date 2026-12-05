@@ -6,6 +6,12 @@ from datetime import datetime
 
 Base = declarative_base()
 
+class Repository(Base):
+    """Minimal repository table for FK resolution in worker metadata."""
+    __tablename__ = "repositories"
+
+    id = Column(Integer, primary_key=True, index=True)
+
 class AnalysisJob(Base):
     __tablename__ = "analysis_jobs"
     

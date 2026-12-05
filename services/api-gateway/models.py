@@ -82,7 +82,7 @@ class Dependency(Base):
     target_file = Column(String, nullable=False)
     target_language = Column(String, nullable=False)
     dependency_type = Column(String, nullable=False)  # import, call, inheritance, etc.
-    metadata = Column(JSON)  # Additional dependency information
+    meta_data = Column("metadata", JSON)  # Additional dependency information
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class PolyglotDependency(Base):
@@ -95,5 +95,5 @@ class PolyglotDependency(Base):
     target_file = Column(String)
     target_language = Column(String)
     dependency_type = Column(String, nullable=False)  # api_call, shared_resource, config, etc.
-    metadata = Column(JSON)  # Cross-language dependency information
+    meta_data = Column("metadata", JSON)  # Cross-language dependency information
     created_at = Column(DateTime(timezone=True), server_default=func.now())

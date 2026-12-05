@@ -12,7 +12,7 @@ RUN apk add --no-cache \
 
 # Install Python dependencies for worker communication
 COPY requirements.txt .
-RUN pip3 install --no-cache-dir -r requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
 # Install Node.js dependencies for analysis
 COPY package*.json ./

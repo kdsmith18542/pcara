@@ -1,7 +1,6 @@
 redis==5.0.1
 sqlalchemy==2.0.23
 psycopg2-binary==2.9.9
-ast-decompiler==1.1.0
 astroid==3.0.1
 pylint==3.0.3
 mypy==1.7.1

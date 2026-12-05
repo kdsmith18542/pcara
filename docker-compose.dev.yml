@@ -81,7 +81,7 @@ services:
       - postgres
     volumes:
       - ./services/analyzers/python:/app
-      - /tmp/pcara-repos:/tmp/repos
+      - ./data/repos:/tmp/repos
     restart: unless-stopped
 
   # C# Code Analyzer Worker
@@ -98,7 +98,7 @@ services:
       - postgres
     volumes:
       - ./services/analyzers/csharp:/app
-      - /tmp/pcara-repos:/tmp/repos
+      - ./data/repos:/tmp/repos
     restart: unless-stopped
 
   # JavaScript/TypeScript Code Analyzer Worker
@@ -115,7 +115,7 @@ services:
       - postgres
     volumes:
       - ./services/analyzers/javascript:/app
-      - /tmp/pcara-repos:/tmp/repos
+      - ./data/repos:/tmp/repos
     restart: unless-stopped
 
   # Polyglot Cross-Language Analyzer
@@ -132,7 +132,7 @@ services:
       - postgres
     volumes:
       - ./services/polyglot-analyzer:/app
-      - /tmp/pcara-repos:/tmp/repos
+      - ./data/repos:/tmp/repos
     restart: unless-stopped
 
   # Frontend Development Server

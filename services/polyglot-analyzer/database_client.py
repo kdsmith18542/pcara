@@ -6,6 +6,12 @@ from datetime import datetime
 
 Base = declarative_base()
 
+class Repository(Base):
+    """Minimal repository table for FK resolution in worker metadata."""
+    __tablename__ = "repositories"
+
+    id = Column(Integer, primary_key=True, index=True)
+
 class AnalysisJob(Base):
     __tablename__ = "analysis_jobs"
     
@@ -30,7 +36,7 @@ class PolyglotDependency(Base):
     target_file = Column(String)
     target_language = Column(String)
     dependency_type = Column(String, nullable=False)  # api_call, shared_resource, config, etc.
-    metadata = Column(JSON)
+    meta_data = Column("metadata", JSON)
     created_at = Column(DateTime(timezone=True), server_default="now()")
 
 class DatabaseClient:
@@ -72,7 +78,7 @@ class DatabaseClient:
                     source_file=api_dep["source_file"],
                     source_language=api_dep["source_language"],
                     dependency_type="api_call",
-                    metadata=api_dep
+                    meta_data=api_dep
                 )
                 db.add(dependency)
             
@@ -84,7 +90,7 @@ class DatabaseClient:
                         source_file=resource["resource_path"],
                         source_language=language,
                         dependency_type="shared_resource",
-                        metadata=resource
+                        meta_data=resource
                     )
                     db.add(dependency)
             
@@ -95,7 +101,7 @@ class DatabaseClient:
                     source_file=config_dep["source_file"],
                     source_language=config_dep["source_language"],
                     dependency_type="configuration",
-                    metadata=config_dep
+                    meta_data=config_dep
                 )
                 db.add(dependency)
             
