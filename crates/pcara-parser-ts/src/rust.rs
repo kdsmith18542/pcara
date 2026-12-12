@@ -8,9 +8,9 @@ use pcara_semantic::{
 use tree_sitter::Node;
 
 use crate::common::{
-    collect_parse_issues, make_dependency, make_symbol, module_name, parse_status, parser_name,
-    parser_version, qualify, range_of, reference_id, signature_of, slice_text, source_text,
-    text_of, MAX_AST_DEPTH,
+    collect_parse_issues, compact, make_dependency, make_symbol, module_name, parse_status,
+    parser_name, parser_version, qualify, range_of, reference_id, signature_of, slice_text,
+    source_text, text_of, MAX_AST_DEPTH,
 };
 
 const LANGUAGE: &str = "rust";
@@ -580,19 +580,6 @@ fn join_path(prefix: &str, segment: &str) -> String {
     } else {
         format!("{prefix}::{segment}")
     }
-}
-
-/// Collapse whitespace so the same path written over several lines yields
-/// the same text: `std :: io` and `std::io` both become `std::io`.
-fn compact(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace(" ::", "::")
-        .replace(":: ", "::")
-        .replace("< ", "<")
-        .replace(" >", ">")
-        .replace(" ,", ",")
 }
 
 fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, node: Node<'_>) {

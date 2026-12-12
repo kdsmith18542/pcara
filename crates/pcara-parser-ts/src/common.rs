@@ -106,7 +106,7 @@ fn truncate(value: &str, max_chars: usize) -> String {
 /// Dotted module name for a repository-relative path.
 pub(crate) fn module_name(path: &str) -> String {
     let lower = path.to_ascii_lowercase();
-    let extension_len = if lower.ends_with(".tsx") {
+    let extension_len = if lower.ends_with(".tsx") || lower.ends_with(".sol") {
         4
     } else if lower.ends_with(".ts") || lower.ends_with(".py") || lower.ends_with(".rs") {
         3
@@ -215,6 +215,7 @@ pub(crate) fn parser_name(language: &str) -> &'static str {
         "python" => "tree-sitter-python",
         "typescript" => "tree-sitter-typescript",
         "rust" => "tree-sitter-rust",
+        "solidity" => "tree-sitter-solidity",
         _ => "tree-sitter",
     }
 }
@@ -224,6 +225,7 @@ pub(crate) fn parser_version(language: &str) -> &'static str {
         "python" => "0.25.0",
         "typescript" => "0.23.2",
         "rust" => "0.24.2",
+        "solidity" => "1.2.13",
         _ => "unknown",
     }
 }
@@ -246,6 +248,19 @@ pub(crate) fn signature_of(node: Node<'_>, content: &[u8], body_field: &str) -> 
     } else {
         Some(signature.to_string())
     }
+}
+
+/// Collapse whitespace so the same path written over several lines yields
+/// the same text: `std :: io` and `std::io` both become `std::io`.
+pub(crate) fn compact(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(" ::", "::")
+        .replace(":: ", "::")
+        .replace("< ", "<")
+        .replace(" >", ">")
+        .replace(" ,", ",")
 }
 
 pub(crate) fn unquote(value: &str) -> String {
@@ -274,6 +289,7 @@ mod tests {
         assert_eq!(module_name("src/lib.rs"), "src.lib");
         assert_eq!(module_name("src/vault/mod.rs"), "src.vault");
         assert_eq!(module_name("pkg/mod.py"), "pkg.mod");
+        assert_eq!(module_name("contracts/Vault.sol"), "contracts.Vault");
     }
 
     #[test]
