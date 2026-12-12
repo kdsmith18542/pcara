@@ -10,8 +10,8 @@ use pcara_semantic::{
     Snapshot, Symbol, SCHEMA_VERSION,
 };
 
-/// Build the Phase 1 graph: files, symbols, external modules, `contains`,
-/// `imports` and `references` edges.
+/// Build the graph: files, symbols, packages, external modules and
+/// packages, `contains`, `imports`, `references` and `depends_on` edges.
 pub fn build(snapshot: &Snapshot) -> Graph {
     let mut nodes: BTreeMap<String, GraphNode> = BTreeMap::new();
     let mut file_paths: BTreeMap<&str, &str> = BTreeMap::new();
@@ -26,6 +26,21 @@ pub fn build(snapshot: &Snapshot) -> Graph {
                 label: file.path.clone(),
                 path: Some(file.path.clone()),
                 language: file.language.clone(),
+                symbol_kind: None,
+                external: false,
+            },
+        );
+    }
+
+    for package in &snapshot.packages {
+        nodes.insert(
+            package.package_id.clone(),
+            GraphNode {
+                node_id: package.package_id.clone(),
+                kind: NodeKind::Package,
+                label: package.name.clone(),
+                path: Some(package.manifest_path.clone()),
+                language: Some("rust".to_string()),
                 symbol_kind: None,
                 external: false,
             },
@@ -70,6 +85,66 @@ pub fn build(snapshot: &Snapshot) -> Graph {
             vec![Evidence::derived()],
             &discriminator,
         );
+    }
+
+    // A file belongs to the package whose root is its deepest ancestor.
+    let package_roots: BTreeMap<&str, &str> = snapshot
+        .packages
+        .iter()
+        .map(|package| (package.root.as_str(), package.package_id.as_str()))
+        .collect();
+    for file in &snapshot.files {
+        let Some(package_id) = owning_package(&file.path, &package_roots) else {
+            continue;
+        };
+        push_edge(
+            &mut edges,
+            &mut edge_ids,
+            package_id.to_string(),
+            file.file_id.clone(),
+            EdgeKind::Contains,
+            Confidence::High,
+            Resolution::Resolved,
+            vec![Evidence::derived()],
+            &file.file_id,
+        );
+    }
+
+    for package in &snapshot.packages {
+        for dependency in &package.dependencies {
+            let (target, resolution, confidence) = match &dependency.target_package_id {
+                Some(target) if nodes.contains_key(target) => {
+                    (target.clone(), Resolution::Resolved, Confidence::High)
+                }
+                _ => {
+                    let external_id =
+                        stable_id("package", &["cargo", "external", &dependency.package]);
+                    nodes
+                        .entry(external_id.clone())
+                        .or_insert_with(|| GraphNode {
+                            node_id: external_id.clone(),
+                            kind: NodeKind::Package,
+                            label: dependency.package.clone(),
+                            path: None,
+                            language: Some("rust".to_string()),
+                            symbol_kind: None,
+                            external: true,
+                        });
+                    (external_id, Resolution::Unresolved, Confidence::Low)
+                }
+            };
+            push_edge(
+                &mut edges,
+                &mut edge_ids,
+                package.package_id.clone(),
+                target,
+                EdgeKind::DependsOn,
+                confidence,
+                resolution,
+                vec![package.evidence.clone()],
+                &format!("{}:{}", dependency.scope.as_str(), dependency.name),
+            );
+        }
     }
 
     for dependency in &snapshot.imports {
@@ -172,6 +247,17 @@ pub fn build(snapshot: &Snapshot) -> Graph {
         nodes,
         edges,
     }
+}
+
+fn owning_package<'a>(path: &str, roots: &BTreeMap<&str, &'a str>) -> Option<&'a str> {
+    let mut dir = path;
+    while let Some((parent, _)) = dir.rsplit_once('/') {
+        if let Some(package) = roots.get(parent) {
+            return Some(package);
+        }
+        dir = parent;
+    }
+    roots.get(".").copied()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -277,6 +363,7 @@ mod tests {
             symbols: vec![module],
             imports: vec![dependency],
             references: vec![],
+            packages: vec![],
             languages: vec![],
             diagnostics: vec![],
             exclusions: vec![],

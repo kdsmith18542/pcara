@@ -1220,6 +1220,6 @@
     "product": "pcara",
     "product_version": "0.1.0"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:df0a9eee4627e2d0b3a90f6a1e145238f448ba4b6b09ca96f17b06c6f812f227"
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:e73843ba56eef6db992704b93ef3ef098651d97a21c7be89f1a5fa10f39433bb"
 }
