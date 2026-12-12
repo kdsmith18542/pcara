@@ -19,7 +19,9 @@ A comprehensive platform for analyzing and understanding complex, multi-language
 
 The local engine analyses Python, TypeScript/TSX, Rust and Solidity with
 Tree-sitter (Rust and Solidity were added after Phase 1; see
-[ADR-0011](docs/adr/ADR-0011-cryptosec-language-order.md)). It needs
+[ADR-0011](docs/adr/ADR-0011-cryptosec-language-order.md)). It also reads
+`Cargo.toml` manifests to record crates, workspace membership and declared
+dependencies ([ADR-0012](docs/adr/ADR-0012-cargo-packages-in-snapshot.md)). It needs
 no database, queue, vector store, Docker, network or AI, and it never executes
 repository code.
 
