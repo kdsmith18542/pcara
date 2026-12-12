@@ -17,7 +17,9 @@ A comprehensive platform for analyzing and understanding complex, multi-language
 
 ## Phase 1 Rust engine (implemented)
 
-The local engine analyses Python and TypeScript/TSX with Tree-sitter. It needs
+The local engine analyses Python, TypeScript/TSX and Rust with Tree-sitter
+(Rust was added after Phase 1; see
+[ADR-0011](docs/adr/ADR-0011-cryptosec-language-order.md)). It needs
 no database, queue, vector store, Docker, network or AI, and it never executes
 repository code.
 
@@ -61,7 +63,7 @@ bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
 ## Features
 
 > The list below describes the retained v1 application. The Phase 1 Rust engine
-> currently supports Python and TypeScript/TSX only and reports its achieved
+> currently supports Python, TypeScript/TSX and Rust only and reports its achieved
 > capability tiers per language.
 
 ### Core Analysis Capabilities (v1 scope; see caveat above)

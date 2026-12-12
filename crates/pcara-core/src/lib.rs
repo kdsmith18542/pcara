@@ -10,8 +10,8 @@ use pcara_project::{
     discover, DiscoveredProject, DiscoveryConfig, DiscoveryError, DEFAULT_MAX_FILE_SIZE_BYTES,
 };
 use pcara_semantic::{
-    compute_exclusions_sha256, compute_snapshot_id, Diagnostic, FileRecord, Graph, Inventory,
-    ParseStatus, Resolution, ScanPolicy, Severity, Snapshot, SCHEMA_VERSION,
+    compute_exclusions_sha256, compute_snapshot_id, DependencyKind, Diagnostic, FileRecord, Graph,
+    Inventory, ParseStatus, Resolution, ScanPolicy, Severity, Snapshot, SCHEMA_VERSION,
 };
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -382,6 +382,9 @@ fn resolve_imports(
             "typescript" => {
                 resolve_typescript_import(source_path, &dependency.target, &file_ids_by_path)
             }
+            "rust" if dependency.kind == DependencyKind::Module => {
+                resolve_rust_module(source_path, &dependency.target, &file_ids_by_path)
+            }
             _ => None,
         };
         if let Some(path) = resolved {
@@ -477,6 +480,37 @@ fn resolve_typescript_import(
     candidates.push(format!("{joined}/index.ts"));
     candidates.push(format!("{joined}/index.tsx"));
     candidates
+        .into_iter()
+        .find(|candidate| known.contains_key(candidate.as_str()))
+}
+
+/// Resolve `mod name;` (target `name`, or `outer::name` inside an inline
+/// module) to `name.rs` or `name/mod.rs`. Crate roots and `mod.rs` files own
+/// their directory; any other `foo.rs` owns `foo/`. `#[path]` attributes and
+/// `use` paths are not resolved.
+fn resolve_rust_module(
+    current_path: &str,
+    target: &str,
+    known: &BTreeMap<&str, &str>,
+) -> Option<String> {
+    let mut base = parent_components(current_path);
+    let file_name = current_path.rsplit('/').next().unwrap_or(current_path);
+    let stem = file_name
+        .get(..file_name.len().saturating_sub(3))
+        .filter(|_| file_name.to_ascii_lowercase().ends_with(".rs"))?;
+    if !matches!(stem, "mod" | "lib" | "main") {
+        base.push(stem.to_string());
+    }
+    let segments: Vec<&str> = target.split("::").collect();
+    if segments
+        .iter()
+        .any(|segment| segment.is_empty() || matches!(*segment, "." | ".." | "self" | "super"))
+    {
+        return None;
+    }
+    base.extend(segments.iter().map(|segment| segment.to_string()));
+    let joined = base.join("/");
+    [format!("{joined}.rs"), format!("{joined}/mod.rs")]
         .into_iter()
         .find(|candidate| known.contains_key(candidate.as_str()))
 }
@@ -684,6 +718,55 @@ mod tests {
             .find(|dependency| dependency.source_file_id == app.file_id)
             .expect("import");
         assert_eq!(dependency.resolution, Resolution::Resolved);
+    }
+
+    #[test]
+    fn scans_rust_and_resolves_mod_declarations() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("src/lib.rs"),
+            "mod vault;\nmod checks;\nmod missing;\n",
+        );
+        write(
+            &root.join("src/vault.rs"),
+            "mod audit;\npub struct Vault;\n",
+        );
+        write(&root.join("src/vault/audit.rs"), "pub fn run() {}\n");
+        write(
+            &root.join("src/checks/mod.rs"),
+            "pub fn ok() -> bool { true }\n",
+        );
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let file_id = |path: &str| {
+            result
+                .snapshot
+                .files
+                .iter()
+                .find(|file| file.path == path)
+                .map(|file| file.file_id.clone())
+                .unwrap_or_else(|| panic!("missing file {path}"))
+        };
+        let resolved = |target: &str| {
+            let dependency = result
+                .snapshot
+                .imports
+                .iter()
+                .find(|dependency| dependency.target == target)
+                .unwrap_or_else(|| panic!("missing dependency {target}"));
+            assert_eq!(dependency.kind, DependencyKind::Module);
+            dependency.target_file_id.clone()
+        };
+        assert_eq!(resolved("vault"), Some(file_id("src/vault.rs")));
+        assert_eq!(resolved("checks"), Some(file_id("src/checks/mod.rs")));
+        assert_eq!(resolved("audit"), Some(file_id("src/vault/audit.rs")));
+        assert_eq!(resolved("missing"), None);
+        assert!(result
+            .snapshot
+            .languages
+            .iter()
+            .any(|language| language.language_id == "rust"));
     }
 
     #[test]

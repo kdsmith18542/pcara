@@ -1,26 +1,29 @@
 pub mod python;
+pub mod rust;
 pub mod typescript;
 
 mod common;
 
 pub use python::PythonParser;
+pub use rust::RustParser;
 pub use typescript::TypeScriptParser;
 
 use pcara_language::{Parser, SourceFile};
 use pcara_semantic::ParseStatus;
 
-/// All Phase 1 parsers, in stable order.
+/// All registered parsers, in stable order.
 pub fn parsers() -> Vec<Box<dyn Parser>> {
     vec![
         Box::new(PythonParser::new()),
         Box::new(TypeScriptParser::new()),
+        Box::new(RustParser::new()),
     ]
 }
 
 /// Parse a small source sample with every registered parser. Used by
 /// `pcara doctor` to verify grammar linkage at runtime.
 pub fn doctor_parse() -> Vec<(&'static str, ParseStatus, String)> {
-    let samples: [(&str, &str, &str); 2] = [
+    let samples: [(&str, &str, &str); 3] = [
         (
             "python",
             "sample.py",
@@ -31,6 +34,7 @@ pub fn doctor_parse() -> Vec<(&'static str, ParseStatus, String)> {
             "sample.ts",
             "export function answer(): number { return 42; }\n",
         ),
+        ("rust", "sample.rs", "pub fn answer() -> u32 {\n    42\n}\n"),
     ];
     let parsers = parsers();
     let mut results = Vec::new();
@@ -83,7 +87,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn doctor_sample_parses_with_both_grammars() {
+    fn doctor_sample_parses_with_every_grammar() {
         for (language, status, detail) in doctor_parse() {
             assert_eq!(status, ParseStatus::Parsed, "{language}: {detail}");
         }

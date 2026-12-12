@@ -103,19 +103,22 @@ fn truncate(value: &str, max_chars: usize) -> String {
     result
 }
 
-/// Python-style dotted module name for a repository-relative path.
+/// Dotted module name for a repository-relative path.
 pub(crate) fn module_name(path: &str) -> String {
     let lower = path.to_ascii_lowercase();
     let extension_len = if lower.ends_with(".tsx") {
         4
-    } else if lower.ends_with(".ts") || lower.ends_with(".py") {
+    } else if lower.ends_with(".ts") || lower.ends_with(".py") || lower.ends_with(".rs") {
         3
     } else {
         0
     };
     let without_extension = &path[..path.len() - extension_len];
     let dotted = without_extension.replace('/', ".");
+    let is_rust = lower.ends_with(".rs");
     if let Some(parent) = dotted.strip_suffix(".__init__") {
+        parent.to_string()
+    } else if let Some(parent) = dotted.strip_suffix(".mod").filter(|_| is_rust) {
         parent.to_string()
     } else if dotted == "__init__" {
         "module".to_string()
@@ -211,6 +214,7 @@ pub(crate) fn parser_name(language: &str) -> &'static str {
     match language {
         "python" => "tree-sitter-python",
         "typescript" => "tree-sitter-typescript",
+        "rust" => "tree-sitter-rust",
         _ => "tree-sitter",
     }
 }
@@ -219,6 +223,7 @@ pub(crate) fn parser_version(language: &str) -> &'static str {
     match language {
         "python" => "0.25.0",
         "typescript" => "0.23.2",
+        "rust" => "0.24.2",
         _ => "unknown",
     }
 }
@@ -266,6 +271,9 @@ mod tests {
         assert_eq!(module_name("pkg/SERVICE.PY"), "pkg.SERVICE");
         assert_eq!(module_name("pkg/__init__.py"), "pkg");
         assert_eq!(module_name("src/App.tsx"), "src.App");
+        assert_eq!(module_name("src/lib.rs"), "src.lib");
+        assert_eq!(module_name("src/vault/mod.rs"), "src.vault");
+        assert_eq!(module_name("pkg/mod.py"), "pkg.mod");
     }
 
     #[test]
