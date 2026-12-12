@@ -94,6 +94,14 @@ fn golden_typescript_basic() {
 }
 
 #[test]
+fn golden_rust_basic() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("rust-basic", temp.path());
+    assert_golden("rust-basic", "snapshot", &snapshot);
+    assert_golden("rust-basic", "graph", &graph);
+}
+
+#[test]
 fn golden_polyglot_basic() {
     let temp = tempfile::tempdir().expect("temp dir");
     let (snapshot, graph) = scan_and_normalize("polyglot-basic", temp.path());
