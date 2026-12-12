@@ -50,7 +50,7 @@ jobs:
       - name: Scan and validate every fixture
         run: |
           set -euo pipefail
-          for fixture in python-basic typescript-basic rust-basic polyglot-basic malformed; do
+          for fixture in python-basic typescript-basic rust-basic solidity-basic polyglot-basic malformed; do
             output="target/ci-scan/$fixture"
             cargo run --quiet --locked -p pcara-cli -- scan "fixtures/$fixture" \
               --output "$output" --allow-partial

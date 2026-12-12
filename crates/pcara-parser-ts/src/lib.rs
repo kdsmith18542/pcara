@@ -1,11 +1,13 @@
 pub mod python;
 pub mod rust;
+pub mod solidity;
 pub mod typescript;
 
 mod common;
 
 pub use python::PythonParser;
 pub use rust::RustParser;
+pub use solidity::SolidityParser;
 pub use typescript::TypeScriptParser;
 
 use pcara_language::{Parser, SourceFile};
@@ -17,13 +19,14 @@ pub fn parsers() -> Vec<Box<dyn Parser>> {
         Box::new(PythonParser::new()),
         Box::new(TypeScriptParser::new()),
         Box::new(RustParser::new()),
+        Box::new(SolidityParser::new()),
     ]
 }
 
 /// Parse a small source sample with every registered parser. Used by
 /// `pcara doctor` to verify grammar linkage at runtime.
 pub fn doctor_parse() -> Vec<(&'static str, ParseStatus, String)> {
-    let samples: [(&str, &str, &str); 3] = [
+    let samples: [(&str, &str, &str); 4] = [
         (
             "python",
             "sample.py",
@@ -35,6 +38,11 @@ pub fn doctor_parse() -> Vec<(&'static str, ParseStatus, String)> {
             "export function answer(): number { return 42; }\n",
         ),
         ("rust", "sample.rs", "pub fn answer() -> u32 {\n    42\n}\n"),
+        (
+            "solidity",
+            "Sample.sol",
+            "contract Sample {\n    function answer() external pure returns (uint256) {\n        return 42;\n    }\n}\n",
+        ),
     ];
     let parsers = parsers();
     let mut results = Vec::new();
