@@ -1,7 +1,8 @@
 # ADR-0003 — Tree-sitter strategy and capability tiers
 
 **Status:** Accepted (2026-12-05) — G0 ratified  
-**Related:** `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §3.2; `../07-IMPLEMENTATION-ROADMAP.md` Phase 1
+**Related:** `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §3.2; `../07-IMPLEMENTATION-ROADMAP.md` Phase 1  
+**Amended by:** [ADR-0011](ADR-0011-cryptosec-language-order.md) (proposed): Rust is added as the third language and Solidity is next.
 
 ## Context
 

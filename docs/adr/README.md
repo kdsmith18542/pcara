@@ -11,6 +11,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0005](ADR-0005-local-storage.md) | Local workspace storage (ratifies pack ADR-009 for Phase 2) | Accepted — G0 |
 | [ADR-0006](ADR-0006-output-schemas.md) | Output schemas and versioning | Accepted — G0 |
 | [ADR-0010](ADR-0010-business-model.md) | Business model decision memo | Accepted as direction — Phase 9 open |
+| [ADR-0011](ADR-0011-cryptosec-language-order.md) | CryptoSec scope and next languages: Rust, then Solidity | Proposed |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 
