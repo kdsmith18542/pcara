@@ -382,6 +382,9 @@ fn resolve_imports(
             "typescript" => {
                 resolve_typescript_import(source_path, &dependency.target, &file_ids_by_path)
             }
+            "solidity" => {
+                resolve_solidity_import(source_path, &dependency.target, &file_ids_by_path)
+            }
             "rust" if dependency.kind == DependencyKind::Module => {
                 resolve_rust_module(source_path, &dependency.target, &file_ids_by_path)
             }
@@ -513,6 +516,26 @@ fn resolve_rust_module(
     [format!("{joined}.rs"), format!("{joined}/mod.rs")]
         .into_iter()
         .find(|candidate| known.contains_key(candidate.as_str()))
+}
+
+/// Resolve a Solidity import path. `./` and `../` paths are relative to the
+/// importing file; other paths are tried from the repository root. Remappings
+/// such as `@openzeppelin/=lib/openzeppelin-contracts/` are not applied.
+fn resolve_solidity_import(
+    current_path: &str,
+    target: &str,
+    known: &BTreeMap<&str, &str>,
+) -> Option<String> {
+    let base = if target.starts_with("./") || target.starts_with("../") {
+        parent_components(current_path)
+    } else {
+        Vec::new()
+    };
+    let joined = normalize_join(&base, target);
+    if joined.is_empty() || target.starts_with('/') {
+        return None;
+    }
+    known.contains_key(joined.as_str()).then_some(joined)
 }
 
 fn parent_components(path: &str) -> Vec<String> {
@@ -767,6 +790,38 @@ mod tests {
             .languages
             .iter()
             .any(|language| language.language_id == "rust"));
+    }
+
+    #[test]
+    fn scans_solidity_and_resolves_relative_imports() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("src/Vault.sol"), "import \"./lib/Math.sol\";\nimport \"../shared/Owned.sol\";\nimport \"@oz/Token.sol\";\ncontract Vault {}\n");
+        write(&root.join("src/lib/Math.sol"), "library Math {}\n");
+        write(&root.join("shared/Owned.sol"), "contract Owned {}\n");
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let file_id = |path: &str| {
+            result
+                .snapshot
+                .files
+                .iter()
+                .find(|file| file.path == path)
+                .map(|file| file.file_id.clone())
+        };
+        let target = |name: &str| {
+            result
+                .snapshot
+                .imports
+                .iter()
+                .find(|dependency| dependency.target == name)
+                .unwrap_or_else(|| panic!("missing import {name}"))
+                .target_file_id
+                .clone()
+        };
+        assert_eq!(target("./lib/Math.sol"), file_id("src/lib/Math.sol"));
+        assert_eq!(target("../shared/Owned.sol"), file_id("shared/Owned.sol"));
+        assert_eq!(target("@oz/Token.sol"), None);
     }
 
     #[test]

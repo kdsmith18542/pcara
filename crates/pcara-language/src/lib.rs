@@ -147,7 +147,33 @@ pub const RUST: LanguageDefinition = LanguageDefinition {
     ],
 };
 
-pub static LANGUAGES: &[LanguageDefinition] = &[PYTHON, TYPESCRIPT, RUST];
+pub const SOLIDITY: LanguageDefinition = LanguageDefinition {
+    id: "solidity",
+    display_name: "Solidity",
+    aliases: &["sol"],
+    extensions: &[".sol"],
+    grammar_name: "tree-sitter-solidity",
+    grammar_version: "1.2.13",
+    capabilities: &[
+        ("file-detection", CapabilityStatus::Supported),
+        ("syntax", CapabilityStatus::Supported),
+        ("symbols", CapabilityStatus::Supported),
+        ("imports", CapabilityStatus::Supported),
+        ("references", CapabilityStatus::Heuristic),
+        ("call-graph", CapabilityStatus::Unsupported),
+        ("data-flow", CapabilityStatus::Unsupported),
+        ("bridge-extraction", CapabilityStatus::Unsupported),
+    ],
+    limitations: &[
+        "references are name-based within one file and remain unresolved",
+        "inheritance is not linearised and overloads are not resolved",
+        "modifiers, events and custom errors are reported with kind `other`",
+        "import remappings (Foundry, Hardhat) are not applied",
+        "inline assembly (Yul) is parsed as syntax only",
+    ],
+};
+
+pub static LANGUAGES: &[LanguageDefinition] = &[PYTHON, TYPESCRIPT, RUST, SOLIDITY];
 
 /// Detect a language from a repository-relative path.
 pub fn detect(path: &str) -> Option<&'static LanguageDefinition> {
@@ -226,6 +252,11 @@ mod tests {
         assert_eq!(detect("src/lib.rs").map(|l| l.id), Some("rust"));
         assert_eq!(detect("src/MAIN.RS").map(|l| l.id), Some("rust"));
         assert_eq!(get("rs").map(|l| l.id), Some("rust"));
+        assert_eq!(
+            detect("contracts/Vault.sol").map(|l| l.id),
+            Some("solidity")
+        );
+        assert_eq!(get("sol").map(|l| l.id), Some("solidity"));
     }
 
     #[test]

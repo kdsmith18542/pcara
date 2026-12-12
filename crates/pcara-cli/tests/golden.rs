@@ -102,6 +102,14 @@ fn golden_rust_basic() {
 }
 
 #[test]
+fn golden_solidity_basic() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("solidity-basic", temp.path());
+    assert_golden("solidity-basic", "snapshot", &snapshot);
+    assert_golden("solidity-basic", "graph", &graph);
+}
+
+#[test]
 fn golden_polyglot_basic() {
     let temp = tempfile::tempdir().expect("temp dir");
     let (snapshot, graph) = scan_and_normalize("polyglot-basic", temp.path());
