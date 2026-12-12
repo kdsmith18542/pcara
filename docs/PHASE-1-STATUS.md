@@ -33,7 +33,7 @@ crates/
   pcara-export/       canonical JSON, writing, schema + internal validation
   pcara-core/         scan orchestration and doctor checks
   pcara-cli/          `pcara` binary: scan, languages, validate, doctor
-schemas/              project-snapshot and graph JSON Schemas (0.1.0)
+schemas/              project-snapshot and graph JSON Schemas (0.2.0)
 fixtures/             python-basic, typescript-basic, polyglot-basic, malformed
 .github/workflows/    format, clippy, tests, doctor, acceptance scan
 ```
@@ -65,19 +65,20 @@ The golden files under `crates/pcara-cli/tests/golden/` are reviewed contract
 fixtures. Re-run with `UPDATE_GOLDEN=1 cargo test -p pcara-cli --test golden`
 only when a contract change is intentional.
 
-## 3. Published contract (0.1.0)
+## 3. Published contract (0.2.0)
 
 `snapshot.json` contains:
 
 - `schema_version`, `snapshot_id` (`pcara:sha256:…`), producer and repository identity;
 - applied scan policy and exclusions hash;
 - inventory, files, symbols, imports, references, language capability tiers,
-  diagnostics, exclusions and explicit limitations.
+  diagnostics, exclusions and explicit limitations;
+- Cargo packages with their declared dependencies (added in 0.2.0, ADR-0012).
 
 `graph.json` contains:
 
-- file, symbol and external-module nodes;
-- `contains`, `imports` and `references` edges;
+- file, symbol, package and external-module nodes;
+- `contains`, `imports`, `references` and `depends_on` edges;
 - categorical confidence, explicit resolution state and evidence on every edge.
 
 Repository-relative POSIX paths only. Line/column are 1-based; byte offsets are
@@ -164,8 +165,8 @@ about large repositories.
    snapshot/graph consistency is a Phase 2 addition.
 9. JSONL export and `pcara compare` were deferred (Phase 1 plan open questions
    1 and 2). Full-scan determinism is the Phase 1 comparison guarantee.
-10. The schema stays `0.1.0` until bridge fields are designed; publishing `1.0`
-    now would freeze the contract too early.
+10. The schema is `0.2.0` (Cargo packages, ADR-0012) until bridge fields are
+    designed; publishing `1.0` now would freeze the contract too early.
 
 ## 8. Next actions
 

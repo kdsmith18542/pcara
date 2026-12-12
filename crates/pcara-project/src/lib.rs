@@ -372,7 +372,7 @@ pub fn discover(
         files.push(DiscoveredFile {
             relative_path: relative,
             absolute_path,
-            content: language.map(|_| content),
+            content: (language.is_some() || is_build_manifest(&filename)).then_some(content),
             content_sha256,
             size_bytes,
             language,
@@ -474,6 +474,12 @@ fn is_generated(filename: &str, full_path: &str) -> bool {
         || filename.ends_with("_pb2.py")
         || filename.ends_with(".pb.ts")
         || filename.ends_with(".g.ts")
+}
+
+/// Build manifests whose content the engine reads after discovery
+/// (schema 0.2.0: Cargo manifests only).
+pub fn is_build_manifest(lowercase_file_name: &str) -> bool {
+    lowercase_file_name == "cargo.toml"
 }
 
 fn is_vendored(filename: &str) -> bool {

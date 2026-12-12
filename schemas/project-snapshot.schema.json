@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/0.1.0/project-snapshot.schema.json",
+  "$id": "https://pcara.dev/schemas/0.2.0/project-snapshot.schema.json",
   "title": "PCARA Project Snapshot",
   "description": "Immutable, versioned repository analysis snapshot. Paths are repository-relative POSIX paths; absolute host paths are forbidden.",
   "type": "object",
@@ -24,7 +24,7 @@
     "limitations"
   ],
   "properties": {
-    "schema_version": { "const": "0.1.0" },
+    "schema_version": { "const": "0.2.0" },
     "snapshot_id": {
       "type": "string",
       "pattern": "^pcara:sha256:[0-9a-f]{64}$"
@@ -50,6 +50,11 @@
     "references": {
       "type": "array",
       "items": { "$ref": "#/$defs/reference" }
+    },
+    "packages": {
+      "description": "Packages declared by build manifests (Cargo in 0.2.0). Optional; added in 0.2.0.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/package" }
     },
     "languages": {
       "type": "array",
@@ -278,6 +283,62 @@
         "range": { "$ref": "#/$defs/range" },
         "resolution": { "enum": ["resolved", "unresolved", "heuristic"] },
         "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_id",
+        "ecosystem",
+        "name",
+        "version",
+        "manifest_path",
+        "manifest_file_id",
+        "root",
+        "workspace_manifest_path",
+        "dependencies",
+        "evidence"
+      ],
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^package:sha256:[0-9a-f]{64}$"
+        },
+        "ecosystem": { "enum": ["cargo"] },
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": ["string", "null"] },
+        "manifest_path": { "type": "string", "minLength": 1 },
+        "manifest_file_id": { "type": "string" },
+        "root": { "type": "string", "minLength": 1 },
+        "workspace_manifest_path": { "type": ["string", "null"] },
+        "dependencies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/package_dependency" }
+        },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "package_dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "package",
+        "scope",
+        "requirement",
+        "path",
+        "target_package_id",
+        "resolution"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "package": { "type": "string", "minLength": 1 },
+        "scope": { "enum": ["normal", "dev", "build"] },
+        "requirement": { "type": ["string", "null"] },
+        "path": { "type": ["string", "null"] },
+        "target_package_id": { "type": ["string", "null"] },
+        "resolution": { "enum": ["resolved", "unresolved"] }
       }
     },
     "reference": {

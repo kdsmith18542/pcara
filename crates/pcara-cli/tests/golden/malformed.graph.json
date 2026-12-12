@@ -125,6 +125,6 @@
     "product": "pcara",
     "product_version": "0.1.0"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:7d69806af634d1a06ba9f1245fd6d3926141e8d0fb61df17c9c54bafc7b9ca47"
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:4b536de24d0c66724ac8b6eb17cfd04c5370b52e4226d3888354a0472d60b559"
 }

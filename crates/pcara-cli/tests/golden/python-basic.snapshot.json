@@ -228,8 +228,10 @@
     "type-inference: unsupported in Phase 1",
     "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
-    "git dirty state is not computed in Phase 1"
+    "git dirty state is not computed in Phase 1",
+    "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"
   ],
+  "packages": [],
   "policy": {
     "excluded_directory_names": [
       ".git",
@@ -314,8 +316,8 @@
     "root_name": "python-basic",
     "vcs": "none"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:08093008ecf4ad416a0891ed53d448bb36f4887a4ff96d5f67819578184c1f62",
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:7513a9b6a2e7fc67895684509c33391c112efcade8d0701b0acd8bfaccfb9930",
   "symbols": [
     {
       "evidence": {

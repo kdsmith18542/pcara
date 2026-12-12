@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/0.1.0/graph.schema.json",
+  "$id": "https://pcara.dev/schemas/0.2.0/graph.schema.json",
   "title": "PCARA Graph Export",
   "description": "Deterministic typed directed multigraph projected from a PCARA snapshot. Every edge carries evidence and an explicit resolution state.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "snapshot_id", "producer", "nodes", "edges"],
   "properties": {
-    "schema_version": { "const": "0.1.0" },
+    "schema_version": { "const": "0.2.0" },
     "snapshot_id": {
       "type": "string",
       "pattern": "^pcara:sha256:[0-9a-f]{64}$"
@@ -57,7 +57,7 @@
       ],
       "properties": {
         "node_id": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["file", "symbol", "module"] },
+        "kind": { "enum": ["file", "symbol", "module", "package"] },
         "label": { "type": "string", "minLength": 1 },
         "path": { "type": ["string", "null"] },
         "language": { "type": ["string", "null"] },
@@ -84,7 +84,7 @@
         },
         "source": { "type": "string", "minLength": 1 },
         "target": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["contains", "imports", "references"] },
+        "kind": { "enum": ["contains", "imports", "references", "depends_on"] },
         "confidence": { "enum": ["high", "medium", "low"] },
         "resolution": { "enum": ["resolved", "unresolved", "heuristic"] },
         "evidence": {

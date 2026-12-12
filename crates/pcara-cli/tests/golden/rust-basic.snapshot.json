@@ -551,7 +551,52 @@
     "type-inference: unsupported in Phase 1",
     "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
-    "git dirty state is not computed in Phase 1"
+    "git dirty state is not computed in Phase 1",
+    "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"
+  ],
+  "packages": [
+    {
+      "dependencies": [
+        {
+          "name": "vault",
+          "package": "vault",
+          "path": "vault",
+          "requirement": null,
+          "resolution": "resolved",
+          "scope": "normal",
+          "target_package_id": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db"
+        }
+      ],
+      "ecosystem": "cargo",
+      "evidence": {
+        "method": "cargo-manifest",
+        "parser": "toml",
+        "parser_version": "0.9.12"
+      },
+      "manifest_file_id": "file:sha256:966f7dd3dbde7f03beb96264d0e585edb30e58e819b258d5154b7e9d7c908e3b",
+      "manifest_path": "cli/Cargo.toml",
+      "name": "vault-cli",
+      "package_id": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "root": "cli",
+      "version": "0.1.0",
+      "workspace_manifest_path": "Cargo.toml"
+    },
+    {
+      "dependencies": [],
+      "ecosystem": "cargo",
+      "evidence": {
+        "method": "cargo-manifest",
+        "parser": "toml",
+        "parser_version": "0.9.12"
+      },
+      "manifest_file_id": "file:sha256:f19e57f614e91688542e8d2f9db678ae47a90bd1275ea5b2289a44337c9713ec",
+      "manifest_path": "vault/Cargo.toml",
+      "name": "vault",
+      "package_id": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "root": "vault",
+      "version": "0.1.0",
+      "workspace_manifest_path": "Cargo.toml"
+    }
   ],
   "policy": {
     "excluded_directory_names": [
@@ -889,8 +934,8 @@
     "root_name": "rust-basic",
     "vcs": "none"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:842bd8e7d79e0cc55f7e4146c4f941141f09dd39c21d7c417d79cd44d2ff41a4",
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:45c39abebe124fe5fedd013700cabfc93e91f499252a3fe015bc08aa284ad48b",
   "symbols": [
     {
       "evidence": {

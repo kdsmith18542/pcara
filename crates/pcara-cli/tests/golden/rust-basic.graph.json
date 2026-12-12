@@ -512,6 +512,141 @@
     },
     {
       "confidence": "high",
+      "edge_id": "edge:sha256:539e6fbdc02979b4383f2f0cf8619addf2748c45db74e2c3b910eee3606c9241",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "target": "file:sha256:03fb57869f19fce9e33d8ebdd4e7a3d85cb3f7442bb188c6c81fe5a7345a6908"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f6027f1cb672845b87f1e1fc95e9db44f522d1db7400baf914ab0c92c0cd58fa",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "target": "file:sha256:966f7dd3dbde7f03beb96264d0e585edb30e58e819b258d5154b7e9d7c908e3b"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:a1c585e091177962e3be8e57eb96c2741debdd3bff45db6cf6d4010dd220975d",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "target": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:92ff5d4ff317b88e311e9ae0344d97fffa1accbaece086851c81f7e5ed7964bf",
+      "evidence": [
+        {
+          "method": "cargo-manifest",
+          "parser": "toml",
+          "parser_version": "0.9.12"
+        }
+      ],
+      "kind": "depends_on",
+      "resolution": "resolved",
+      "source": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "target": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:fe30395b769610a015d647ed13358dad4470af0c6ac367a333ddd7d8b42f51c4",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "target": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:122a725a0b1dc09f99b5e72386192c9d1603e6b08e7d29768393e1f840720c78",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "target": "file:sha256:902685325bbb55c0a01a346f365b8c1327eef9d6325d4eb104b93bd20cba1e8f"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:ba6bad4c8b9ef31046cd7ab0e7ed48940f388ec656049d0edc0eb35bcbbbda2e",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "target": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:c8bc1847590dc62e6913fe37007c4c906ae0c003ad4f85db6d2bbc5529b9d2e8",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "target": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:d9173ce831f2b0da719d622375eecd1d1d0a25184a326006efa7a6391f98d979",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "target": "file:sha256:f19e57f614e91688542e8d2f9db678ae47a90bd1275ea5b2289a44337c9713ec"
+    },
+    {
+      "confidence": "high",
       "edge_id": "edge:sha256:e0d23bdd73264babaa1a68c3d452dc85bafa753279bbff541dff866b09955444",
       "evidence": [
         {
@@ -1096,6 +1231,24 @@
     },
     {
       "external": false,
+      "kind": "package",
+      "label": "vault",
+      "language": "rust",
+      "node_id": "package:sha256:4962d3b588960a3a61ba038c3d84282873a448c737c291567e5f8efeba6d55db",
+      "path": "vault/Cargo.toml",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "package",
+      "label": "vault-cli",
+      "language": "rust",
+      "node_id": "package:sha256:1019d463218f9b7d12c892282cae937dd6c197df68d3ddcc71abc1ff239cbdbb",
+      "path": "cli/Cargo.toml",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
       "kind": "symbol",
       "label": "cli.src.broken",
       "language": "rust",
@@ -1361,6 +1514,6 @@
     "product": "pcara",
     "product_version": "0.1.0"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:842bd8e7d79e0cc55f7e4146c4f941141f09dd39c21d7c417d79cd44d2ff41a4"
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:45c39abebe124fe5fedd013700cabfc93e91f499252a3fe015bc08aa284ad48b"
 }

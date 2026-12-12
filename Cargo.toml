@@ -34,6 +34,7 @@ ignore = "0.4.35"
 jsonschema = { version = "0.64", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+toml = { version = "0.9", default-features = false, features = ["std", "serde", "parse"] }
 sha2 = "0.10"
 tempfile = "3"
 thiserror = "2.0"

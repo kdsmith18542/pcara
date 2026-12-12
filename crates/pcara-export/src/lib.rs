@@ -249,6 +249,11 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let packages = value
+        .get("packages")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
 
     let file_ids: BTreeSet<&str> = files
         .iter()
@@ -263,6 +268,7 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
     check_unique(&symbols, "symbol_id", "symbol", errors);
     check_unique(&imports, "dependency_id", "dependency", errors);
     check_unique(&references, "reference_id", "reference", errors);
+    check_unique(&packages, "package_id", "package", errors);
 
     check_date_time(value.get("created_at"), "created_at", errors);
     if let (Some(profile), Some(policy_profile)) = (
@@ -340,6 +346,47 @@ fn validate_snapshot_internal(value: &Value, errors: &mut Vec<String>) {
                 errors.push(format!(
                     "reference references unknown target_symbol_id: {symbol_id}"
                 ));
+            }
+        }
+    }
+
+    let package_ids: BTreeSet<&str> = packages
+        .iter()
+        .filter_map(|package| package.get("package_id").and_then(Value::as_str))
+        .collect();
+    for package in &packages {
+        for (field, label) in [("manifest_path", "manifest path"), ("root", "package root")] {
+            if let Some(path) = package.get(field).and_then(Value::as_str) {
+                check_relative_path(path, label, errors);
+            }
+        }
+        if let Some(file_id) = package.get("manifest_file_id").and_then(Value::as_str) {
+            if !file_ids.contains(file_id) {
+                errors.push(format!(
+                    "package references unknown manifest_file_id: {file_id}"
+                ));
+            }
+        }
+        let dependencies = package
+            .get("dependencies")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for dependency in dependencies {
+            let target = dependency.get("target_package_id").and_then(Value::as_str);
+            if let Some(target) = target {
+                if !package_ids.contains(target) {
+                    errors.push(format!(
+                        "package dependency references unknown target_package_id: {target}"
+                    ));
+                }
+            }
+            let resolved = dependency.get("resolution").and_then(Value::as_str) == Some("resolved");
+            if resolved != target.is_some() {
+                errors.push(
+                    "package dependency is resolved exactly when it has a target_package_id"
+                        .to_string(),
+                );
             }
         }
     }
@@ -581,7 +628,7 @@ mod tests {
     #[test]
     fn validator_rejects_evidence_free_edges() {
         let mut value = serde_json::json!({
-            "schema_version": "0.1.0",
+            "schema_version": "0.2.0",
             "snapshot_id": "pcara:sha256:0000000000000000000000000000000000000000000000000000000000000000",
             "producer": {"product": "pcara", "product_version": "0.1.0", "engine_version": "0.1.0"},
             "nodes": [],

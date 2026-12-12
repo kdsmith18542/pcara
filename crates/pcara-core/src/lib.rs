@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+mod cargo;
+
 use pcara_graph::build as build_graph;
 use pcara_language::{LanguageDefinition, Parser, SourceFile, LANGUAGES};
 use pcara_project::{
@@ -182,6 +184,16 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
 
     resolve_imports(&file_records, &mut imports, &project);
 
+    let (packages, mut manifest_diagnostics) =
+        cargo::discover_packages(file_records.iter().filter_map(|record| {
+            discovered_by_path
+                .get(record.path.as_str())
+                .filter(|file| file.language.is_none())
+                .and_then(|file| file.content.as_deref())
+                .map(|content| (record, content))
+        }));
+    diagnostics.append(&mut manifest_diagnostics);
+
     let file_paths: BTreeMap<&str, &str> = file_records
         .iter()
         .map(|file| (file.file_id.as_str(), file.path.as_str()))
@@ -281,6 +293,7 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
         symbols,
         imports,
         references,
+        packages,
         languages,
         diagnostics,
         exclusions: project.exclusions.clone(),
@@ -571,6 +584,7 @@ fn global_limitations() -> Vec<String> {
         "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims".to_string(),
         "gitignore-matched paths are respected but not individually enumerated in exclusions".to_string(),
         "git dirty state is not computed in Phase 1".to_string(),
+        "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated".to_string(),
     ]
 }
 
@@ -822,6 +836,131 @@ mod tests {
         assert_eq!(target("./lib/Math.sol"), file_id("src/lib/Math.sol"));
         assert_eq!(target("../shared/Owned.sol"), file_id("shared/Owned.sol"));
         assert_eq!(target("@oz/Token.sol"), None);
+    }
+
+    #[test]
+    fn discovers_cargo_workspace_packages_and_dependencies() {
+        use pcara_semantic::{DependencyScope, EdgeKind, NodeKind};
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\", \"app\"]\nexclude = [\"crates/skip\"]\n\n\
+             [workspace.package]\nversion = \"2.1.0\"\n\n\
+             [workspace.dependencies]\nnode-core = { path = \"crates/core\" }\nk256 = \"0.13\"\n",
+        );
+        write(
+            &root.join("crates/core/Cargo.toml"),
+            "[package]\nname = \"node-core\"\nversion.workspace = true\n\n\
+             [dependencies]\nk256 = { workspace = true }\nsha = { package = \"sha2\", version = \"0.10\" }\n",
+        );
+        write(&root.join("crates/core/src/lib.rs"), "pub fn verify() {}\n");
+        write(
+            &root.join("app/Cargo.toml"),
+            "[package]\nname = \"node-app\"\nversion = \"0.3.0\"\n\n\
+             [dependencies]\nnode-core.workspace = true\n\n\
+             [dev-dependencies]\nproptest = \"1\"\n\n\
+             [target.'cfg(unix)'.build-dependencies]\ncc = \"1\"\n",
+        );
+        write(&root.join("app/src/main.rs"), "fn main() {}\n");
+        write(
+            &root.join("crates/skip/Cargo.toml"),
+            "[package]\nname = \"skipped\"\n",
+        );
+        write(&root.join("broken/Cargo.toml"), "[package\nname = \"x\"\n");
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let packages = &result.snapshot.packages;
+        let names: Vec<&str> = packages
+            .iter()
+            .map(|package| package.name.as_str())
+            .collect();
+        assert_eq!(names, ["node-app", "node-core", "skipped"]);
+
+        let core = &packages[1];
+        assert_eq!(core.root, "crates/core");
+        assert_eq!(core.version.as_deref(), Some("2.1.0"));
+        assert_eq!(core.workspace_manifest_path.as_deref(), Some("Cargo.toml"));
+        let k256 = core
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "k256")
+            .expect("k256");
+        assert_eq!(k256.requirement.as_deref(), Some("0.13"));
+        assert_eq!(k256.resolution, Resolution::Unresolved);
+        let sha = core
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "sha")
+            .expect("renamed dependency");
+        assert_eq!(sha.package, "sha2");
+
+        let app = &packages[0];
+        let internal = app
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "node-core")
+            .expect("workspace path dependency");
+        assert_eq!(internal.path.as_deref(), Some("crates/core"));
+        assert_eq!(
+            internal.target_package_id.as_deref(),
+            Some(core.package_id.as_str())
+        );
+        assert_eq!(internal.resolution, Resolution::Resolved);
+        let scopes: Vec<(DependencyScope, &str)> = app
+            .dependencies
+            .iter()
+            .map(|dependency| (dependency.scope, dependency.name.as_str()))
+            .collect();
+        assert_eq!(
+            scopes,
+            [
+                (DependencyScope::Normal, "node-core"),
+                (DependencyScope::Dev, "proptest"),
+                (DependencyScope::Build, "cc"),
+            ]
+        );
+
+        // Excluded from the workspace, so no workspace and no inherited version.
+        assert_eq!(packages[2].workspace_manifest_path, None);
+        assert!(result
+            .snapshot
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "manifest.invalid"
+                && diagnostic.path.as_deref() == Some("broken/Cargo.toml")));
+
+        let graph = &result.graph;
+        let core_file = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.path == "crates/core/src/lib.rs")
+            .expect("core source");
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Contains
+                && edge.source == core.package_id
+                && edge.target == core_file.file_id));
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::DependsOn
+                && edge.source == app.package_id
+                && edge.target == core.package_id
+                && edge.resolution == Resolution::Resolved));
+        assert!(graph
+            .nodes
+            .iter()
+            .any(|node| node.kind == NodeKind::Package && node.external && node.label == "k256"));
+        assert!(pcara_export::validate_document(
+            &serde_json::to_value(&result.snapshot).expect("snapshot json")
+        )
+        .expect("validates")
+        .errors
+        .is_empty());
     }
 
     #[test]
