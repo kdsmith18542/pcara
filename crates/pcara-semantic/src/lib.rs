@@ -359,6 +359,7 @@ pub enum NodeKind {
     Symbol,
     Module,
     Route,
+    Package,
 }
 
 impl NodeKind {
@@ -368,6 +369,7 @@ impl NodeKind {
             Self::Symbol => "symbol",
             Self::Module => "module",
             Self::Route => "route",
+            Self::Package => "package",
         }
     }
 }
@@ -381,6 +383,7 @@ pub enum EdgeKind {
     DefinesRoute,
     CallsRoute,
     BridgesTo,
+    DependsOn,
 }
 
 impl EdgeKind {
@@ -392,6 +395,7 @@ impl EdgeKind {
             Self::DefinesRoute => "defines_route",
             Self::CallsRoute => "calls_route",
             Self::BridgesTo => "bridges_to",
+            Self::DependsOn => "depends_on",
         }
     }
 }
@@ -529,6 +533,62 @@ pub struct Dependency {
     pub resolution: Resolution,
     pub bindings: Vec<ImportBinding>,
     pub evidence: Evidence,
+}
+
+/// Which manifest table declared a package dependency.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DependencyScope {
+    Normal,
+    Dev,
+    Build,
+}
+
+impl DependencyScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Dev => "dev",
+            Self::Build => "build",
+        }
+    }
+}
+
+/// A package declared by a build manifest (schema 0.2.0: Cargo only).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Package {
+    pub package_id: String,
+    /// Manifest ecosystem, e.g. `cargo`.
+    pub ecosystem: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub manifest_path: String,
+    pub manifest_file_id: String,
+    /// Repository-relative directory that holds the manifest (`.` for the root).
+    pub root: String,
+    /// Manifest of the workspace this package belongs to, when one lists it.
+    pub workspace_manifest_path: Option<String>,
+    pub dependencies: Vec<PackageDependency>,
+    pub evidence: Evidence,
+}
+
+/// One dependency entry of a package manifest. Only path dependencies to a
+/// package in the same repository are resolved; registry and git
+/// dependencies stay unresolved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageDependency {
+    /// Name as written in the manifest (the alias when renamed).
+    pub name: String,
+    /// Package name it refers to (`package = "..."` when renamed).
+    pub package: String,
+    pub scope: DependencyScope,
+    pub requirement: Option<String>,
+    /// Repository-relative directory of a path dependency.
+    pub path: Option<String>,
+    pub target_package_id: Option<String>,
+    pub resolution: Resolution,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -698,6 +758,9 @@ pub struct Snapshot {
     pub imports: Vec<Dependency>,
     pub references: Vec<Reference>,
     pub bridges: Vec<Bridge>,
+    /// Packages from build manifests; added in schema 0.2.0.
+    #[serde(default)]
+    pub packages: Vec<Package>,
     pub languages: Vec<LanguageCapability>,
     pub diagnostics: Vec<Diagnostic>,
     pub exclusions: Vec<ExcludedRegion>,

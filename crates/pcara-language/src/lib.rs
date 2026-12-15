@@ -123,7 +123,58 @@ pub const TYPESCRIPT: LanguageDefinition = LanguageDefinition {
     ],
 };
 
-pub static LANGUAGES: &[LanguageDefinition] = &[PYTHON, TYPESCRIPT];
+pub const RUST: LanguageDefinition = LanguageDefinition {
+    id: "rust",
+    display_name: "Rust",
+    aliases: &["rs"],
+    extensions: &[".rs"],
+    grammar_name: "tree-sitter-rust",
+    grammar_version: "0.24.2",
+    capabilities: &[
+        ("file-detection", CapabilityStatus::Supported),
+        ("syntax", CapabilityStatus::Supported),
+        ("symbols", CapabilityStatus::Supported),
+        ("imports", CapabilityStatus::Supported),
+        ("references", CapabilityStatus::Heuristic),
+        ("call-graph", CapabilityStatus::Unsupported),
+        ("data-flow", CapabilityStatus::Unsupported),
+        ("bridge-extraction", CapabilityStatus::Unsupported),
+    ],
+    limitations: &[
+        "references are name-based within one file and remain unresolved",
+        "macros are not expanded and cfg attributes are not evaluated",
+        "`use` paths stay unresolved; only `mod name;` declarations are linked to files",
+        "Cargo workspaces and crate boundaries are not resolved",
+    ],
+};
+
+pub const SOLIDITY: LanguageDefinition = LanguageDefinition {
+    id: "solidity",
+    display_name: "Solidity",
+    aliases: &["sol"],
+    extensions: &[".sol"],
+    grammar_name: "tree-sitter-solidity",
+    grammar_version: "1.2.13",
+    capabilities: &[
+        ("file-detection", CapabilityStatus::Supported),
+        ("syntax", CapabilityStatus::Supported),
+        ("symbols", CapabilityStatus::Supported),
+        ("imports", CapabilityStatus::Supported),
+        ("references", CapabilityStatus::Heuristic),
+        ("call-graph", CapabilityStatus::Unsupported),
+        ("data-flow", CapabilityStatus::Unsupported),
+        ("bridge-extraction", CapabilityStatus::Unsupported),
+    ],
+    limitations: &[
+        "references are name-based within one file and remain unresolved",
+        "inheritance is not linearised and overloads are not resolved",
+        "modifiers, events and custom errors are reported with kind `other`",
+        "import remappings (Foundry, Hardhat) are not applied",
+        "inline assembly (Yul) is parsed as syntax only",
+    ],
+};
+
+pub static LANGUAGES: &[LanguageDefinition] = &[PYTHON, TYPESCRIPT, RUST, SOLIDITY];
 
 /// Detect a language from a repository-relative path.
 pub fn detect(path: &str) -> Option<&'static LanguageDefinition> {
@@ -217,6 +268,14 @@ mod tests {
         assert_eq!(detect("src/view.ts").map(|l| l.id), Some("typescript"));
         assert!(detect("README.md").is_none());
         assert!(detect("src/main.js").is_none());
+        assert_eq!(detect("src/lib.rs").map(|l| l.id), Some("rust"));
+        assert_eq!(detect("src/MAIN.RS").map(|l| l.id), Some("rust"));
+        assert_eq!(get("rs").map(|l| l.id), Some("rust"));
+        assert_eq!(
+            detect("contracts/Vault.sol").map(|l| l.id),
+            Some("solidity")
+        );
+        assert_eq!(get("sol").map(|l| l.id), Some("solidity"));
     }
 
     #[test]

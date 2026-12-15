@@ -824,6 +824,7 @@ mod tests {
             imports: vec![],
             references: vec![],
             bridges: vec![],
+            packages: vec![],
             languages,
             diagnostics: vec![],
             exclusions: vec![],

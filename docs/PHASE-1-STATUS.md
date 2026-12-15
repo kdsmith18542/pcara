@@ -41,8 +41,8 @@ crates/
   pcara-export/       canonical JSON, writing, schema + internal validation
   pcara-core/         scan orchestration and doctor checks
   pcara-cli/          `pcara` binary: scan, languages, validate, doctor
-schemas/              project-snapshot and graph JSON Schemas (now 0.2.0)
-fixtures/             python-basic, typescript-basic, polyglot-basic, malformed
+schemas/              project-snapshot and graph JSON Schemas (0.2.0)
+fixtures/             python-basic, typescript-basic, rust-basic, solidity-basic, polyglot-basic, malformed
 .github/workflows/    format, clippy, tests, doctor, acceptance scan
 ```
 
@@ -73,19 +73,21 @@ The golden files under `crates/pcara-cli/tests/golden/` are reviewed contract
 fixtures. Re-run with `UPDATE_GOLDEN=1 cargo test -p pcara-cli --test golden`
 only when a contract change is intentional.
 
-## 3. Published contract (0.1.0 originally; evolved to 0.2.0 — see `SNAPSHOT-0.2-MIGRATION.md`)
+## 3. Published contract (0.2.0; evolved from 0.1.0 — see `SNAPSHOT-0.2-MIGRATION.md`)
 
 `snapshot.json` contains:
 
 - `schema_version`, `snapshot_id` (`pcara:sha256:…`), producer and repository identity;
 - applied scan policy and exclusions hash;
 - inventory, files, symbols, imports, references, language capability tiers,
-  diagnostics, exclusions and explicit limitations.
+  diagnostics, exclusions and explicit limitations;
+- Cargo packages with their declared dependencies (added in 0.2.0, ADR-0012);
+- Phase 2 cross-language bridges (HTTP/OpenAPI, gRPC, C-ABI FFI).
 
 `graph.json` contains:
 
-- file, symbol and external-module nodes;
-- `contains`, `imports` and `references` edges;
+- file, symbol, module, package and route nodes;
+- `contains`, `imports`, `references`, `depends_on`, `defines_route`, `calls_route` and `bridges_to` edges;
 - categorical confidence, explicit resolution state and evidence on every edge.
 
 Repository-relative POSIX paths only. Line/column are 1-based; byte offsets are
@@ -172,8 +174,9 @@ about large repositories.
    snapshot/graph consistency is a Phase 2 addition.
 9. JSONL export and `pcara compare` were deferred (Phase 1 plan open questions
    1 and 2). Full-scan determinism is the Phase 1 comparison guarantee.
-10. The schema was bumped to `0.2.0` on 2026-12-14 for bridge fields and Phase 1
-    hardening; publishing `1.0` now would still freeze the contract before G2.
+10. The schema is `0.2.0`, covering Phase 1 hardening, bridge fields and Cargo
+    packages (ADR-0012); publishing `1.0` now would freeze the contract before
+    broader bridge-family coverage and calibration.
 
 ## 8. Next actions
 

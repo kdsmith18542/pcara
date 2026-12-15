@@ -6,8 +6,9 @@
 This matrix maps the P0/P1 fixes, Phase 2 bridge slices and selected release/
 legacy tasks to executable tests. Unit and golden tests run in CI
 (`cargo test --workspace --locked`) and the fixture scan/validation loop covers
-all seven fixtures (`python-basic`, `typescript-basic`, `polyglot-basic`,
-`malformed`, `http-openapi`, `grpc-basic`, `ffi-c-basic`).
+all nine fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
+`solidity-basic`, `polyglot-basic`, `malformed`, `http-openapi`, `grpc-basic`,
+`ffi-c-basic`).
 
 | Backlog item | Behavior covered | Evidence tests |
 |---|---|---|

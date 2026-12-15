@@ -40,13 +40,17 @@ A comprehensive platform for analyzing and understanding complex, multi-language
 
 ## PCARA Rust engine (Phases 1–2 slice)
 
-The local engine analyses Python and TypeScript/TSX with Tree-sitter, resolves
-import bindings across files, and extracts evidence-backed HTTP/OpenAPI,
-Protobuf/gRPC and C-ABI FFI bridges. It supports read-only graph queries and
-reverse impact traversal, plus an optional incremental parse cache.
-It needs no database server, queue, vector store, Docker, network or AI, and it
-never executes repository code. An optional local SQLite workspace stores
-immutable exports and content-addressed artifacts.
+The local engine analyses Python, TypeScript/TSX, Rust and Solidity with
+Tree-sitter (Rust and Solidity were added after Phase 1; see
+[ADR-0011](docs/adr/ADR-0011-cryptosec-language-order.md)), resolves import
+bindings across files, and extracts evidence-backed HTTP/OpenAPI, Protobuf/gRPC
+and C-ABI FFI bridges. It also reads `Cargo.toml` manifests to record crates,
+workspace membership and declared dependencies
+([ADR-0012](docs/adr/ADR-0012-cargo-packages-in-snapshot.md)). It supports
+read-only graph queries and reverse impact traversal, plus an optional
+incremental parse cache. It needs no database server, queue, vector store,
+Docker, network or AI, and it never executes repository code. An optional local
+SQLite workspace stores immutable exports and content-addressed artifacts.
 
 ```sh
 # Check local readiness and grammar linkage
@@ -138,7 +142,7 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md). See
 ## Features
 
 > The list below describes the retained v1 application. The Phase 1 Rust engine
-> currently supports Python and TypeScript/TSX only and reports its achieved
+> currently supports Python, TypeScript/TSX, Rust and Solidity and reports its achieved
 > capability tiers per language.
 
 ### Core Analysis Capabilities (v1 scope; see caveat above)

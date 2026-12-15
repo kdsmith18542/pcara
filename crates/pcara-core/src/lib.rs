@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+mod cargo;
+
 use pcara_graph::build as build_graph;
 use pcara_language::{ParseCache, ParseCacheKey, Parser, SourceFile, LANGUAGES};
 use pcara_project::{
@@ -11,9 +13,9 @@ use pcara_project::{
 };
 use pcara_semantic::{
     artifact_digest, compute_exclusions_sha256, compute_file_manifest_sha256, compute_snapshot_id,
-    AnalysisMetadata, BridgeEndpoint, BridgeEvidence, CapabilityStatus, Diagnostic, FileRecord,
-    Graph, Inventory, ParseStatus, ParserMetadata, Resolution, ScanPolicy, Severity, Snapshot,
-    SnapshotArtifacts, Symbol, SymbolKind, SCHEMA_VERSION,
+    AnalysisMetadata, BridgeEndpoint, BridgeEvidence, CapabilityStatus, DependencyKind, Diagnostic,
+    FileRecord, Graph, Inventory, ParseStatus, ParserMetadata, Resolution, ScanPolicy, Severity,
+    Snapshot, SnapshotArtifacts, Symbol, SymbolKind, SCHEMA_VERSION,
 };
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -228,6 +230,16 @@ pub fn scan_with_cache(
     resolve_bindings(&file_records, &mut imports, &symbols, &project);
     resolve_references(&mut references, &imports, &symbols);
 
+    let (packages, mut manifest_diagnostics) =
+        cargo::discover_packages(file_records.iter().filter_map(|record| {
+            discovered_by_path
+                .get(record.path.as_str())
+                .filter(|file| file.language.is_none())
+                .and_then(|file| file.content.as_deref())
+                .map(|content| (record, content))
+        }));
+    diagnostics.append(&mut manifest_diagnostics);
+
     let file_paths: BTreeMap<&str, &str> = file_records
         .iter()
         .map(|file| (file.file_id.as_str(), file.path.as_str()))
@@ -348,6 +360,7 @@ pub fn scan_with_cache(
         imports,
         references,
         bridges,
+        packages,
         languages,
         diagnostics,
         exclusions: project.exclusions.clone(),
@@ -502,6 +515,12 @@ fn resolve_imports(
             "python" => resolve_python_import(source_path, &dependency.target, &file_ids_by_path),
             "typescript" => {
                 resolve_typescript_import(source_path, &dependency.target, &file_ids_by_path)
+            }
+            "solidity" => {
+                resolve_solidity_import(source_path, &dependency.target, &file_ids_by_path)
+            }
+            "rust" if dependency.kind == DependencyKind::Module => {
+                resolve_rust_module(source_path, &dependency.target, &file_ids_by_path)
             }
             _ => None,
         };
@@ -874,6 +893,57 @@ fn resolve_typescript_import(
         .find(|candidate| known.contains_key(candidate.as_str()))
 }
 
+/// Resolve `mod name;` (target `name`, or `outer::name` inside an inline
+/// module) to `name.rs` or `name/mod.rs`. Crate roots and `mod.rs` files own
+/// their directory; any other `foo.rs` owns `foo/`. `#[path]` attributes and
+/// `use` paths are not resolved.
+fn resolve_rust_module(
+    current_path: &str,
+    target: &str,
+    known: &BTreeMap<&str, &str>,
+) -> Option<String> {
+    let mut base = parent_components(current_path);
+    let file_name = current_path.rsplit('/').next().unwrap_or(current_path);
+    let stem = file_name
+        .get(..file_name.len().saturating_sub(3))
+        .filter(|_| file_name.to_ascii_lowercase().ends_with(".rs"))?;
+    if !matches!(stem, "mod" | "lib" | "main") {
+        base.push(stem.to_string());
+    }
+    let segments: Vec<&str> = target.split("::").collect();
+    if segments
+        .iter()
+        .any(|segment| segment.is_empty() || matches!(*segment, "." | ".." | "self" | "super"))
+    {
+        return None;
+    }
+    base.extend(segments.iter().map(|segment| segment.to_string()));
+    let joined = base.join("/");
+    [format!("{joined}.rs"), format!("{joined}/mod.rs")]
+        .into_iter()
+        .find(|candidate| known.contains_key(candidate.as_str()))
+}
+
+/// Resolve a Solidity import path. `./` and `../` paths are relative to the
+/// importing file; other paths are tried from the repository root. Remappings
+/// such as `@openzeppelin/=lib/openzeppelin-contracts/` are not applied.
+fn resolve_solidity_import(
+    current_path: &str,
+    target: &str,
+    known: &BTreeMap<&str, &str>,
+) -> Option<String> {
+    let base = if target.starts_with("./") || target.starts_with("../") {
+        parent_components(current_path)
+    } else {
+        Vec::new()
+    };
+    let joined = normalize_join(&base, target);
+    if joined.is_empty() || target.starts_with('/') {
+        return None;
+    }
+    known.contains_key(joined.as_str()).then_some(joined)
+}
+
 fn parent_components(path: &str) -> Vec<String> {
     let mut parts: Vec<String> = path.split('/').map(str::to_string).collect();
     parts.pop();
@@ -907,6 +977,7 @@ fn global_limitations() -> Vec<String> {
         "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims".to_string(),
         "gitignore-matched paths are respected but not individually enumerated in exclusions".to_string(),
         "git dirty state is not computed in Phase 1".to_string(),
+        "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated".to_string(),
     ]
 }
 
@@ -1103,6 +1174,212 @@ mod tests {
             .find(|dependency| dependency.source_file_id == app.file_id)
             .expect("import");
         assert_eq!(dependency.resolution, Resolution::Resolved);
+    }
+
+    #[test]
+    fn scans_rust_and_resolves_mod_declarations() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("src/lib.rs"),
+            "mod vault;\nmod checks;\nmod missing;\n",
+        );
+        write(
+            &root.join("src/vault.rs"),
+            "mod audit;\npub struct Vault;\n",
+        );
+        write(&root.join("src/vault/audit.rs"), "pub fn run() {}\n");
+        write(
+            &root.join("src/checks/mod.rs"),
+            "pub fn ok() -> bool { true }\n",
+        );
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let file_id = |path: &str| {
+            result
+                .snapshot
+                .files
+                .iter()
+                .find(|file| file.path == path)
+                .map(|file| file.file_id.clone())
+                .unwrap_or_else(|| panic!("missing file {path}"))
+        };
+        let resolved = |target: &str| {
+            let dependency = result
+                .snapshot
+                .imports
+                .iter()
+                .find(|dependency| dependency.target == target)
+                .unwrap_or_else(|| panic!("missing dependency {target}"));
+            assert_eq!(dependency.kind, DependencyKind::Module);
+            dependency.target_file_id.clone()
+        };
+        assert_eq!(resolved("vault"), Some(file_id("src/vault.rs")));
+        assert_eq!(resolved("checks"), Some(file_id("src/checks/mod.rs")));
+        assert_eq!(resolved("audit"), Some(file_id("src/vault/audit.rs")));
+        assert_eq!(resolved("missing"), None);
+        assert!(result
+            .snapshot
+            .languages
+            .iter()
+            .any(|language| language.language_id == "rust"));
+    }
+
+    #[test]
+    fn scans_solidity_and_resolves_relative_imports() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("src/Vault.sol"), "import \"./lib/Math.sol\";\nimport \"../shared/Owned.sol\";\nimport \"@oz/Token.sol\";\ncontract Vault {}\n");
+        write(&root.join("src/lib/Math.sol"), "library Math {}\n");
+        write(&root.join("shared/Owned.sol"), "contract Owned {}\n");
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let file_id = |path: &str| {
+            result
+                .snapshot
+                .files
+                .iter()
+                .find(|file| file.path == path)
+                .map(|file| file.file_id.clone())
+        };
+        let target = |name: &str| {
+            result
+                .snapshot
+                .imports
+                .iter()
+                .find(|dependency| dependency.target == name)
+                .unwrap_or_else(|| panic!("missing import {name}"))
+                .target_file_id
+                .clone()
+        };
+        assert_eq!(target("./lib/Math.sol"), file_id("src/lib/Math.sol"));
+        assert_eq!(target("../shared/Owned.sol"), file_id("shared/Owned.sol"));
+        assert_eq!(target("@oz/Token.sol"), None);
+    }
+
+    #[test]
+    fn discovers_cargo_workspace_packages_and_dependencies() {
+        use pcara_semantic::{DependencyScope, EdgeKind, NodeKind};
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\", \"app\"]\nexclude = [\"crates/skip\"]\n\n\
+             [workspace.package]\nversion = \"2.1.0\"\n\n\
+             [workspace.dependencies]\nnode-core = { path = \"crates/core\" }\nk256 = \"0.13\"\n",
+        );
+        write(
+            &root.join("crates/core/Cargo.toml"),
+            "[package]\nname = \"node-core\"\nversion.workspace = true\n\n\
+             [dependencies]\nk256 = { workspace = true }\nsha = { package = \"sha2\", version = \"0.10\" }\n",
+        );
+        write(&root.join("crates/core/src/lib.rs"), "pub fn verify() {}\n");
+        write(
+            &root.join("app/Cargo.toml"),
+            "[package]\nname = \"node-app\"\nversion = \"0.3.0\"\n\n\
+             [dependencies]\nnode-core.workspace = true\n\n\
+             [dev-dependencies]\nproptest = \"1\"\n\n\
+             [target.'cfg(unix)'.build-dependencies]\ncc = \"1\"\n",
+        );
+        write(&root.join("app/src/main.rs"), "fn main() {}\n");
+        write(
+            &root.join("crates/skip/Cargo.toml"),
+            "[package]\nname = \"skipped\"\n",
+        );
+        write(&root.join("broken/Cargo.toml"), "[package\nname = \"x\"\n");
+
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let packages = &result.snapshot.packages;
+        let names: Vec<&str> = packages
+            .iter()
+            .map(|package| package.name.as_str())
+            .collect();
+        assert_eq!(names, ["node-app", "node-core", "skipped"]);
+
+        let core = &packages[1];
+        assert_eq!(core.root, "crates/core");
+        assert_eq!(core.version.as_deref(), Some("2.1.0"));
+        assert_eq!(core.workspace_manifest_path.as_deref(), Some("Cargo.toml"));
+        let k256 = core
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "k256")
+            .expect("k256");
+        assert_eq!(k256.requirement.as_deref(), Some("0.13"));
+        assert_eq!(k256.resolution, Resolution::Unresolved);
+        let sha = core
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "sha")
+            .expect("renamed dependency");
+        assert_eq!(sha.package, "sha2");
+
+        let app = &packages[0];
+        let internal = app
+            .dependencies
+            .iter()
+            .find(|dependency| dependency.name == "node-core")
+            .expect("workspace path dependency");
+        assert_eq!(internal.path.as_deref(), Some("crates/core"));
+        assert_eq!(
+            internal.target_package_id.as_deref(),
+            Some(core.package_id.as_str())
+        );
+        assert_eq!(internal.resolution, Resolution::Resolved);
+        let scopes: Vec<(DependencyScope, &str)> = app
+            .dependencies
+            .iter()
+            .map(|dependency| (dependency.scope, dependency.name.as_str()))
+            .collect();
+        assert_eq!(
+            scopes,
+            [
+                (DependencyScope::Normal, "node-core"),
+                (DependencyScope::Dev, "proptest"),
+                (DependencyScope::Build, "cc"),
+            ]
+        );
+
+        // Excluded from the workspace, so no workspace and no inherited version.
+        assert_eq!(packages[2].workspace_manifest_path, None);
+        assert!(result
+            .snapshot
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "manifest.invalid"
+                && diagnostic.path.as_deref() == Some("broken/Cargo.toml")));
+
+        let graph = &result.graph;
+        let core_file = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.path == "crates/core/src/lib.rs")
+            .expect("core source");
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Contains
+                && edge.source == core.package_id
+                && edge.target == core_file.file_id));
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::DependsOn
+                && edge.source == app.package_id
+                && edge.target == core.package_id
+                && edge.resolution == Resolution::Resolved));
+        assert!(graph
+            .nodes
+            .iter()
+            .any(|node| node.kind == NodeKind::Package && node.external && node.label == "k256"));
+        assert!(pcara_export::validate_document(
+            &serde_json::to_value(&result.snapshot).expect("snapshot json")
+        )
+        .expect("validates")
+        .errors
+        .is_empty());
     }
 
     #[test]

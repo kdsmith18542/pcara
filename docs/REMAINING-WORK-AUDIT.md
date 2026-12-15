@@ -55,7 +55,7 @@ Ten execution tasks completed with tests and docs; details and commands are in
 | P1-07 snapshot contract 0.2 | Done | schema 0.2.0 with origin/commit/tree_hash, completeness, artifacts, analysis metadata; snapshot_id includes policy + parser versions; migration note |
 | P1-08 exports + compare | Done | JSONL snapshot/graph, DOT, GraphML, Markdown report, `pcara compare`; export + CLI tests |
 | P1-09 SQLite/content-addressed store | Done | `pcara-store` crate (migrations, immutable snapshots, artifacts, verify/backup/export) + `pcara workspace` CLI; tests + CI step |
-| P1-10 test hardening + CI | Done | `TEST-MATRIX.md`; 93 workspace tests; CI scans/validates seven fixtures and verifies workspace |
+| P1-10 test hardening + CI | Done | `TEST-MATRIX.md`; 93 workspace tests; CI scans/validates all fixtures and verifies workspace |
 | P2-01 bridge identity/schema | Done | ADR-0007; Bridge records/states/evidence; graph route nodes and bridge edges; validator checks |
 | P2-02 HTTP/OpenAPI extractor | Done | `pcara-bridges` Python decorators + OpenAPI JSON + TS clients; confirmed/candidate; negative/mutation tests; `fixtures/http-openapi` golden |
 

@@ -8,167 +8,21 @@
         "language_id": "python",
         "parser": "tree-sitter-python",
         "parser_version": "0.25.0"
+      },
+      {
+        "grammar": "tree-sitter-rust",
+        "grammar_version": "0.24.2",
+        "language_id": "rust",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
       }
     ]
   },
   "artifacts": {
     "file_manifest_sha256": "473f3f65248aff7f82bb42dcf514a65e86bd4c267ca051e1150355b6c7585ea0",
-    "graph_sha256": "sha256:4ec1fbff63d01d3cf4fa0b7d0d9ac0e30ee538045878905b4eb0271f4b8bbab0"
+    "graph_sha256": "sha256:bb600f73ab648c03dd4fdd745f9072ff7e79e65310ef7f65778cef697778a8aa"
   },
-  "bridges": [
-    {
-      "bridge_id": "bridge:sha256:2825fb9b3058498f076922d5236668874801723e61eb29172673dcf3a0b90cd7",
-      "confidence": "high",
-      "evidence": [
-        {
-          "extractor": "c-header",
-          "extractor_version": "1",
-          "facts": {
-            "relation": "symbol_name_match",
-            "source": "c-header",
-            "symbol": "pcara_add"
-          },
-          "file_path": "native/math.h",
-          "range": {
-            "end_byte": 71,
-            "end_column": 29,
-            "end_line": 4,
-            "start_byte": 43,
-            "start_column": 1,
-            "start_line": 4
-          }
-        },
-        {
-          "extractor": "rust-extern-c",
-          "extractor_version": "1",
-          "facts": {
-            "relation": "symbol_name_match",
-            "source": "rust-extern-c",
-            "symbol": "pcara_add"
-          },
-          "file_path": "rust/consumer.rs",
-          "range": {
-            "end_byte": 53,
-            "end_column": 41,
-            "end_line": 2,
-            "start_byte": 13,
-            "start_column": 1,
-            "start_line": 2
-          }
-        }
-      ],
-      "kind": "ffi",
-      "source": {
-        "file_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
-        "file_path": "native/math.h",
-        "method": null,
-        "range": {
-          "end_byte": 71,
-          "end_column": 29,
-          "end_line": 4,
-          "start_byte": 43,
-          "start_column": 1,
-          "start_line": 4
-        },
-        "role": "producer",
-        "symbol_id": null,
-        "target": "pcara_add"
-      },
-      "state": "confirmed",
-      "target": {
-        "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
-        "file_path": "rust/consumer.rs",
-        "method": null,
-        "range": {
-          "end_byte": 53,
-          "end_column": 41,
-          "end_line": 2,
-          "start_byte": 13,
-          "start_column": 1,
-          "start_line": 2
-        },
-        "role": "consumer",
-        "symbol_id": null,
-        "target": "pcara_add"
-      }
-    },
-    {
-      "bridge_id": "bridge:sha256:9e7b697c7e64dab5daa9cfef8a677b52996c81709d4294f47ccf27f419666f19",
-      "confidence": "high",
-      "evidence": [
-        {
-          "extractor": "c-header",
-          "extractor_version": "1",
-          "facts": {
-            "relation": "symbol_name_match",
-            "source": "c-header",
-            "symbol": "pcara_add"
-          },
-          "file_path": "native/math.h",
-          "range": {
-            "end_byte": 71,
-            "end_column": 29,
-            "end_line": 4,
-            "start_byte": 43,
-            "start_column": 1,
-            "start_line": 4
-          }
-        },
-        {
-          "extractor": "python-ctypes-cffi",
-          "extractor_version": "1",
-          "facts": {
-            "relation": "symbol_name_match",
-            "source": "python-ctypes-cffi",
-            "symbol": "pcara_add"
-          },
-          "file_path": "python/bindings.py",
-          "range": {
-            "end_byte": 103,
-            "end_column": 54,
-            "end_line": 4,
-            "start_byte": 50,
-            "start_column": 1,
-            "start_line": 4
-          }
-        }
-      ],
-      "kind": "ffi",
-      "source": {
-        "file_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
-        "file_path": "native/math.h",
-        "method": null,
-        "range": {
-          "end_byte": 71,
-          "end_column": 29,
-          "end_line": 4,
-          "start_byte": 43,
-          "start_column": 1,
-          "start_line": 4
-        },
-        "role": "producer",
-        "symbol_id": null,
-        "target": "pcara_add"
-      },
-      "state": "confirmed",
-      "target": {
-        "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
-        "file_path": "python/bindings.py",
-        "method": null,
-        "range": {
-          "end_byte": 103,
-          "end_column": 54,
-          "end_line": 4,
-          "start_byte": 50,
-          "start_column": 1,
-          "start_line": 4
-        },
-        "role": "consumer",
-        "symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
-        "target": "pcara_add"
-      }
-    }
-  ],
+  "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
   "diagnostics": [],
   "exclusions": [],
@@ -210,9 +64,9 @@
       "content_sha256": "57099d7cb1036fb2a2dff21f61076acb5eb888544182876b1483814e153c48fd",
       "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
       "generated": false,
-      "language": null,
+      "language": "rust",
       "parse_errors": [],
-      "parse_status": "skipped",
+      "parse_status": "parsed",
       "path": "rust/consumer.rs",
       "size_bytes": 126,
       "vendored": false
@@ -251,15 +105,16 @@
     }
   ],
   "inventory": {
-    "analyzed_file_count": 1,
+    "analyzed_file_count": 2,
     "completeness": "complete",
     "file_count": 4,
     "import_count": 1,
     "language_ids": [
-      "python"
+      "python",
+      "rust"
     ],
-    "reference_count": 7,
-    "symbol_count": 3
+    "reference_count": 8,
+    "symbol_count": 6
   },
   "languages": [
     {
@@ -312,6 +167,58 @@
         "no type inference, call graph or data flow in Phase 1",
         "dynamic imports and runtime-generated symbols are not extracted"
       ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Rust",
+      "extensions": [
+        ".rs"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-rust",
+        "version": "0.24.2"
+      },
+      "language_id": "rust",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "macros are not expanded and cfg attributes are not evaluated",
+        "`use` paths stay unresolved; only `mod name;` declarations are linked to files",
+        "Cargo workspaces and crate boundaries are not resolved"
+      ]
     }
   ],
   "limitations": [
@@ -321,8 +228,10 @@
     "type-inference: unsupported in Phase 1",
     "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
-    "git dirty state is not computed in Phase 1"
+    "git dirty state is not computed in Phase 1",
+    "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"
   ],
+  "packages": [],
   "policy": {
     "excluded_directory_names": [
       ".git",
@@ -504,6 +413,27 @@
       "reference_id": "ref:sha256:b64d43112fa1a57cd1ff2c52ef87f06dc883d17d6702a5b356bde0c5dded8cba",
       "resolution": "heuristic",
       "target_symbol_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "from_symbol_id": "symbol:sha256:49ba7bad4f0d9d99d7b81850e46617fd02b368ac844a37d87a7e71c4042cf43d",
+      "name": "pcara_add",
+      "range": {
+        "end_byte": 115,
+        "end_column": 23,
+        "end_line": 6,
+        "start_byte": 106,
+        "start_column": 14,
+        "start_line": 6
+      },
+      "reference_id": "ref:sha256:7fc1d4698ee9c475cfd63f31ce5969711919e48c62ff3ccd84f6d1a4deccd3c3",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:4809261034f12a74827e683520ad06a7129886d88c1316d00aa718dff2b758e3"
     }
   ],
   "repository": {
@@ -515,7 +445,7 @@
     "vcs": "none"
   },
   "schema_version": "0.2.0",
-  "snapshot_id": "pcara:sha256:25ec094223ffc76c65890dbf2cf45e3497a72b6f24dd5d1b0ced0a7b3d14d833",
+  "snapshot_id": "pcara:sha256:ce4011470a318ca0e2a3ed0f19a557b64db07c4bd90b05cc525c441686fee285",
   "symbols": [
     {
       "evidence": {
@@ -588,6 +518,78 @@
       },
       "signature": "def add(a: int, b: int) -> int:",
       "symbol_id": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "kind": "module",
+      "language": "rust",
+      "name": "consumer",
+      "parent_symbol_id": null,
+      "qualified_name": "rust.consumer",
+      "range": {
+        "end_byte": 126,
+        "end_column": 1,
+        "end_line": 8,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:88b6cce366fef316325ea3836ac41e45bfe874928dc36e0c52503537632cd351"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": false,
+      "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "kind": "function",
+      "language": "rust",
+      "name": "pcara_add",
+      "parent_symbol_id": null,
+      "qualified_name": "rust.consumer.pcara_add",
+      "range": {
+        "end_byte": 53,
+        "end_column": 41,
+        "end_line": 2,
+        "start_byte": 17,
+        "start_column": 5,
+        "start_line": 2
+      },
+      "signature": "fn pcara_add(a: i32, b: i32) -> i32",
+      "symbol_id": "symbol:sha256:4809261034f12a74827e683520ad06a7129886d88c1316d00aa718dff2b758e3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "kind": "function",
+      "language": "rust",
+      "name": "add",
+      "parent_symbol_id": null,
+      "qualified_name": "rust.consumer.add",
+      "range": {
+        "end_byte": 125,
+        "end_column": 2,
+        "end_line": 7,
+        "start_byte": 57,
+        "start_column": 1,
+        "start_line": 5
+      },
+      "signature": "pub fn add(a: i32, b: i32) -> i32",
+      "symbol_id": "symbol:sha256:49ba7bad4f0d9d99d7b81850e46617fd02b368ac844a37d87a7e71c4042cf43d"
     }
   ]
 }
