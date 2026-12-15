@@ -1,12 +1,15 @@
 //! Protobuf/gRPC bridge extractor.
 //!
-//! Correlates `.proto` service RPC declarations with Python servicer methods
-//! and TypeScript/JavaScript generated client calls by versioned package,
-//! service and method identity. Package mismatches are never bridged.
+//! Correlates `.proto` service RPC declarations with Python servicers, Go/C#/
+//! JavaScript server implementations, and TypeScript/JavaScript client calls
+//! by versioned package, service and method identity. Package mismatches are
+//! never bridged.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use pcara_semantic::{stable_id, BridgeKind, BridgeState, Confidence};
+use regex::Regex;
 
 use crate::{
     byte_range, symbol_for_line, EndpointRecord, ExtractedBridge, ExtractedEndpoint,
@@ -21,8 +24,14 @@ pub fn extract_grpc_bridges(
     let mut server = Vec::new();
     let mut client = Vec::new();
     let mut ts_packages: BTreeMap<String, String> = BTreeMap::new();
+    let mut proto_options = Vec::new();
     for source in sources {
         let lower = source.path.to_ascii_lowercase();
+        if lower.ends_with(".proto") {
+            if let Ok(text) = std::str::from_utf8(source.content) {
+                proto_options.push(parse_proto_options(text));
+            }
+        }
         if lower.ends_with(".ts")
             || lower.ends_with(".tsx")
             || lower.ends_with(".js")
@@ -41,11 +50,16 @@ pub fn extract_grpc_bridges(
             schema.extend(extract_proto(source));
         } else if lower.ends_with(".py") {
             server.extend(extract_python_servicers(source, symbols));
+        } else if lower.ends_with(".go") {
+            server.extend(extract_go_servicers(source, symbols, &proto_options));
+        } else if lower.ends_with(".cs") {
+            server.extend(extract_csharp_servicers(source, symbols, &proto_options));
         } else if lower.ends_with(".ts")
             || lower.ends_with(".tsx")
             || lower.ends_with(".js")
             || lower.ends_with(".jsx")
         {
+            server.extend(extract_js_servicers(source, symbols));
             let package = std::str::from_utf8(source.content)
                 .ok()
                 .and_then(grpc_package_from_source)
@@ -470,6 +484,397 @@ fn extract_ts_clients(
     records
 }
 
+#[derive(Clone, Debug)]
+struct ProtoOptions {
+    package: Option<String>,
+    go_package: Option<String>,
+    csharp_namespace: Option<String>,
+}
+
+fn parse_proto_options(text: &str) -> ProtoOptions {
+    let mut options = ProtoOptions {
+        package: None,
+        go_package: None,
+        csharp_namespace: None,
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("package ") {
+            if let Some(name) = rest.strip_suffix(';') {
+                let name = name.trim();
+                if !name.is_empty() {
+                    options.package = Some(name.to_string());
+                }
+            }
+        } else if trimmed.starts_with("option go_package") {
+            if let Some(value) = proto_option_string(trimmed) {
+                options.go_package = Some(value.split(';').next().unwrap_or(&value).to_string());
+            }
+        } else if trimmed.starts_with("option csharp_namespace") {
+            if let Some(value) = proto_option_string(trimmed) {
+                options.csharp_namespace = Some(value);
+            }
+        }
+    }
+    options
+}
+
+fn proto_option_string(line: &str) -> Option<String> {
+    let start = line.find('"')?;
+    let rest = &line[start + 1..];
+    let end = rest.find('"')?;
+    let value = rest[..end].trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+fn package_for_import_path(path: &str, proto_options: &[ProtoOptions]) -> Option<String> {
+    let mut matches = Vec::new();
+    for option in proto_options {
+        let Some(package) = option.package.as_deref() else {
+            continue;
+        };
+        let by_go_package = option.go_package.as_deref().is_some_and(|go_package| {
+            path == go_package
+                || path.ends_with(&format!("/{go_package}"))
+                || go_package.ends_with(&format!("/{path}"))
+        });
+        let last_segment = path.rsplit('/').next().unwrap_or(path);
+        let by_package_name = last_segment.eq_ignore_ascii_case(package)
+            || option
+                .csharp_namespace
+                .as_deref()
+                .is_some_and(|namespace| last_segment.eq_ignore_ascii_case(namespace));
+        if by_go_package || by_package_name {
+            matches.push(package.to_string());
+        }
+    }
+    matches.sort();
+    matches.dedup();
+    if matches.len() == 1 {
+        matches.into_iter().next()
+    } else {
+        None
+    }
+}
+
+fn line_range(content: &[u8], position: usize) -> pcara_semantic::SourceRange {
+    let position = position.min(content.len());
+    let start = content[..position]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    let end = content[position..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map(|index| position + index)
+        .unwrap_or(content.len());
+    byte_range(content, start, end)
+}
+
+fn line_number(content: &[u8], position: usize) -> u32 {
+    1 + content[..position.min(content.len())]
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count() as u32
+}
+
+static GO_STRUCT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?s)type\s+([A-Za-z_][A-Za-z0-9_]*)\s+struct\s*\{([^}]*)\}"#).expect("regex")
+});
+static GO_EMBED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"([A-Za-z_][A-Za-z0-9_]*)\.Unimplemented([A-Za-z0-9_]+)Server"#).expect("regex")
+});
+static GO_REGISTER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"([A-Za-z_][A-Za-z0-9_]*)\.Register([A-Za-z0-9_]+)Server\s*\([^,]+,\s*&?([A-Za-z_][A-Za-z0-9_]*)"#,
+    )
+    .expect("regex")
+});
+static GO_METHOD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?m)^\s*func\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+\*?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*([A-Za-z_][A-Za-z0-9_]*)\s*\("#,
+    )
+    .expect("regex")
+});
+static GO_IMPORT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(?:([A-Za-z_][A-Za-z0-9_]*)\s+)?"([^"]+)"$"#).expect("regex"));
+
+fn extract_go_servicers(
+    source: &SourceFile<'_>,
+    symbols: &[SymbolLocation<'_>],
+    proto_options: &[ProtoOptions],
+) -> Vec<EndpointRecord> {
+    let Ok(text) = std::str::from_utf8(source.content) else {
+        return Vec::new();
+    };
+    let mut imports: BTreeMap<String, String> = BTreeMap::new();
+    let mut in_import_block = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("import (") {
+            in_import_block = true;
+            continue;
+        }
+        if in_import_block && trimmed.starts_with(')') {
+            in_import_block = false;
+            continue;
+        }
+        let spec = if in_import_block {
+            trimmed
+        } else if let Some(rest) = trimmed.strip_prefix("import ") {
+            rest.trim()
+        } else {
+            continue;
+        };
+        let Some(captures) = GO_IMPORT.captures(spec) else {
+            continue;
+        };
+        let path = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+        let alias = captures
+            .get(1)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path).to_string());
+        imports.insert(alias, path.to_string());
+    }
+    let mut type_to_service: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
+    for captures in GO_STRUCT.captures_iter(text) {
+        let Some(type_name) = captures.get(1).map(|m| m.as_str()) else {
+            continue;
+        };
+        let Some(body) = captures.get(2).map(|m| m.as_str()) else {
+            continue;
+        };
+        for embed in GO_EMBED.captures_iter(body) {
+            let alias = embed.get(1).map(|m| m.as_str()).unwrap_or("");
+            let service = embed.get(2).map(|m| m.as_str()).unwrap_or("");
+            let package = imports
+                .get(alias)
+                .and_then(|path| package_for_import_path(path, proto_options));
+            type_to_service.insert(type_name.to_string(), (service.to_string(), package));
+        }
+    }
+    for captures in GO_REGISTER.captures_iter(text) {
+        let alias = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+        let service = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+        let type_name = captures.get(3).map(|m| m.as_str()).unwrap_or("");
+        let package = imports
+            .get(alias)
+            .and_then(|path| package_for_import_path(path, proto_options));
+        type_to_service
+            .entry(type_name.to_string())
+            .or_insert_with(|| (service.to_string(), package));
+    }
+    if type_to_service.is_empty() {
+        return Vec::new();
+    }
+    let mut records = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for captures in GO_METHOD.captures_iter(text) {
+        let whole = captures.get(0).expect("whole");
+        let receiver = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+        let method = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+        let Some((service, package)) = type_to_service.get(receiver) else {
+            continue;
+        };
+        if method.starts_with('_') || !seen.insert((service.clone(), method.to_string())) {
+            continue;
+        }
+        let target = match package {
+            Some(package) => format!("{package}.{service}/{method}"),
+            None => format!("{service}/{method}"),
+        };
+        let range = line_range(source.content, whole.start());
+        let line = line_number(source.content, whole.start());
+        let mut facts = BTreeMap::new();
+        facts.insert("source".to_string(), "go-grpc-server".to_string());
+        facts.insert("grpc_service".to_string(), service.clone());
+        facts.insert("grpc_method".to_string(), method.to_string());
+        if let Some(package) = package {
+            facts.insert("grpc_package".to_string(), package.clone());
+        }
+        records.push(EndpointRecord {
+            endpoint: ExtractedEndpoint {
+                file_path: source.path.to_string(),
+                symbol_id: symbol_for_line(symbols, source.path, method, line),
+                role: "server".to_string(),
+                method: None,
+                target,
+                range: range.clone(),
+            },
+            evidence: ExtractedEvidence {
+                file_path: source.path.to_string(),
+                range,
+                extractor: "go-grpc-server".to_string(),
+                extractor_version: EXTRACTOR_VERSION.to_string(),
+                facts,
+            },
+        });
+    }
+    records
+}
+
+static CS_CLASS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"class\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z0-9_.]+)"#).expect("regex")
+});
+static CS_METHOD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"public\s+override\s+(?:async\s+)?[A-Za-z0-9_<>,.\[\]?]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("#,
+    )
+    .expect("regex")
+});
+
+fn extract_csharp_servicers(
+    source: &SourceFile<'_>,
+    symbols: &[SymbolLocation<'_>],
+    proto_options: &[ProtoOptions],
+) -> Vec<EndpointRecord> {
+    let Ok(text) = std::str::from_utf8(source.content) else {
+        return Vec::new();
+    };
+    let mut records = Vec::new();
+    for class in CS_CLASS.captures_iter(text) {
+        let class_whole = class.get(0).expect("whole");
+        let base = class.get(2).map(|m| m.as_str()).unwrap_or("");
+        let parts: Vec<&str> = base.split('.').collect();
+        let Some(last) = parts.last() else {
+            continue;
+        };
+        let Some(service) = last.strip_suffix("Base") else {
+            continue;
+        };
+        if service.is_empty() {
+            continue;
+        }
+        let namespace = if parts.len() > 2 {
+            parts[..parts.len() - 2].join(".")
+        } else {
+            String::new()
+        };
+        let package = proto_options.iter().find_map(|option| {
+            let package = option.package.as_deref()?;
+            let namespace_matches = !namespace.is_empty()
+                && (option
+                    .csharp_namespace
+                    .as_deref()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(&namespace))
+                    || package.eq_ignore_ascii_case(&namespace));
+            namespace_matches.then(|| package.to_string())
+        });
+        let Some(open_relative) = text[class_whole.end()..].find('{') else {
+            continue;
+        };
+        let open = class_whole.end() + open_relative;
+        let Some(close) = crate::find_matching_delimiter(text, open, b'{', b'}') else {
+            continue;
+        };
+        let body = &text[open + 1..close];
+        let body_offset = open + 1;
+        for method in CS_METHOD.captures_iter(body) {
+            let whole = method.get(0).expect("method");
+            let name = method.get(1).map(|m| m.as_str()).unwrap_or("");
+            let absolute = body_offset + whole.start();
+            let range = line_range(source.content, absolute);
+            let line = line_number(source.content, absolute);
+            let target = match &package {
+                Some(package) => format!("{package}.{service}/{name}"),
+                None => format!("{service}/{name}"),
+            };
+            let mut facts = BTreeMap::new();
+            facts.insert("source".to_string(), "csharp-grpc-server".to_string());
+            facts.insert("grpc_service".to_string(), service.to_string());
+            facts.insert("grpc_method".to_string(), name.to_string());
+            if let Some(package) = &package {
+                facts.insert("grpc_package".to_string(), package.clone());
+            }
+            records.push(EndpointRecord {
+                endpoint: ExtractedEndpoint {
+                    file_path: source.path.to_string(),
+                    symbol_id: symbol_for_line(symbols, source.path, name, line),
+                    role: "server".to_string(),
+                    method: None,
+                    target,
+                    range: range.clone(),
+                },
+                evidence: ExtractedEvidence {
+                    file_path: source.path.to_string(),
+                    range,
+                    extractor: "csharp-grpc-server".to_string(),
+                    extractor_version: EXTRACTOR_VERSION.to_string(),
+                    facts,
+                },
+            });
+        }
+    }
+    records
+}
+
+static JS_ADD_SERVICE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?s)\.addService\(\s*([A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+)\.service\s*,\s*\{([^}]*)\}"#,
+    )
+    .expect("regex")
+});
+static JS_HANDLER_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:^|,)\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*:"#).expect("regex")
+});
+
+fn extract_js_servicers(
+    source: &SourceFile<'_>,
+    symbols: &[SymbolLocation<'_>],
+) -> Vec<EndpointRecord> {
+    let Ok(text) = std::str::from_utf8(source.content) else {
+        return Vec::new();
+    };
+    let mut records = Vec::new();
+    for captures in JS_ADD_SERVICE.captures_iter(text) {
+        let whole = captures.get(0).expect("whole");
+        let chain = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+        let handlers = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+        let segments: Vec<&str> = chain.split('.').collect();
+        if segments.len() < 3 {
+            continue;
+        }
+        let service = segments[segments.len() - 1];
+        let package = segments[1..segments.len() - 1].join(".");
+        for handler in JS_HANDLER_KEY.captures_iter(handlers) {
+            let method = handler.get(1).map(|m| m.as_str()).unwrap_or("");
+            let range = line_range(source.content, whole.start());
+            let line = line_number(source.content, whole.start());
+            let target = if package.is_empty() {
+                format!("{service}/{method}")
+            } else {
+                format!("{package}.{service}/{method}")
+            };
+            let mut facts = BTreeMap::new();
+            facts.insert("source".to_string(), "javascript-grpc-server".to_string());
+            facts.insert("grpc_service".to_string(), service.to_string());
+            facts.insert("grpc_method".to_string(), method.to_string());
+            if !package.is_empty() {
+                facts.insert("grpc_package".to_string(), package.to_string());
+            }
+            records.push(EndpointRecord {
+                endpoint: ExtractedEndpoint {
+                    file_path: source.path.to_string(),
+                    symbol_id: symbol_for_line(symbols, source.path, method, line),
+                    role: "server".to_string(),
+                    method: None,
+                    target,
+                    range: range.clone(),
+                },
+                evidence: ExtractedEvidence {
+                    file_path: source.path.to_string(),
+                    range,
+                    extractor: "javascript-grpc-server".to_string(),
+                    extractor_version: EXTRACTOR_VERSION.to_string(),
+                    facts,
+                },
+            });
+        }
+    }
+    records
+}
+
 fn grpc_package_from_source(text: &str) -> Option<String> {
     for line in text.lines() {
         let trimmed = line.trim();
@@ -646,5 +1051,41 @@ mod tests {
             .get("grpc_package")
             .map(String::as_str)
             == Some("oteldemo")));
+    }
+
+    #[test]
+    fn extracts_non_python_grpc_servers_with_proto_package_options() {
+        let proto = SourceFile {
+            path: "proto/demo.proto",
+            content: b"syntax = \"proto3\";\npackage shop.v1;\noption go_package = \"genproto/shop\";\noption csharp_namespace = \"Shop.V1\";\nservice CartService {\n  rpc GetCart (Req) returns (Resp);\n  rpc AddItem (Req) returns (Resp);\n}\n",
+        };
+        let go = SourceFile {
+            path: "services/cart/main.go",
+            content: b"package main\nimport (\n  pb \"example.com/project/genproto/shop\"\n)\ntype cartServer struct {\n  pb.UnimplementedCartServiceServer\n}\nfunc (s *cartServer) GetCart(ctx context.Context, req *pb.Req) (*pb.Resp, error) {\n  return nil, nil\n}\n",
+        };
+        let csharp = SourceFile {
+            path: "services/cart/CartService.cs",
+            content: b"using Shop.V1;\npublic class CartService : Shop.V1.CartService.CartServiceBase\n{\n    public override async Task<Resp> AddItem(Req request, ServerCallContext context)\n    {\n        return new Resp();\n    }\n}\n",
+        };
+        let js = SourceFile {
+            path: "services/payment/index.js",
+            content: b"server.addService(otelDemoPackage.shop.v1.CartService.service, { getCart: getCartHandler })\n",
+        };
+        let sources = vec![proto, go, csharp, js];
+        let bridges = extract_grpc_bridges(&sources, &[]);
+        assert_eq!(bridges.len(), 3);
+        assert!(bridges
+            .iter()
+            .all(|bridge| bridge.state == BridgeState::Confirmed));
+        assert!(bridges
+            .iter()
+            .any(|bridge| bridge.target.file_path == "services/cart/main.go"
+                && bridge.target.target.contains("/GetCart")));
+        assert!(bridges.iter().any(|bridge| bridge.target.file_path
+            == "services/cart/CartService.cs"
+            && bridge.target.target.contains("/AddItem")));
+        assert!(bridges.iter().any(|bridge| bridge.target.file_path
+            == "services/payment/index.js"
+            && bridge.target.target.contains("/getCart")));
     }
 }

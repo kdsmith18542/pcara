@@ -3,10 +3,10 @@
 **Date:** 2026-12-05  
 **Baseline:** `main` at `5b41d2b` plus an uncommitted working tree  
 **Specification:** Polyglot.Guru / PCARA pack 1.1 (`../../docs/`)  
-**Status:** Audit complete; P0/P1, Phase 2 P2-01…P2-07 (G2 **passed** 2026-12-15),
+**Status:** Audit complete; P0/P1, Phase 2 P2-01…P2-13 (G2 **passed** 2026-12-15;
+completion documented in [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md)),
 R-01/R-02/R-03/R-04/R-05, v1 backlog V1-01…V1-09, and Phase 3 P3-01…P3-06
-executed. Optional Phase 2 bridge families and release/ops follow-ups remain.
-See §0d.
+executed. Only release/ops follow-ups and gated Phases 4–9 remain. See §0d–§0e.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -126,20 +126,36 @@ Phase 3 is complete (P3-01…P3-06). See
 [`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md),
 [`P3-SARIF.md`](P3-SARIF.md), [`P3-AI.md`](P3-AI.md) and
 [`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md).
-Remaining work is the optional Phase 2 bridge families and release/ops follow-ups.
+Remaining work after Phase 3 is release/ops follow-ups. The formerly optional
+Phase 2 bridge families were completed in §0e.
+
+## 0e. Progress update — 2026-12-15 (Phase 2 completion)
+
+| Item | Status | Evidence |
+|---|---|---|
+| P2-08 YAML OpenAPI + bridge-input retention | Done | `pcara-bridges` reads `.json/.yaml/.yml` OpenAPI/Swagger; `pcara-project::is_bridge_input` retains non-language bridge inputs; unit tests + YAML fixture channel + restored goldens (`http-openapi` 8, `grpc-basic` 4, `ffi-c-basic` 2) |
+| P2-09 Message-queue adapter | Done | `pcara-bridges/src/message.rs`: Kafka/RabbitMQ/Redis/NATS/SQS producer/consumer patterns across Python/TS/JS/Rust/Go/C#; broker+topic confirmed, unknown broker candidate, mismatch rejected; 3 unit tests + `phase2-extended` bridge |
+| P2-10 Shared-config adapter | Done | `pcara-bridges/src/shared_config.rs`: JSON/YAML/TOML/INI/properties/env key flattening + explicit lookup correlation; config filename/dir guard excludes dashboards/manifests; 4 unit tests incl. negative regression + 4 `phase2-extended` bridges |
+| P2-11 Generated-code adapter | Done | `pcara-bridges/src/generated.rs`: generated marker + explicit schema path or unique proto package; generator provenance; ambiguity/unknown rejected; 3 unit tests + 6 `otel-demo` bridges + 2 `phase2-extended` bridges |
+| P2-12 Non-Python gRPC servers | Done | `pcara-bridges/src/grpc.rs`: Go embedding/registration with `go_package`, C# `ServiceBase` with namespace/package resolution, JS/TS `addService` handlers; `otel-demo` confirms 24 records / 12 unique RPC identities, P=R=1.000 |
+| P2-13 Real FFI calibration + integration fixture | Done | `scripts/g2_corpus.py` third corpus `ctypesgen-demo` pinned `a90952dd` (1/1, P=R=1.000); ctypesgen `.has/.get` wrapper extraction; `fixtures/phase2-extended` 20 confirmed bridges across all six kinds; workspace tests 154 passed; `docs/PHASE-2-COMPLETION.md` |
+
+Phase 2 is complete (P2-01…P2-13). See
+[`G2-CORPUS.md`](G2-CORPUS.md) and
+[`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md).
 
 ## 1. Verdict
 | Area | State |
 |---|---|
 | Phase 0/1 gates | G0 and G1 passed (2026-12-05); evidence in `docs/G0-G1-REVIEW.md` |
-| Phase 1 hardening + Phase 2 bridge graph | P1-02…P1-10 and P2-01…P2-07 done; G2 passed (2026-12-15) |
+| Phase 1 hardening + Phase 2 bridge graph | P1-02…P1-10 and P2-01…P2-13 done; G2 passed (2026-12-15) with HTTP/gRPC/FFI real corpora |
 | Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md` |
 | v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
 | Phases 4–9 (PolyForge/CryptoSec) | No code; gated/exploratory by design |
-| Remaining backlog | Optional Phase 2 bridge families (message queue, shared config, generated code, YAML OpenAPI, FFI corpus calibration) and release/ops follow-ups |
+| Remaining backlog | Release/ops follow-ups (cross-platform binaries, digest-pinned images, optional coverage gate) |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0d.
+current execution status is recorded in §0a–§0e.
 
 ## 2. Verified current state
 
@@ -205,7 +221,7 @@ current execution status is recorded in §0a–§0d.
 | P1-09 | Decide and, if in scope, implement SQLite/content-addressed local store (ADR-0005). | Architecture + Rust | Decision recorded; if implemented, backup/export and no-service startup tests pass. | L |
 | P1-10 | Strengthen tests: raw-byte determinism, `..`/symlink outputs, depth/fuzz, successful-scan-validates, dates/ranges/evidence, Unicode/CRLF/BOM/NUL, import bindings; run all fixtures in CI. | Rust | CI coverage report maps every P0/P1 fix to a test. | M |
 
-## 5. Phase 2 — bridge graph (P2-01…P2-07 done; G2 passed 2026-12-15)
+## 5. Phase 2 — bridge graph (P2-01…P2-13 done; G2 passed 2026-12-15)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
@@ -216,9 +232,15 @@ current execution status is recorded in §0a–§0d.
 | P2-05 | Graph queries: path traversal, connected components, cycles, impact/blast radius. | Rust | CLI `graph`, `query`, `impact`; deterministic golden outputs. | M/L |
 | P2-06 | Snapshot diff + incremental invalidation with SQLite/content-addressed cache; `--no-cache` and cache inspection. | Rust | Incremental result equals full scan on mutation corpus; deleted/renamed endpoints leave no stale edges. | L |
 | P2-07 | Real-repository G2 corpus (at least two OSS polyglot repos) and evidence report. | Product + Rust | Reproducible commands, pinned commits, measured precision/recall and known misses. | L |
+| P2-08 | YAML OpenAPI parser and bridge-input content retention. | Rust | YAML OpenAPI fixtures correlate with server/client; non-language bridge inputs retain bytes. | M |
+| P2-09 | Message-queue adapter (producer/consumer patterns). | Rust | Broker+topic confirmed, unknown-broker candidate, mismatches rejected; unit + fixture evidence. | M/L |
+| P2-10 | Shared-config adapter (config keys ↔ explicit lookups). | Rust | JSON/YAML/TOML/INI/properties/env keys; dashboards/manifests excluded; unit + fixture evidence. | M |
+| P2-11 | Generated-code provenance adapter. | Rust | Explicit marker + schema path/unique proto package; ambiguity rejected; unit + corpus evidence. | M |
+| P2-12 | Non-Python gRPC server extraction. | Rust | Go/C#/JS/TS server patterns with package resolution; otel-demo P=R=1.000. | M |
+| P2-13 | Real-repository FFI calibration + Phase 2 integration fixture. | Rust + QA | Pinned ctypesgen corpus P=R=1.000; `fixtures/phase2-extended` covers all six kinds. | M |
 
-Docs estimate Phase 2 at 40–65 engineer-days. Treat that as optimistic until
-P1-01/P1-02/P2-01 are done.
+Docs estimate Phase 2 at 40–65 engineer-days. Completed P2-01…P2-13 are recorded
+in §0a–§0e and `PHASE-2-COMPLETION.md`.
 
 ## 6. Phase 3 — integration, extension protocol, AI, UI parity (P3-01…P3-06 done)
 

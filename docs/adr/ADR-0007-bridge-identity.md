@@ -1,6 +1,6 @@
 # ADR-0007 — Bridge identity, evidence and state model
 
-**Status:** Accepted (2026-12-14); G2 value gate passed 2026-12-15 — see [`../G2-CORPUS.md`](../G2-CORPUS.md)  
+**Status:** Accepted (2026-12-14); G2 value gate passed 2026-12-15; Phase 2 completed 2026-12-15 — see [`../G2-CORPUS.md`](../G2-CORPUS.md) and [`../PHASE-2-COMPLETION.md`](../PHASE-2-COMPLETION.md)  
 **Related:** `../02-PCARA-TECHNICAL-ARCHITECTURE.md` §3.4–§3.5; `../06-SHARED-CONTRACTS-INTEGRATION.md` §5; `../07-IMPLEMENTATION-ROADMAP.md` Phase 2; `SNAPSHOT-0.2-MIGRATION.md`
 
 ## Context
@@ -45,11 +45,26 @@ never be promoted to a confirmed bridge.
    - `inferred` and `unresolved` are reserved for later adapters that model
      partial correlation or explicit unresolved bridge references.
 3. **Extraction is passive and deterministic.** Extractors read repository
-   bytes and structured API definitions (JSON OpenAPI, `.proto` service
-   definitions, C headers, and source-level route/client/servicer/FFI usage)
-   without executing project code, package hooks or build tools. Unknown
-   constructs are reported as limitations, not guessed. Implemented families:
-   HTTP/OpenAPI (P2-02), Protobuf/gRPC (P2-03) and C-ABI FFI (P2-04).
+   bytes and structured definitions (JSON/YAML OpenAPI, `.proto` service
+   definitions, C headers, config files, shared schema/package identifiers and
+   source-level usage) without executing project code, package hooks, code
+   generators or build tools. Unknown constructs are reported as limitations,
+   not guessed. Implemented families: HTTP/OpenAPI (P2-02 + YAML P2-08),
+   Protobuf/gRPC including non-Python servers (P2-03 + P2-12), C-ABI FFI
+   (P2-04 + P2-13 calibration), message queues (P2-09), shared configuration
+   (P2-10) and generated-code provenance (P2-11).
+   - **Message queues:** confirmed only when broker and normalized topic match;
+     unknown-broker topic matches stay `candidate`; different known brokers are
+     never bridged.
+   - **Shared configuration:** confirmed only for explicit key lookups against
+     parsed config keys; non-config documents (OpenAPI, dashboards, manifests)
+     are excluded.
+   - **Generated code:** requires an explicit generated marker plus an explicit
+     schema path reference or unique proto package; ambiguous references are
+     omitted.
+   - **Non-Python gRPC/FFI:** package/service/method or exported-symbol identity
+     must agree across independent endpoint evidence; unknown packages remain
+     candidates or are omitted.
 4. **Graph projection:** the graph adds a `route` node per normalized route
    identity and emits `defines_route` (server/schema side), `calls_route`
    (client side) and `bridges_to` edges. Every edge carries extractor evidence
@@ -59,11 +74,13 @@ never be promoted to a confirmed bridge.
    version change while existing fields keep meaning. Removing or renaming a
    field requires a major schema change.
 6. **Corpus gate:** synthetic fixtures prove extractor behavior and negative
-   cases. Gate G2 requires two real open-source polyglot repositories, pinned
+   cases. Gate G2 requires real open-source polyglot repositories, pinned
    commits, reproducible commands and measured precision/recall. G2 passed on
-   2026-12-15 with `fastapi-template` and `otel-demo` (HTTP 23/23 confirmed,
-   gRPC 10/10 confirmed, P=R=1.000); corpus limits and known misses are recorded
-   in [`../G2-CORPUS.md`](../G2-CORPUS.md).
+   2026-12-15 and was extended after Phase 2 completion with `ctypesgen-demo`
+   FFI calibration: `fastapi-template` HTTP 23/23, `otel-demo` gRPC 24 confirmed
+   bridge records / 12 unique RPC identities, `ctypesgen-demo` FFI 1/1, all
+   P=R=1.000; corpus limits and known misses are recorded in
+   [`../G2-CORPUS.md`](../G2-CORPUS.md).
 
 ## Consequences
 
@@ -71,7 +88,8 @@ never be promoted to a confirmed bridge.
   presence and confirmed-state evidence multiplicity.
 - The first HTTP/OpenAPI slice ships in `pcara-bridges` with positive,
   negative and endpoint-removal tests plus `fixtures/http-openapi`.
-- Later gRPC/Protobuf and C-ABI adapters reuse the same bridge model and must
+- Later gRPC/Protobuf (including non-Python servers), C-ABI FFI, message-queue,
+  shared-config and generated-code adapters reuse the same bridge model and
   supply independent evidence before any bridge is marked confirmed.
 - Consumers must preserve the original bridge state and evidence; they may
   filter candidates but must not promote them without their own validation.

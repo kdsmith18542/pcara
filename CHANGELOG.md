@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Phase 2 completion (2026-12-15)
+- Added YAML OpenAPI/Swagger parsing (`openapi-yaml`), restored retained content for non-language bridge inputs (manifest/OpenAPI/config/proto/header/JS/Go/C#/C/C++), and restored expected HTTP/gRPC/FFI golden bridges.
+- Added `pcara-bridges` message-queue adapter (Kafka/RabbitMQ/Redis/NATS/SQS patterns; broker+topic confirmation, unknown-broker candidates, mismatch rejection), shared-config adapter (JSON/YAML/TOML/INI/properties/env keys with explicit lookups and conservative config-file guards), and generated-code provenance adapter (marker + schema path/unique proto package).
+- Extended gRPC extraction with Go, C# and JavaScript/TypeScript non-Python server implementations and package resolution, and calibrated C-ABI FFI against pinned `ctypesgen` wrapper output.
+- Added `fixtures/phase2-extended` (20 bridges across six kinds), extended `scripts/g2_corpus.py` to three pinned repositories, and published `docs/PHASE-2-COMPLETION.md` with updated G2 metrics and limitations.
+
 ### Added — P3-06 (2026-12-15)
 - Audited the legacy React frontend against every FastAPI v1 route and published the delegated signed parity matrix in `docs/P3-UI-PARITY-MATRIX.md`; FastAPI was not expanded and v1 remains opt-in behind the `legacy` Compose profile.
 - Added the pure JS contract adapter `frontend/src/services/contracts.js` with Node tests (`frontend/tests/contracts.test.cjs`) for schema 1.0.0 findings, legacy single/multi-language results, provenance, unknown states and invalid finding reporting.

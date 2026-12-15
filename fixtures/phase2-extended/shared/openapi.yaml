@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: Inventory API
+  version: 1.0.0
+paths:
+  /inventory/{item_id}:
+    get:
+      operationId: getItem
+  /inventory:
+    post:
+      operationId: createItem

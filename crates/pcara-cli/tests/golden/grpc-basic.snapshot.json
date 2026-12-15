@@ -20,9 +20,93 @@
   },
   "artifacts": {
     "file_manifest_sha256": "c0bd0551dafb264bc80097171ba451d7c1c83490c0ffbe5f8d48c05307e3ccea",
-    "graph_sha256": "sha256:14862ef2813911e7b85d9ebf6a7dc7b3177505575d59e58674e1069266825392"
+    "graph_sha256": "sha256:c41d197fbad29ad37385f891ca1888921d8b148a972be585a7de10963442f704"
   },
   "bridges": [
+    {
+      "bridge_id": "bridge:sha256:0d7b38b0549777c0cc451ad49d25c93a63f53ccee365f20070aaf96c27924c92",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "typescript-grpc-client",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "extractor": "protobuf-schema",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "grpc",
+      "source": {
+        "file_id": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+        "file_path": "proto/shop/v1/orders.proto",
+        "method": null,
+        "range": {
+          "end_byte": 112,
+          "end_column": 52,
+          "end_line": 6,
+          "start_byte": 61,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "shop.v1.OrderService/GetOrder"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": null,
+        "range": {
+          "end_byte": 152,
+          "end_column": 34,
+          "end_line": 5,
+          "start_byte": 119,
+          "start_column": 1,
+          "start_line": 5
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+        "target": "shop.v1.OrderService/getOrder"
+      }
+    },
     {
       "bridge_id": "bridge:sha256:25733183f345f11d7ac35ace4ddecb5c27cacc5662b1503e078b3e771206fa54",
       "confidence": "high",
@@ -105,6 +189,174 @@
         "role": "client",
         "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
         "target": "shop.v1.OrderService/getOrder"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:641104e50ea8935fd40c6e7e359174d760125054b37e1b88a1bda3c1a90508e0",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-grpc-servicer",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "range": {
+            "end_byte": 225,
+            "end_column": 45,
+            "end_line": 8,
+            "start_byte": 181,
+            "start_column": 1,
+            "start_line": 8
+          }
+        },
+        {
+          "extractor": "protobuf-schema",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "range": {
+            "end_byte": 167,
+            "end_column": 55,
+            "end_line": 7,
+            "start_byte": 113,
+            "start_column": 1,
+            "start_line": 7
+          }
+        }
+      ],
+      "kind": "grpc",
+      "source": {
+        "file_id": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+        "file_path": "proto/shop/v1/orders.proto",
+        "method": null,
+        "range": {
+          "end_byte": 167,
+          "end_column": 55,
+          "end_line": 7,
+          "start_byte": 113,
+          "start_column": 1,
+          "start_line": 7
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "shop.v1.OrderService/CancelOrder"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+        "file_path": "backend/service.py",
+        "method": null,
+        "range": {
+          "end_byte": 225,
+          "end_column": 45,
+          "end_line": 8,
+          "start_byte": 181,
+          "start_column": 1,
+          "start_line": 8
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:c2b6e8b4a8b9ceb422d0e2c37ac7364f55e7d82e3e3ffa827c11f36596a445ee",
+        "target": "shop.v1.OrderService/CancelOrder"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:c1317e0c50da0543d0b22fb6fc9a6c2b4e3fc0a916ca08aeb03a5a531aa3a8e7",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-grpc-servicer",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "extractor": "protobuf-schema",
+          "extractor_version": "1",
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "grpc",
+      "source": {
+        "file_id": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+        "file_path": "proto/shop/v1/orders.proto",
+        "method": null,
+        "range": {
+          "end_byte": 112,
+          "end_column": 52,
+          "end_line": 6,
+          "start_byte": 61,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "shop.v1.OrderService/GetOrder"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+        "file_path": "backend/service.py",
+        "method": null,
+        "range": {
+          "end_byte": 145,
+          "end_column": 42,
+          "end_line": 5,
+          "start_byte": 104,
+          "start_column": 1,
+          "start_line": 5
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8",
+        "target": "shop.v1.OrderService/GetOrder"
       }
     }
   ],
@@ -312,7 +564,7 @@
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
-    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "bridge-extraction: Phase 2 extractors cover HTTP/YAML OpenAPI, Protobuf/gRPC (Python/Go/C#/JS servers and TS/JS clients), C-ABI FFI, message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns), shared config keys and generated-code provenance; unsupported frameworks and dynamic patterns are not guessed",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
     "git dirty state is not computed in Phase 1",
     "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"

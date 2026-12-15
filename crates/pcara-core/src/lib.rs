@@ -974,7 +974,7 @@ fn global_limitations() -> Vec<String> {
         "call-graph: unsupported in Phase 1".to_string(),
         "data-flow: unsupported in Phase 1".to_string(),
         "type-inference: unsupported in Phase 1".to_string(),
-        "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims".to_string(),
+        "bridge-extraction: Phase 2 extractors cover HTTP/YAML OpenAPI, Protobuf/gRPC (Python/Go/C#/JS servers and TS/JS clients), C-ABI FFI, message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns), shared config keys and generated-code provenance; unsupported frameworks and dynamic patterns are not guessed".to_string(),
         "gitignore-matched paths are respected but not individually enumerated in exclusions".to_string(),
         "git dirty state is not computed in Phase 1".to_string(),
         "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated".to_string(),

@@ -138,6 +138,7 @@ product-owner countersignature was not available in this environment.
 
 ## 6. Remaining work (not part of P3-06)
 
-Phase 2 optional bridge families (message-queue, shared-config, generated-code
-adapters, YAML OpenAPI, real-repository FFI calibration) remain open in
-`docs/REMAINING-WORK-AUDIT.md`. Phase 4–9 remain gated by design.
+Phase 2 is now complete (including message-queue, shared-config, generated-code,
+YAML OpenAPI, non-Python gRPC servers and real FFI calibration; see
+`docs/PHASE-2-COMPLETION.md`). Remaining global work is release/ops follow-ups;
+Phase 4–9 remain gated by design.

@@ -377,7 +377,7 @@ pub fn discover(
         files.push(DiscoveredFile {
             relative_path: relative,
             absolute_path,
-            content: (language.is_some() || is_build_manifest(&filename)).then_some(content),
+            content: (language.is_some() || is_bridge_input(&filename)).then_some(content),
             content_sha256,
             size_bytes,
             language,
@@ -485,6 +485,39 @@ fn is_generated(filename: &str, full_path: &str) -> bool {
 /// (schema 0.2.0: Cargo manifests only).
 pub fn is_build_manifest(lowercase_file_name: &str) -> bool {
     lowercase_file_name == "cargo.toml"
+}
+
+/// Files whose retained bytes are bridge-extraction inputs in addition to
+/// parsed source languages: manifests, OpenAPI/config documents, protobuf
+/// schemas, C headers, and bridge-visible JS/Go/C#/C/C++ sources.
+pub fn is_bridge_input(lowercase_file_name: &str) -> bool {
+    is_build_manifest(lowercase_file_name)
+        || lowercase_file_name == ".env"
+        || lowercase_file_name.starts_with(".env.")
+        || [
+            ".proto",
+            ".json",
+            ".yaml",
+            ".yml",
+            ".toml",
+            ".ini",
+            ".conf",
+            ".cfg",
+            ".properties",
+            ".h",
+            ".hpp",
+            ".hh",
+            ".js",
+            ".jsx",
+            ".go",
+            ".cs",
+            ".c",
+            ".cc",
+            ".cpp",
+            ".cxx",
+        ]
+        .iter()
+        .any(|extension| lowercase_file_name.ends_with(extension))
 }
 
 fn is_vendored(filename: &str) -> bool {
@@ -826,6 +859,33 @@ mod tests {
             project.repository.origin.as_deref(),
             Some("https://github.com/org/repo.git")
         );
+    }
+
+    #[test]
+    fn bridge_inputs_retain_content_while_inventory_only_files_do_not() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("README.md"), "# docs\n");
+        write(&root.join("shared/openapi.yaml"), "openapi: 3.0.3\n");
+        write(&root.join("proto/orders.proto"), "syntax = \"proto3\";\n");
+        write(&root.join("native/math.h"), "int add(int a, int b);\n");
+        write(&root.join("frontend/client.js"), "fetch('/orders');\n");
+        write(&root.join("services/server.go"), "package main\n");
+        write(&root.join("Cargo.toml"), "[package]\nname = \"demo\"\n");
+
+        let project = discover(root, &DiscoveryConfig::default()).expect("discover");
+        let retained: std::collections::BTreeMap<&str, bool> = project
+            .files
+            .iter()
+            .map(|file| (file.relative_path.as_str(), file.content.is_some()))
+            .collect();
+        assert_eq!(retained.get("README.md"), Some(&false));
+        assert_eq!(retained.get("shared/openapi.yaml"), Some(&true));
+        assert_eq!(retained.get("proto/orders.proto"), Some(&true));
+        assert_eq!(retained.get("native/math.h"), Some(&true));
+        assert_eq!(retained.get("frontend/client.js"), Some(&true));
+        assert_eq!(retained.get("services/server.go"), Some(&true));
+        assert_eq!(retained.get("Cargo.toml"), Some(&true));
     }
 
     #[test]

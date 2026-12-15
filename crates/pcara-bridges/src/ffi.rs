@@ -199,6 +199,10 @@ fn extract_python_consumers(
     if !(text.contains("ctypes") || text.contains("cffi")) {
         return Vec::new();
     }
+    let wrapper_mode = text.contains("load_library(")
+        || text.contains("LibraryLoader")
+        || text.contains("ctypesgen")
+        || (text.contains("_libs[") && text.contains("ctypes"));
     let mut libraries = BTreeSet::new();
     for line in text.lines() {
         let trimmed = line.trim();
@@ -217,16 +221,65 @@ fn extract_python_consumers(
             }
         }
     }
-    if libraries.is_empty() {
-        return Vec::new();
-    }
     let mut records = Vec::new();
     let mut seen = BTreeSet::new();
     let mut offset = 0usize;
     for (index, line) in text.split_inclusive('\n').enumerate() {
         let line_start = offset;
         offset += line.len();
+        let line_number = index as u32 + 1;
+        if wrapper_mode {
+            for marker in [".has(", ".get("] {
+                let mut search_start = 0usize;
+                while let Some(relative) = line[search_start..].find(marker) {
+                    let position = search_start + relative;
+                    let arg_start = position + marker.len();
+                    search_start = arg_start;
+                    let Some((name, _)) = crate::parse_first_string(&line[arg_start..]) else {
+                        continue;
+                    };
+                    if !is_python_symbol(&name) || !seen.insert(name.clone()) {
+                        continue;
+                    }
+                    push_python_consumer(
+                        source,
+                        symbols,
+                        &mut records,
+                        &name,
+                        line_start,
+                        line.trim_end().len(),
+                        line_number,
+                        "python-ctypesgen-wrapper",
+                        "python-ctypesgen-wrapper",
+                    );
+                }
+            }
+        }
+        if libraries.is_empty() {
+            continue;
+        }
         for library in &libraries {
+            if let Some(position) = line.find("getattr(") {
+                let arg_start = position + "getattr(".len();
+                if let Some((name, _)) = crate::parse_first_string(&line[arg_start..]) {
+                    if is_python_symbol(&name)
+                        && line[..position].contains(library)
+                        && seen.insert(name.clone())
+                    {
+                        push_python_consumer(
+                            source,
+                            symbols,
+                            &mut records,
+                            &name,
+                            line_start,
+                            line.trim_end().len(),
+                            line_number,
+                            "python-ctypes-cffi",
+                            "python-ctypes-getattr",
+                        );
+                    }
+                }
+            }
             let needle = format!("{library}.");
             let mut search_start = 0usize;
             while let Some(relative) = line[search_start..].find(&needle) {
@@ -243,35 +296,71 @@ fn extract_python_consumers(
                 {
                     continue;
                 }
-                let range = byte_range(
-                    source.content,
+                push_python_consumer(
+                    source,
+                    symbols,
+                    &mut records,
+                    &name,
                     line_start,
-                    line_start + line.trim_end().len(),
+                    line.trim_end().len(),
+                    line_number,
+                    "python-ctypes-cffi",
+                    "python-ctypes-cffi",
                 );
-                let mut facts = BTreeMap::new();
-                facts.insert("source".to_string(), "python-ctypes-cffi".to_string());
-                facts.insert("symbol".to_string(), name.clone());
-                records.push(EndpointRecord {
-                    endpoint: ExtractedEndpoint {
-                        file_path: source.path.to_string(),
-                        symbol_id: symbol_for_line(symbols, source.path, &name, index as u32 + 1),
-                        role: "consumer".to_string(),
-                        method: None,
-                        target: name,
-                        range: range.clone(),
-                    },
-                    evidence: ExtractedEvidence {
-                        file_path: source.path.to_string(),
-                        range,
-                        extractor: "python-ctypes-cffi".to_string(),
-                        extractor_version: EXTRACTOR_VERSION.to_string(),
-                        facts,
-                    },
-                });
             }
         }
     }
     records
+}
+
+fn is_python_symbol(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_alphabetic() || character == '_')
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        && !matches!(
+            name,
+            "argtypes" | "restype" | "errcheck" | "cdecl" | "stdcall"
+        )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_python_consumer(
+    source: &SourceFile<'_>,
+    symbols: &[SymbolLocation<'_>],
+    records: &mut Vec<EndpointRecord>,
+    name: &str,
+    line_start: usize,
+    line_len: usize,
+    line_number: u32,
+    extractor: &str,
+    source_fact: &str,
+) {
+    let range = byte_range(source.content, line_start, line_start + line_len);
+    let mut facts = BTreeMap::new();
+    facts.insert("source".to_string(), source_fact.to_string());
+    facts.insert("symbol".to_string(), name.to_string());
+    records.push(EndpointRecord {
+        endpoint: ExtractedEndpoint {
+            file_path: source.path.to_string(),
+            symbol_id: symbol_for_line(symbols, source.path, name, line_number),
+            role: "consumer".to_string(),
+            method: None,
+            target: name.to_string(),
+            range: range.clone(),
+        },
+        evidence: ExtractedEvidence {
+            file_path: source.path.to_string(),
+            range,
+            extractor: extractor.to_string(),
+            extractor_version: EXTRACTOR_VERSION.to_string(),
+            facts,
+        },
+    });
 }
 
 fn extract_rust_ffi(
@@ -416,5 +505,31 @@ mod tests {
         assert!(!bridges
             .iter()
             .any(|bridge| bridge.source.target == "unused_fn"));
+    }
+
+    #[test]
+    fn matches_ctypesgen_generated_wrapper_symbols() {
+        let sources = vec![
+            SourceFile {
+                path: "demo/demolib.h",
+                content: b"int trivial_add(int a, int b);\n",
+            },
+            SourceFile {
+                path: "demo/pydemolib.py",
+                content: b"\"\"\"Wrapper for demolib.h\nGenerated with ctypesgen\n\"\"\"\nimport ctypes\nload_library = LibraryLoader()\n_libs[\"demolib.so\"] = load_library(\"demolib.so\")\nif _libs[\"demolib.so\"].has(\"trivial_add\", \"cdecl\"):\n    trivial_add = _libs[\"demolib.so\"].get(\"trivial_add\", \"cdecl\")\n",
+            },
+            SourceFile {
+                path: "backend/unrelated.py",
+                content: b"import ctypes\nlib = ctypes.CDLL('libfoo.so')\nlib.other_symbol.argtypes = []\n",
+            },
+        ];
+        let bridges = extract_ffi_bridges(&sources, &[]);
+        assert_eq!(bridges.len(), 1);
+        assert_eq!(bridges[0].source.target, "trivial_add");
+        assert_eq!(bridges[0].target.file_path, "demo/pydemolib.py");
+        assert!(bridges[0]
+            .evidence
+            .iter()
+            .any(|item| item.extractor == "python-ctypesgen-wrapper"));
     }
 }

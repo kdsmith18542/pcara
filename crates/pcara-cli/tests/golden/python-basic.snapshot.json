@@ -278,7 +278,7 @@
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
-    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "bridge-extraction: Phase 2 extractors cover HTTP/YAML OpenAPI, Protobuf/gRPC (Python/Go/C#/JS servers and TS/JS clients), C-ABI FFI, message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns), shared config keys and generated-code provenance; unsupported frameworks and dynamic patterns are not guessed",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
     "git dirty state is not computed in Phase 1",
     "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"

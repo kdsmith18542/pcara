@@ -97,7 +97,7 @@ Fuzz targets live in `fuzz/` with an independent lockfile (see
 |---|---|
 | `parse_python` | Python Tree-sitter parser over arbitrary bytes |
 | `parse_typescript` | TypeScript/TSX parser over arbitrary bytes |
-| `extract_bridges` | HTTP/gRPC/FFI extraction over arbitrary Python/TS/proto/header bytes; asserts deterministic unique bridge IDs |
+| `extract_bridges` | HTTP/YAML-OpenAPI/gRPC/FFI/message/shared-config/generated extraction over arbitrary source/proto/schema/header/config bytes; asserts deterministic unique bridge IDs |
 | `validate_json` | Snapshot/graph JSON schema + internal validation over arbitrary parsed JSON |
 
 CI checks that all targets compile with `cargo check --manifest-path

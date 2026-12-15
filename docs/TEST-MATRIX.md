@@ -1,14 +1,14 @@
 # P0/P1/P2 test coverage matrix
 
-**Date:** 2026-12-14  
+**Date:** 2026-12-15  
 **Command:** `flock -w 7200 /tmp/opencode/compile.lock cargo test --workspace --locked`
 
 This matrix maps the P0/P1 fixes, Phase 2 bridge slices and selected release/
 legacy tasks to executable tests. Unit and golden tests run in CI
 (`cargo test --workspace --locked`) and the fixture scan/validation loop covers
-all nine fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
+all ten fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
 `solidity-basic`, `polyglot-basic`, `malformed`, `http-openapi`, `grpc-basic`,
-`ffi-c-basic`).
+`ffi-c-basic`, `phase2-extended`).
 
 | Backlog item | Behavior covered | Evidence tests |
 |---|---|---|
@@ -38,6 +38,12 @@ all nine fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
 | P2-05 graph queries/impact | path BFS, undirected components, directed cycles, reverse blast radius, CLI deterministic JSON | graph query unit tests, CLI `query_and_impact_commands_are_deterministic_and_read_only` |
 | P2-06 incremental cache | warm hits, `--no-cache` bypass, mutation invalidation, deletion/no stale facts, cache inspection | core `incremental_parse_cache_matches_full_scan_and_invalidates`, CLI workspace warm/no-cache test |
 | R-02 schema publishing/drift | embedded schemas meta-validate/version, `pcara schemas` writes identical files, CI drift diff, release package | export `schemas_meta_validate_and_match_crate_version`, `write_schemas_outputs_embedded_bytes_deterministically`; CLI `schemas_command_writes_published_schema_files` |
+| P2-08 YAML OpenAPI + bridge inputs | JSON/YAML OpenAPI correlation with server/client; bridge-input content retention for non-language files; malformed/non-OpenAPI ignored | `pcara-bridges::tests::yaml_openapi_operations_correlate_with_server_and_client`, `pcara-project::tests::bridge_inputs_retain_content_while_inventory_only_files_do_not`, golden `phase2-extended` |
+| P2-09 message queue | Kafka producer/consumer confirm, unknown-broker candidate, broker mismatch rejection, RabbitMQ/Redis patterns | `message::tests::*` (3 tests), `fixtures/phase2-extended` |
+| P2-10 shared config | JSON/YAML/TOML/INI/properties/env key correlation, explicit lookups, dashboard/manifest non-config negative | `shared_config::tests::*` (4 tests), `fixtures/phase2-extended` |
+| P2-11 generated code | marker + explicit schema path, unique proto package, unknown/ambiguous rejection, OpenAPI YAML path, generator provenance | `generated::tests::*` (3 tests), `fixtures/phase2-extended`, `otel-demo` G2 generated bridges |
+| P2-12 non-Python gRPC servers | Go embedding/go_package, C# ServiceBase/namespace, JS/TS addService handler maps, package resolution | `grpc::tests::extracts_non_python_grpc_servers_with_proto_package_options`, golden `phase2-extended`, `otel-demo` G2 12/12 identities |
+| P2-13 FFI calibration + Phase 2 integration | ctypesgen wrapper `.has/.get` symbol extraction; real pinned ctypesgen corpus; all six bridge kinds through CLI scan | `ffi::tests::matches_ctypesgen_generated_wrapper_symbols`, `scripts/g2_corpus.py` `ctypesgen-demo` (1/1, P=R=1.0), CLI `golden_phase2_extended`, `docs/PHASE-2-COMPLETION.md` |
 | R-03 release docs/SBOM | docs linked from README; dependency inventory/SBOM present | `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `NOTICE`, `THIRD_PARTY.md`, `sbom.cdx.json` |
 | V1-01 UI mocks/fake languages | no mock completed results, limited languages, error/unknown states | `services/api-gateway/test_v1_ui_policy.py` |
 | V1-04 RAG disabled | endpoint 503, no model load/import, heavy deps removed, no egress | `services/api-gateway/test_rag_disabled.py`, `test_v1_ui_policy.py`, CI v1-config job |

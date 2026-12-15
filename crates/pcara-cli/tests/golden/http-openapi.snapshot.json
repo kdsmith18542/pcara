@@ -20,9 +20,249 @@
   },
   "artifacts": {
     "file_manifest_sha256": "d8e63da26f3885803198e7ab5931739b44af0fce4917222522c360709232a457",
-    "graph_sha256": "sha256:78a3bcc4155374103f57f68dd3222a1257a1100ae4b6907531abb2dff3fdb9fb"
+    "graph_sha256": "sha256:8f7c816a5bbb8963229e6d11cd990b44af48ec0f9feb830fc46ea03b835b290a"
   },
   "bridges": [
+    {
+      "bridge_id": "bridge:sha256:0b7da983360354a934a8f98c029bb9ba9626aa791d0f5c91a71bea95e20c00b7",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "get_order",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 77,
+            "end_column": 31,
+            "end_line": 6,
+            "start_byte": 47,
+            "start_column": 1,
+            "start_line": 6
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "format": "json",
+            "normalized_path": "/orders/{param}",
+            "openapi_version": "3.0.3",
+            "operation_id": "getOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 127,
+            "end_column": 24,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "GET",
+        "range": {
+          "end_byte": 127,
+          "end_column": 24,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders/{order_id}"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "GET",
+        "range": {
+          "end_byte": 77,
+          "end_column": 31,
+          "end_line": 6,
+          "start_byte": 47,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:fdebd370014d4bf07737781472178b8553147c8d9779a387d1f181761c353be9",
+        "target": "/orders/{order_id}"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:35405e3d919d42bc4dc1b4f0edc974cb4729a46dbb8172611e282fd93dfb8532",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "create_order",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 166,
+            "end_column": 21,
+            "end_line": 11,
+            "start_byte": 146,
+            "start_column": 1,
+            "start_line": 11
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "format": "json",
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "POST",
+        "range": {
+          "end_byte": 166,
+          "end_column": 21,
+          "end_line": 11,
+          "start_byte": 146,
+          "start_column": 1,
+          "start_line": 11
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:4323a8de85d8651b883310f225a4c67138d02fdc8dabfcbd7eb3563aabd3033e",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "axios",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 200,
+            "end_column": 38,
+            "end_line": 6,
+            "start_byte": 163,
+            "start_column": 1,
+            "start_line": 6
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "format": "json",
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "POST",
+        "range": {
+          "end_byte": 200,
+          "end_column": 38,
+          "end_line": 6,
+          "start_byte": 163,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:bd810081c9bd45035cdb68da268bd1b325c26e61334daa7e361039d1be377c4b",
+        "target": "/orders"
+      }
+    },
     {
       "bridge_id": "bridge:sha256:4d9e1133f348677951b32a755412affaaabcd560c135561e83bcde9f6fb30b96",
       "confidence": "high",
@@ -99,6 +339,86 @@
         "role": "client",
         "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
         "target": "/orders/{param}"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:6c5337f4611b3446bfcd9387b6848fb35abe8a802ac4fbde5652caae973b17d1",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders",
+            "relation": "path_match_method_mismatch",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 280,
+            "end_column": 27,
+            "end_line": 10,
+            "start_byte": 254,
+            "start_column": 1,
+            "start_line": 10
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "format": "json",
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "path_match_method_mismatch",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "candidate",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 280,
+          "end_column": 27,
+          "end_line": 10,
+          "start_byte": 254,
+          "start_column": 1,
+          "start_line": 10
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:ffc9851924a44fd238140ed3236eb222fb4ade66cdb35d4c57e91b3f1f1eb246",
+        "target": "/orders"
       }
     },
     {
@@ -255,6 +575,86 @@
         "role": "client",
         "symbol_id": "symbol:sha256:bd810081c9bd45035cdb68da268bd1b325c26e61334daa7e361039d1be377c4b",
         "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:ed0f2440623c2a2216bc8f27000ea766be8c0b290d1633443f652c067a57ef0e",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 96,
+            "end_column": 33,
+            "end_line": 2,
+            "start_byte": 64,
+            "start_column": 1,
+            "start_line": 2
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "format": "json",
+            "normalized_path": "/orders/{param}",
+            "openapi_version": "3.0.3",
+            "operation_id": "getOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 127,
+            "end_column": 24,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "GET",
+        "range": {
+          "end_byte": 127,
+          "end_column": 24,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders/{order_id}"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 96,
+          "end_column": 33,
+          "end_line": 2,
+          "start_byte": 64,
+          "start_column": 1,
+          "start_line": 2
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+        "target": "/orders/{param}"
       }
     }
   ],
@@ -473,7 +873,7 @@
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
-    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "bridge-extraction: Phase 2 extractors cover HTTP/YAML OpenAPI, Protobuf/gRPC (Python/Go/C#/JS servers and TS/JS clients), C-ABI FFI, message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns), shared config keys and generated-code provenance; unsupported frameworks and dynamic patterns are not guessed",
     "gitignore-matched paths are respected but not individually enumerated in exclusions",
     "git dirty state is not computed in Phase 1",
     "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"

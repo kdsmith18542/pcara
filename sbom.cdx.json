@@ -950,6 +950,18 @@
       "version": "0.41.0"
     },
     {
+      "bom-ref": "pkg:cargo/libyaml-rs@0.3.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "libyaml-rs",
+      "purl": "pkg:cargo/libyaml-rs@0.3.0",
+      "type": "library",
+      "version": "0.3.0"
+    },
+    {
       "bom-ref": "pkg:cargo/linux-raw-sys@0.12.1",
       "licenses": [
         {
@@ -1594,6 +1606,18 @@
       ],
       "name": "rustversion",
       "purl": "pkg:cargo/rustversion@1.0.23",
+      "type": "library",
+      "version": "1.0.23"
+    },
+    {
+      "bom-ref": "pkg:cargo/ryu@1.0.23",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSL-1.0"
+        }
+      ],
+      "name": "ryu",
+      "purl": "pkg:cargo/ryu@1.0.23",
       "type": "library",
       "version": "1.0.23"
     },
@@ -2400,6 +2424,18 @@
       "purl": "pkg:cargo/writeable@0.6.4",
       "type": "library",
       "version": "0.6.4"
+    },
+    {
+      "bom-ref": "pkg:cargo/yaml_serde@0.10.7",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "yaml_serde",
+      "purl": "pkg:cargo/yaml_serde@0.10.7",
+      "type": "library",
+      "version": "0.10.7"
     },
     {
       "bom-ref": "pkg:cargo/yoke@0.8.4",

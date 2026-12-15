@@ -1,0 +1,6 @@
+{
+  "inventory": {
+    "endpoint": "/inventory"
+  },
+  "DATABASE_URL": "postgres://localhost/inventory"
+}

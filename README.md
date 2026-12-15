@@ -5,15 +5,21 @@ engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
 is Phase 3 work; the engine and repository retain the PCARA name.
 
 > **Status (2026-12-15): G0, G1 and G2 passed; Phase 1 hardening, Phase 2
-> bridge graph (G2 real corpus 23 HTTP + 10 gRPC confirmed, P=R=1.000),
-> release/legacy hardening, and Phase 3 P3-01…P3-06 are complete.** Phase 3
-> includes versioned contracts and compatibility fixtures, the bounded external
-> process adapter, the ported v1 Python analyzer with live parity evidence, the
-> SARIF 2.1.0 importer/exporter, the optional offline-by-default AI
-> provider/egress layer, and the React UI contract migration with a signed
-> FastAPI parity matrix (delegated sign-off; see
-> [`docs/P3-UI-PARITY-MATRIX.md`](docs/P3-UI-PARITY-MATRIX.md)). Optional Phase
-> 2 bridge families remain open; see
+> (P2-01…P2-13) and Phase 3 (P3-01…P3-06) are complete; release/legacy
+> hardening is complete.** Phase 2 includes evidence-backed HTTP/OpenAPI
+> (JSON + YAML), Protobuf/gRPC with non-Python servers, C-ABI FFI with real
+> `ctypesgen` calibration, message-queue, shared-config and generated-code
+> bridge extractors; G2 real-corpus results are precision/recall 1.000 across
+> `fastapi-template`, `otel-demo` and `ctypesgen-demo` (see
+> [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
+> [`docs/PHASE-2-COMPLETION.md`](docs/PHASE-2-COMPLETION.md)). Phase 3 includes
+> versioned contracts and compatibility fixtures, the bounded external process
+> adapter, the ported v1 Python analyzer with live parity evidence, the SARIF
+> 2.1.0 importer/exporter, the optional offline-by-default AI provider/egress
+> layer, and the React UI contract migration with a signed FastAPI parity matrix
+> (delegated sign-off; see
+> [`docs/P3-UI-PARITY-MATRIX.md`](docs/P3-UI-PARITY-MATRIX.md)). Release/ops
+> follow-ups remain; see
 > [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 >
 > The repository contains the v1 Python/Docker application **and** the Rust
@@ -121,14 +127,18 @@ output directory inside the repository is excluded from its own input;
 
 Scope and limitations are deliberate: declaration-level symbols,
 import/dependency edges, heuristic same-file references plus binding-based
-cross-file resolution, and evidence-backed HTTP/OpenAPI, Protobuf/gRPC and
-C-ABI FFI bridge extractors. FastAPI router prefixes/includes and generated
-`@hey-api/openapi-ts` SDK clients are resolved, and gRPC bridges use
-package+service+method identity including generated TypeScript package imports.
-There is no call graph, data flow, type inference, message-queue, shared-config
-or generated-code bridge yet; YAML OpenAPI is not parsed. G2 is passed on a
-two-repository corpus; FFI remains fixture-verified and corpus limits are listed
-in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md). See
+cross-file resolution, and evidence-backed Phase 2 bridge extractors for
+HTTP/OpenAPI (JSON and YAML), Protobuf/gRPC (Python/Go/C#/JS servers and
+TS/JS clients), C-ABI FFI (C headers, Python ctypes/CFFI/ctypesgen wrappers,
+Rust `extern "C"`), message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns),
+shared configuration keys and generated-code provenance. FastAPI router
+prefixes/includes and generated `@hey-api/openapi-ts` SDK clients are resolved;
+gRPC bridges use package+service+method identity including generated package
+imports. There is no call graph, data flow or type inference, and unsupported
+frameworks/dynamic patterns are not guessed. G2 is passed on a three-repository
+corpus including real FFI calibration; corpus limits and known misses are listed
+in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
+[`docs/PHASE-2-COMPLETION.md`](docs/PHASE-2-COMPLETION.md). See
 [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md) and
 [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md).
 
@@ -147,7 +157,7 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md). See
 - **Syntax Analysis**: v1 syntax checks; the Rust engine reports parse status and diagnostics.
 
 ### Polyglot Intelligence (target, not current)
-- **Cross-Language API Detection**: HTTP/OpenAPI, Protobuf/gRPC and C-ABI FFI extractors implemented on fixtures; message-queue/shared-config/generated-code adapters remain planned.
+- **Cross-Language API Detection**: evidence-backed HTTP/OpenAPI (JSON/YAML), Protobuf/gRPC, C-ABI FFI, message-queue, shared-config and generated-code bridges implemented in the Rust engine.
 - **Shared Resource Analysis**: planned; not implemented.
 - **Architectural Insight Generation**: planned; not implemented.
 - **Hotspot Identification**: planned; not implemented.
@@ -247,6 +257,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [sbom.cdx.json](sbom.cdx.json) — CycloneDX SBOM generated from Cargo metadata
 - [services/v1-sbom.cdx.json](services/v1-sbom.cdx.json) — CycloneDX SBOM for legacy v1 lockfiles
 - [docs/G2-CORPUS.md](docs/G2-CORPUS.md) — real-repository G2 corpus, metrics and known misses
+- [docs/PHASE-2-COMPLETION.md](docs/PHASE-2-COMPLETION.md) — remaining Phase 2 bridge families, YAML OpenAPI, non-Python gRPC servers and FFI calibration
 - [docs/CONTRACTS-V1.md](docs/CONTRACTS-V1.md) — Phase 3 versioned schemas, compatibility fixtures and external process adapter
 - [docs/P3-ANALYZER-PARITY.md](docs/P3-ANALYZER-PARITY.md) — ported v1 Python analyzer, parity fixtures and provenance
 - [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures

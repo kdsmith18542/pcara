@@ -162,6 +162,33 @@ fn golden_ffi_c_basic() {
 }
 
 #[test]
+fn golden_phase2_extended() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("phase2-extended", temp.path());
+    assert_golden("phase2-extended", "snapshot", &snapshot);
+    assert_golden("phase2-extended", "graph", &graph);
+    let kinds: std::collections::BTreeSet<&str> = snapshot["bridges"]
+        .as_array()
+        .expect("bridges")
+        .iter()
+        .filter_map(|bridge| bridge.get("kind").and_then(|kind| kind.as_str()))
+        .collect();
+    for kind in [
+        "http",
+        "grpc",
+        "ffi",
+        "message",
+        "shared_config",
+        "generated",
+    ] {
+        assert!(
+            kinds.contains(kind),
+            "missing bridge kind {kind}: {kinds:?}"
+        );
+    }
+}
+
+#[test]
 fn scan_returns_partial_exit_code_without_flag() {
     let temp = tempfile::tempdir().expect("temp dir");
     let result = run_scan("python-basic", temp.path(), &[]);

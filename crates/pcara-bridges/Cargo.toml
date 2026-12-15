@@ -6,13 +6,16 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Evidence-backed HTTP/OpenAPI, Protobuf/gRPC and C-ABI FFI bridge extractors for PCARA."
+description = "Evidence-backed HTTP/OpenAPI (JSON/YAML), Protobuf/gRPC, C-ABI FFI, message-queue, shared-config and generated-code bridge extractors for PCARA."
 keywords = ["static-analysis", "polyglot", "openapi", "grpc", "ffi"]
 categories = ["development-tools"]
 
 [dependencies]
 pcara-semantic.workspace = true
+regex.workspace = true
 serde_json.workspace = true
+yaml_serde.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

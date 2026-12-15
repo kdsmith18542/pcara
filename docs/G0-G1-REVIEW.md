@@ -83,13 +83,16 @@ should not be used to re-estimate Phase 2 without the bridge work.
 | At least two real open-source polyglot repositories | Pinned `fastapi-template` `a79cf1c` and `otel-demo` `59dae12`; `scripts/g2_corpus.py` | Met |
 | Reproducible commands, measured precision/recall, known misses | `docs/G2-CORPUS.md`: HTTP 23/23 confirmed, P=1.000 R=1.000; gRPC 10/10 confirmed, P=1.000 R=1.000; misses/limits listed | Met |
 
-Corpus calibration also exposed real-world extractor gaps that were fixed:
+Corpus calibration exposed real-world extractor gaps that were fixed:
 FastAPI router prefix/include composition across files, multi-line decorators,
 generated `@hey-api/openapi-ts` SDK calls, compact `rpc Name(Request)` syntax,
-and generated TypeScript `protobufPackage` imports. The corpus result is
-explicitly scoped to two pinned repositories; FFI is fixture-verified, not yet
-calibrated on a real C/Python/Rust corpus. Message-queue, shared-config,
-generated-code adapters and YAML OpenAPI parsing remain open backlog items.
+and generated TypeScript `protobufPackage` imports. The G2 corpus has since been
+extended for Phase 2 completion (2026-12-15) to a third pinned repository
+(`ctypesgen-demo`) covering real FFI, and `otel-demo` now exercises Go/C#/JS
+gRPC servers and generated-code provenance (see `PHASE-2-COMPLETION.md` and the
+updated `G2-CORPUS.md`). Message-queue, shared-config, generated-code adapters
+and YAML OpenAPI parsing are implemented with documented pattern-based limits;
+the corpus remains small and does not claim general accuracy.
 
 ## Conditions and follow-ups
 

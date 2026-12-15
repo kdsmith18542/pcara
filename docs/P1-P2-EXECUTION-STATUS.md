@@ -1,8 +1,8 @@
-# Phase 1 hardening + Phase 2 HTTP bridge slice status
+# Phase 1 hardening + Phase 2 bridge graph status
 
 **Date:** 2026-12-15  
 **Baseline:** `main` at `4b67b99` (`docs: record gate status in README`) plus the execution changes described here  
-**Scope:** Phase 1 hardening (P1-02…P1-10), Phase 2 (P2-01…P2-07), remaining release/engineering items (R-01, R-04, R-05), and legacy v1 backlog (V1-02, V1-03, V1-05, V1-07, V1-08)  
+**Scope:** Phase 1 hardening (P1-02…P1-10), Phase 2 (P2-01…P2-13), remaining release/engineering items (R-01, R-04, R-05), and legacy v1 backlog (V1-02, V1-03, V1-05, V1-07, V1-08)  
 **Gate status:** G0, G1 and **G2 are passed** (2026-12-15). Phase 3 P3-01…P3-06
 are implemented: versioned contracts + external process adapter
 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), v1 analyzer port
@@ -12,7 +12,10 @@ are implemented: versioned contracts + external process adapter
 signed FastAPI parity matrix
 ([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md)). Phase 4–9 remain gated.
 G2 evidence, corpus limits and known misses are in
-[`G2-CORPUS.md`](G2-CORPUS.md).
+[`G2-CORPUS.md`](G2-CORPUS.md). Phase 2 completion (P2-08…P2-13: YAML OpenAPI,
+message queue, shared config, generated code, non-Python gRPC servers, real FFI
+calibration) is recorded in
+[`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md).
 
 ## 1. Completed tasks — first batch (10)
 
@@ -109,9 +112,17 @@ separately for full cross-platform install verification.
 - Remaining legacy policy suites (`test_auth_secret.py`, `test_rag_disabled.py`, `test_v1_clone.py`, `test_v1_hardening.py`, `test_v1_job_lifecycle.py`) pass.
 - FastAPI endpoints were not added or changed; fresh workspace verification after merging upstream Rust/Solidity parser/Cargo-package work: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` (**140 passed, 0 failed**), `cargo check --manifest-path fuzz/Cargo.toml --locked`, `cargo audit` (210 deps, clean) and `cargo deny check` all pass.
 
+## 2e. Phase 2 completion verification (2026-12-15)
+
+- `pcara-bridges` unit tests: **19 passed, 0 failed** covering JSON/YAML OpenAPI, HTTP correlation, versioned gRPC packages, Go/C#/JS non-Python gRPC servers, C-ABI FFI + ctypesgen wrapper, message-queue confirm/candidate/mismatch, shared-config formats/lookups/dashboard-negative and generated-code path/package/ambiguity.
+- Workspace verification: `cargo fmt --all -- --check` clean; `cargo clippy --workspace --all-targets --locked -- -D warnings` clean; `cargo test --workspace --locked` **154 passed, 0 failed** (36 CLI/golden tests including `golden_phase2_extended`); release build succeeds; `cargo audit` clean (213 dependencies); `cargo deny check` advisory/ban/license/source ok; `cargo package --workspace --allow-dirty` verifies all 13 crates; fuzz check locked passes.
+- `fixtures/phase2-extended`: 15 files, **20 confirmed bridges** across `http`, `grpc`, `ffi`, `message`, `shared_config` and `generated`; snapshot/graph validate and golden snapshots match.
+- G2 extended corpus (`scripts/g2_corpus.py` exit 0): `fastapi-template` 23/23 confirmed (22 candidates, P=R=1.000); `otel-demo` 24 confirmed bridge records / 12 unique RPC identities (0 candidates, P=R=1.000; 6 generated-code bridges observed); `ctypesgen-demo` 1/1 confirmed (0 candidates, P=R=1.000). Snapshot IDs: fastapi `455132b2…`, otel-demo `7a756ae7…`, ctypesgen `8f07960f…`.
+- Legacy v1 test suites remain green.
+
 ## 3. Remaining work
 
 - **Phase 3:** complete — P3-01/P3-02 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), P3-03 ([`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)), P3-04 ([`P3-SARIF.md`](P3-SARIF.md)), P3-05 ([`P3-AI.md`](P3-AI.md)) and P3-06 ([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md), delegated sign-off).
-- **Phase 2 bridge families still not implemented:** message-queue, shared-config and generated-code adapters; YAML OpenAPI parsing; real-repository FFI corpus calibration; non-Python gRPC server extraction.
+- **Phase 2:** complete — P2-01…P2-13 done; see [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md), [`G2-CORPUS.md`](G2-CORPUS.md) and [`TEST-MATRIX.md`](TEST-MATRIX.md).
 - **Release/ops follow-ups:** cross-platform release binaries (only Linux x86_64 artifact is built), digest-pinned container images, and coverage percentage gate if desired.
-- **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is two pinned repositories and does not claim general accuracy.
+- **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is three pinned repositories and does not claim general accuracy; bridge adapters remain pattern-based and leave uncertainty as candidates/omissions.

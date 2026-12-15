@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Reproduce the PCARA gate G2 real-repository bridge corpus.
 
-The two open-source repositories below are pinned to audited commits. The
+The open-source repositories below are pinned to audited commits. The
 expected bridge sets are manually reviewed ground truth from those commits
-(FastAPI backend route decorators <-> generated openapi-ts SDK calls, and
-protobuf RPC declarations <-> frontend gRPC gateway calls). The script clones
-the pinned commits if needed, runs the local `pcara` binary, and reports
+(FastAPI backend route decorators <-> generated openapi-ts SDK calls, protobuf
+RPC declarations <-> frontend gRPC gateway calls and non-Python server
+implementations, and a real C header <-> ctypesgen Python wrapper). The script
+clones the pinned commits if needed, runs the local `pcara` binary, and reports
 precision/recall for confirmed bridges without executing repository code.
 """
 
@@ -68,6 +69,18 @@ CORPORA = [
             ("oteldemo", "CurrencyService", "Convert"),
             ("oteldemo", "CheckoutService", "PlaceOrder"),
             ("oteldemo", "AdService", "GetAds"),
+            ("oteldemo", "PaymentService", "Charge"),
+            ("oteldemo", "ProductCatalogService", "SearchProducts"),
+        ],
+    },
+    {
+        "name": "ctypesgen-demo",
+        "url": "https://github.com/ctypesgen/ctypesgen.git",
+        "commit": "a90952dd6056a47455e788d97968744b46af5684",
+        "kind": "ffi",
+        "expected_candidates": 0,
+        "expected": [
+            ("trivial_add",),
         ],
     },
 ]
@@ -101,10 +114,10 @@ def ensure_checkout(corpus_dir: Path, spec: dict) -> Path:
             ["git", "-C", str(checkout), "fetch", "--depth", "1", "origin", spec["commit"]],
             check=True,
         )
-        subprocess.run(
-            ["git", "-C", str(checkout), "checkout", "--detach", spec["commit"]],
-            check=True,
-        )
+    subprocess.run(
+        ["git", "-C", str(checkout), "checkout", "--quiet", "--detach", spec["commit"]],
+        check=True,
+    )
     head = subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "HEAD"],
         check=True,
@@ -119,12 +132,16 @@ def ensure_checkout(corpus_dir: Path, spec: dict) -> Path:
 def expected_key(kind: str, edge: tuple[str, ...]) -> tuple[str, ...]:
     if kind == "http":
         return (edge[0].upper(), normalize_path(edge[1]))
+    if kind == "ffi":
+        return (edge[0].lower(),)
     return tuple(part.lower() for part in edge)
 
 
 def bridge_key(kind: str, bridge: dict) -> tuple[str, ...]:
     if kind == "http":
         return (bridge["source"]["method"].upper(), normalize_path(bridge["source"]["target"]))
+    if kind == "ffi":
+        return (bridge["source"]["target"].lower(),)
     facts = bridge["evidence"][0]["facts"]
     return (
         facts["grpc_package"].lower(),

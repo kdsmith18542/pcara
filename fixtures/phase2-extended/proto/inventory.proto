@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option go_package = "genproto/inventory";
+option csharp_namespace = "Inventory.V1";
+
+service InventoryService {
+  rpc GetItem (GetItemRequest) returns (Item);
+  rpc ReserveItem (ReserveItemRequest) returns (Item);
+}

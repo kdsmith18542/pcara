@@ -1,4 +1,6 @@
-//! Evidence-backed cross-language bridge extraction (Phase 2 HTTP/OpenAPI slice).
+//! Evidence-backed cross-language bridge extraction for Phase 2:
+//! HTTP/OpenAPI (JSON + YAML), Protobuf/gRPC, C-ABI FFI, message queues,
+//! shared configuration and generated-code provenance.
 //!
 //! Extraction is passive: it reads source bytes and structured API documents,
 //! never executes repository code and never guesses a confirmed relationship
@@ -8,11 +10,17 @@
 use std::collections::BTreeMap;
 
 mod ffi;
+mod generated;
 mod grpc;
 mod http_python;
+mod message;
+mod shared_config;
 
 pub use ffi::extract_ffi_bridges;
+pub use generated::extract_generated_bridges;
 pub use grpc::extract_grpc_bridges;
+pub use message::extract_message_bridges;
+pub use shared_config::extract_shared_config_bridges;
 
 use pcara_semantic::{stable_id, BridgeKind, BridgeState, Confidence, SourceRange};
 
@@ -75,6 +83,9 @@ pub fn extract_all_bridges(
     let mut bridges = extract_http_bridges(sources, symbols);
     bridges.extend(extract_grpc_bridges(sources, symbols));
     bridges.extend(extract_ffi_bridges(sources, symbols));
+    bridges.extend(extract_message_bridges(sources, symbols));
+    bridges.extend(extract_shared_config_bridges(sources, symbols));
+    bridges.extend(extract_generated_bridges(sources));
     bridges.sort_by(|a, b| a.bridge_id.cmp(&b.bridge_id));
     bridges.dedup_by(|a, b| a.bridge_id == b.bridge_id);
     bridges
@@ -114,7 +125,7 @@ pub fn extract_http_bridges(
         let lower = source.path.to_ascii_lowercase();
         if lower.ends_with(".py") {
             server.extend(extract_python_routes(source, symbols, &python_index));
-        } else if lower.ends_with(".json") {
+        } else if lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml") {
             openapi.extend(extract_openapi(source));
         } else if lower.ends_with(".ts")
             || lower.ends_with(".tsx")
@@ -251,20 +262,31 @@ fn extract_openapi(source: &SourceFile<'_>) -> Vec<EndpointRecord> {
     let Ok(text) = std::str::from_utf8(source.content) else {
         return Vec::new();
     };
-    if !text.contains("\"openapi\"") {
+    let lower = source.path.to_ascii_lowercase();
+    let (document, format, extractor) = if lower.ends_with(".json") {
+        let Ok(document) = serde_json::from_str::<serde_json::Value>(text) else {
+            return Vec::new();
+        };
+        (document, "json", "openapi-json")
+    } else if lower.ends_with(".yaml") || lower.ends_with(".yml") {
+        let Ok(document) = yaml_serde::from_str::<serde_json::Value>(text) else {
+            return Vec::new();
+        };
+        (document, "yaml", "openapi-yaml")
+    } else {
         return Vec::new();
-    }
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(text) else {
+    };
+    let Some(version) = document
+        .get("openapi")
+        .or_else(|| document.get("swagger"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+    else {
         return Vec::new();
     };
     let Some(paths) = document.get("paths").and_then(serde_json::Value::as_object) else {
         return Vec::new();
     };
-    let version = document
-        .get("openapi")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("unknown")
-        .to_string();
     let mut records = Vec::new();
     for (path, item) in paths {
         let Some(operations) = item.as_object() else {
@@ -290,6 +312,7 @@ fn extract_openapi(source: &SourceFile<'_>) -> Vec<EndpointRecord> {
                 .map(str::to_string);
             let mut facts = BTreeMap::new();
             facts.insert("source".to_string(), "openapi".to_string());
+            facts.insert("format".to_string(), format.to_string());
             facts.insert("openapi_version".to_string(), version.clone());
             if let Some(operation_id) = operation_id.clone() {
                 facts.insert("operation_id".to_string(), operation_id);
@@ -306,7 +329,7 @@ fn extract_openapi(source: &SourceFile<'_>) -> Vec<EndpointRecord> {
                 evidence: ExtractedEvidence {
                     file_path: source.path.to_string(),
                     range,
-                    extractor: "openapi-json".to_string(),
+                    extractor: extractor.to_string(),
                     extractor_version: EXTRACTOR_VERSION.to_string(),
                     facts,
                 },
@@ -457,7 +480,12 @@ fn extract_python_routes(
     records
 }
 
-fn find_matching_delimiter(text: &str, open_index: usize, open: u8, close: u8) -> Option<usize> {
+pub(crate) fn find_matching_delimiter(
+    text: &str,
+    open_index: usize,
+    open: u8,
+    close: u8,
+) -> Option<usize> {
     let bytes = text.as_bytes();
     if bytes.get(open_index).copied() != Some(open) {
         return None;
@@ -705,7 +733,7 @@ fn extract_generated_sdk_clients(
     records
 }
 
-fn object_string_property(object: &str, key: &str) -> Option<String> {
+pub(crate) fn object_string_property(object: &str, key: &str) -> Option<String> {
     let mut search = 0usize;
     while let Some(relative) = object[search..].find(key) {
         let start = search + relative;
@@ -746,7 +774,7 @@ fn extract_js_method(line: &str, start: usize) -> Option<String> {
     }
 }
 
-fn parse_first_string(input: &str) -> Option<(String, usize)> {
+pub(crate) fn parse_first_string(input: &str) -> Option<(String, usize)> {
     let quote_pos = input.find(['\'', '"', '`'])?;
     let quote = input.as_bytes()[quote_pos] as char;
     let mut result = String::new();
@@ -968,6 +996,51 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn yaml_openapi_operations_correlate_with_server_and_client() {
+        let sources = vec![
+            SourceFile {
+                path: "shared/openapi.yaml",
+                content: b"openapi: 3.0.3\ninfo:\n  title: Inventory\n  version: 1.0.0\npaths:\n  /inventory/{item_id}:\n    get:\n      operationId: getItem\n  /inventory:\n    post:\n      operationId: createItem\n",
+            },
+            SourceFile {
+                path: "backend/app.py",
+                content: b"@app.get('/inventory/{item_id}')\ndef get_item(item_id):\n    pass\n\n@app.post('/inventory')\ndef create_item():\n    pass\n",
+            },
+            SourceFile {
+                path: "frontend/client.ts",
+                content: b"export const load = (id: string) => fetch(`/inventory/${id}`);\nexport const create = () => axios.post('/inventory', {});\n",
+            },
+        ];
+        let bridges = extract_http_bridges(&sources, &[]);
+        assert_eq!(bridges.len(), 6);
+        assert!(bridges
+            .iter()
+            .all(|bridge| bridge.state == BridgeState::Confirmed));
+        assert_eq!(
+            bridges
+                .iter()
+                .filter(|bridge| bridge
+                    .evidence
+                    .iter()
+                    .any(|evidence| evidence.extractor == "openapi-yaml"
+                        && evidence.facts.get("format").map(String::as_str) == Some("yaml")))
+                .count(),
+            4
+        );
+
+        let not_openapi = vec![SourceFile {
+            path: "shared/config.yaml",
+            content: b"service: orders\npaths:\n  /orders: value\n",
+        }];
+        assert!(extract_http_bridges(&not_openapi, &[]).is_empty());
+        let malformed = vec![SourceFile {
+            path: "shared/broken.yaml",
+            content: b"openapi: [unterminated\n",
+        }];
+        assert!(extract_http_bridges(&malformed, &[]).is_empty());
     }
 
     #[test]
