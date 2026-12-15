@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-audit.schema.json",
+  "title": "CryptoSec EVM Static Audit Manifest",
+  "description": "Versioned scope, compiler, tool provenance and status manifest for the optional CryptoSec EVM static-audit module. Static candidates are not a completed professional audit.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product",
+        "version"
+      ],
+      "properties": {
+        "product": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+        },
+        "engine_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+        }
+      }
+    },
+    "scope_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "content_sha256",
+        "parse_status"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*\\.\\.).+$"
+        },
+        "content_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "parse_status": {
+          "type": "string",
+          "enum": [
+            "parsed",
+            "partial",
+            "failed",
+            "skipped"
+          ]
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?!/)(?!.*\\.\\.).+$"
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "audit_id",
+    "producer",
+    "snapshot_id",
+    "project",
+    "scope",
+    "threat_model",
+    "tools",
+    "coverage",
+    "status",
+    "findings_summary",
+    "artifacts",
+    "limitations",
+    "unknowns",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "audit_id": {
+      "type": "string",
+      "pattern": "^audit:sha256:[0-9a-f]{64}$"
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^pcara:sha256:[0-9a-f]{64}$"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ecosystem",
+        "frameworks",
+        "repository",
+        "compiler",
+        "config_files"
+      ],
+      "properties": {
+        "ecosystem": {
+          "const": "evm"
+        },
+        "frameworks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "repository": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "root_name",
+            "vcs",
+            "origin",
+            "commit_sha",
+            "tree_hash",
+            "dirty"
+          ],
+          "properties": {
+            "root_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "vcs": {
+              "type": "string",
+              "minLength": 1
+            },
+            "origin": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "commit_sha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tree_hash": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dirty": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "compiler": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "foundry_solc",
+            "hardhat_solc_versions",
+            "evm_versions",
+            "pragma_versions"
+          ],
+          "properties": {
+            "foundry_solc": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hardhat_solc_versions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "evm_versions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "pragma_versions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "config_files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_files",
+        "test_files",
+        "config_files",
+        "solidity_file_count"
+      ],
+      "properties": {
+        "source_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scope_file"
+          }
+        },
+        "test_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scope_file"
+          }
+        },
+        "config_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scope_file"
+          }
+        },
+        "solidity_file_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "threat_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "assets",
+        "actors",
+        "trust_boundaries",
+        "assumptions"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "not-collected",
+            "provided"
+          ]
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "actors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trust_boundaries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pcara",
+        "parser_versions",
+        "analyzers"
+      ],
+      "properties": {
+        "pcara": {
+          "$ref": "#/$defs/producer"
+        },
+        "parser_versions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "language_id",
+              "parser",
+              "parser_version",
+              "grammar",
+              "grammar_version"
+            ],
+            "properties": {
+              "language_id": {
+                "type": "string"
+              },
+              "parser": {
+                "type": "string"
+              },
+              "parser_version": {
+                "type": "string"
+              },
+              "grammar": {
+                "type": "string"
+              },
+              "grammar_version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "analyzers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version",
+              "format",
+              "input_file",
+              "input_sha256",
+              "result_count"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "sarif",
+                  "slither-json"
+                ]
+              },
+              "input_file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "result_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot_file_count",
+        "snapshot_analyzed_file_count",
+        "snapshot_completeness",
+        "snapshot_partial",
+        "solidity_files_total",
+        "solidity_files_parsed",
+        "solidity_files_partial",
+        "solidity_files_failed",
+        "static_analysis_supplied"
+      ],
+      "properties": {
+        "snapshot_file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "snapshot_analyzed_file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "snapshot_completeness": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "failed"
+          ]
+        },
+        "snapshot_partial": {
+          "type": "boolean"
+        },
+        "solidity_files_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "solidity_files_parsed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "solidity_files_partial": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "solidity_files_failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "static_analysis_supplied": {
+          "type": "boolean"
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "static-analysis-not-run",
+        "static-analysis-imported",
+        "static-analysis-partial"
+      ]
+    },
+    "findings_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "candidate_count",
+        "validated_count",
+        "by_severity",
+        "by_status"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "candidate_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validated_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_severity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "by_status": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "file",
+          "sha256"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "findings-json",
+              "report-markdown",
+              "findings-sarif"
+            ]
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
+  }
+}

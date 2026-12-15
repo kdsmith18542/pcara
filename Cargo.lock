@@ -983,6 +983,7 @@ dependencies = [
  "pcara-ai",
  "pcara-analyzers",
  "pcara-core",
+ "pcara-cryptosec",
  "pcara-export",
  "pcara-extension",
  "pcara-graph",
@@ -1009,6 +1010,22 @@ dependencies = [
  "tempfile",
  "thiserror",
  "time",
+ "toml",
+]
+
+[[package]]
+name = "pcara-cryptosec"
+version = "0.1.0"
+dependencies = [
+ "pcara-analyzers",
+ "pcara-core",
+ "pcara-export",
+ "pcara-semantic",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
  "toml",
 ]
 

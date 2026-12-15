@@ -1,0 +1,28 @@
+[package]
+name = "pcara-cryptosec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Optional CryptoSec EVM static-audit module and normalized finding adapters for PCARA."
+keywords = ["static-analysis", "evm", "solidity", "security", "plugin"]
+categories = ["development-tools"]
+
+[dependencies]
+pcara-analyzers.workspace = true
+pcara-export.workspace = true
+pcara-semantic.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+pcara-core.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

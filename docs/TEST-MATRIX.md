@@ -6,9 +6,9 @@
 This matrix maps the P0/P1 fixes, Phase 2 bridge slices and selected release/
 legacy tasks to executable tests. Unit and golden tests run in CI
 (`cargo test --workspace --locked`) and the fixture scan/validation loop covers
-all ten fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
+all eleven fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
 `solidity-basic`, `polyglot-basic`, `malformed`, `http-openapi`, `grpc-basic`,
-`ffi-c-basic`, `phase2-extended`).
+`ffi-c-basic`, `phase2-extended`, `cryptosec-evm-basic`).
 
 | Backlog item | Behavior covered | Evidence tests |
 |---|---|---|
@@ -50,7 +50,7 @@ all ten fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
 | V1-06 smoke poll | analysis smoke test waits/fails on pending/failed job | `test-setup.py` `test_analysis_completion`, `test_v1_ui_policy.py` |
 | V1-09 port/config/docs | frontend default 8081 matches Compose, stale claims removed | `services/api-gateway/test_v1_ui_policy.py` |
 | P2-07 G2 real corpus | FastAPI prefix/include + generated SDK HTTP bridges; compact RPC + generated protobuf package gRPC bridges; pinned corpus metrics | `resolves_fastapi_router_prefixes_and_generated_sdk_clients`, `resolves_compact_rpc_syntax_and_generated_typescript_package_imports`, `scripts/g2_corpus.py`, `docs/G2-CORPUS.md` |
-| R-01 crate packaging | all 10 crates package/verify; local schema copies drift-checked | `cargo package --workspace --allow-dirty`; CI schema diff |
+| R-01 crate packaging | all 14 crates package/verify (including optional `pcara-cryptosec`); local schema copies drift-checked | `cargo package --workspace --allow-dirty`; CI schema diff |
 | R-04 supply-chain/quality | audit clean, deny passes, coverage gate (lines ≥ 80%, functions ≥ 80%, regions ≥ 75%) + LCOV upload, fuzz targets compile, benchmark budgets | `deny.toml`, `fuzz/`, `scripts/benchmark.py`, `docs/BENCHMARK.md`, CI jobs `supply-chain`, `coverage`, `fuzz-check` |
 | R-05 install/release | cargo install + doctor; tagged release archives for Linux x86_64/aarch64, macOS x86_64/aarch64 and Windows x86_64 with schemas/SBOM/checksums | CI install-smoke step, `.github/workflows/release.yml`, `scripts/package_release.py`, `scripts/test_release_ops.py` |
 | V1-02 job lifecycle | per-language fan-out, aggregate, idempotence, terminal safety, retry/DLQ/recovery, Redis rollback | `services/api-gateway/test_v1_job_lifecycle.py` |
@@ -65,3 +65,4 @@ all ten fixtures (`python-basic`, `typescript-basic`, `rust-basic`,
 | P3-04 SARIF importer/exporter | SARIF 2.1.0 import/export, status/severity/confidence/provenance preservation, negative path/version/region cases, round-trip fixtures, CLI commands | `crates/pcara-analyzers/tests/sarif.rs`, `fixtures/sarif-v2.1/`, CLI `sarif_import_and_export_commands_preserve_status_and_provenance`, `docs/P3-SARIF.md` |
 | P3-05 AI provider/egress layer | offline default, policy denial/records, OpenRouter routing headers/body, redaction, usage/cost, token/cost budgets, structured output validation, Gemini/local chat+embeddings, 429 retry, failure redaction | `crates/pcara-ai/tests/conformance.rs` (8 tests), `fixtures/ai-v1/`, CLI `ai_status_is_offline_by_default_and_makes_no_provider_call`, `docs/P3-AI.md` |
 | P3-06 UI parity/contract migration | schema 1.0.0 normalized findings + provenance rendering, legacy single/multi-language separation, absent vs empty findings, invalid finding reporting, honest “Not exposed” dashboard metrics, repository detail endpoint, auth catch-all, every FastAPI route covered by signed matrix, legacy opt-in docs | `frontend/tests/contracts.test.cjs` (7 tests), `services/api-gateway/test_v1_ui_policy.py` P3-06 checks, `docs/P3-UI-PARITY-MATRIX.md` |
+| CryptoSec EVM static-audit module (optional) | core/module dependency boundary; Foundry/Hardhat static classification; Solidity pragma/scope manifest; SARIF 2.1.0 and Slither JSON import; schema-valid findings with PCARA symbol/file graph links, preserved source status and no auto-promotion; skipped/unsafe path diagnostics; deterministic `audit.json`/`findings.json`/`findings.sarif`/`report.md`; not-run vs imported vs partial statuses; no repository/config/test execution | `crates/pcara-cryptosec/tests/audit.rs` (7 tests), CLI `cryptosec_audit_command_writes_schema_valid_artifacts_and_is_deterministic`, `fixtures/cryptosec-evm-basic/`, `fixtures/contracts-v1/cryptosec-audit.valid.json`, `docs/CRYPTOSEC-EVM.md` |

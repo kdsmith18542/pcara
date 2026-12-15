@@ -7,8 +7,11 @@
 completion documented in [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md)),
 R-01/R-02/R-03/R-04/R-05, v1 backlog V1-01…V1-09, Phase 3 P3-01…P3-06, and
 the release/ops follow-ups (cross-platform release binaries, digest-pinned
-container images, coverage gate) executed. Only gated Phases 4–9 remain. See
-§0d–§0f.
+container images, coverage gate) executed. The first optional CryptoSec EVM
+static-audit module slice is also implemented around the core (owner-directed
+modular add-on; see §0g and [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)). Phase 4
+and the remaining CryptoSec laboratory/hosted phases (6–9) remain gated or
+exploratory. See §0d–§0g.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -154,6 +157,22 @@ Phase 2 is complete (P2-01…P2-13). See
 | Digest-pinned container images | Done | `docker-compose.dev.yml` pins `postgres:15.8-alpine`, `redis:7.4-alpine` and `chromadb/chroma:0.5.23` by manifest digest; every Dockerfile pins its base image by digest (`python:3.11.9-slim`, `node:18.20-alpine`, `mcr.microsoft.com/dotnet/sdk:8.0.401`, `golang:1.21-alpine`, and `eclipse-temurin:17-jdk-jammy` replacing the removed `openjdk:17-slim` tag); `test_v1_hardening.py` and `test_release_ops.py` enforce digest pins; `services/v1-sbom.cdx.json` records the digests |
 | Coverage gate | Done | CI `coverage` job enforces `--fail-under-functions 80`, `--fail-under-lines 80`, `--fail-under-regions 75` (`COVERAGE_MIN_*` env), still uploads `lcov.info`; local `cargo llvm-cov --workspace --locked --summary-only --fail-under-functions 80 --fail-under-lines 80 --fail-under-regions 75` exit 0: regions 84.46%, functions 84.56%, lines 85.79% |
 
+## 0g. Progress update — 2026-12-15 (modular CryptoSec EVM slice)
+
+Owner direction: keep PCARA core generic and build CryptoSec as a modular
+feature/plugin for the owner's EVM projects and eventual Polyglot.Guru
+monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Modular CryptoSec boundary | Done | New optional crate `pcara-cryptosec`; core crates have no dependency on it; CLI subcommand `pcara cryptosec audit`; no EVM/detector logic in core; ADR-0013 |
+| Published audit contract | Done | `schemas/cryptosec-audit.schema.json` `1.0.0` added to schema registry, `pcara-export` mirrors/embedding and compatibility fixtures (`fixtures/contracts-v1/cryptosec-audit.valid.json`); `pcara schemas` now publishes nine files |
+| EVM project classification/scope | Done | Static Foundry/Hardhat detection, `foundry.toml` TOML `solc_version`/`evm_version`, static Hardhat config version scan (never executed), Solidity pragma extraction, source/test/config scope with PCARA hashes/parse status and repository revision metadata |
+| Analyzer output import + graph links | Done | SARIF 2.1.0 through `pcara-analyzers` importer and Slither JSON adapter; normalized findings schema `1.0.0` with producer `cryptosec@0.1.0`, preserved source status/candidates-only, PCARA file/symbol IDs in locations and `graph_entities`, safe path mapping, skipped-location diagnostics, explicit tool version overrides/unknowns |
+| Honest artifacts/report | Done | deterministic `audit.json`, `findings.json`, `findings.sarif` and `report.md`; statuses `static-analysis-not-run`/`imported`/`partial`; explicit not-a-professional-audit warning; no-findings-not-clean statement; threat model `not-collected`; artifact SHA-256 digests |
+| Tests + fixture | Done | `fixtures/cryptosec-evm-basic`; `crates/pcara-cryptosec/tests/audit.rs` (7 tests) incl. Hardhat-config non-execution marker, outside-path rejection, SARIF status preservation, no-analyzer not-run; CLI test `cryptosec_audit_command_writes_schema_valid_artifacts_and_is_deterministic`; local real EVM repo smoke test with Slither 0.11.5 JSON (58 Solidity files, 469 candidates, partial honestly reported due unrelated TS parse diagnostic) |
+| Remaining CryptoSec work | Open | Project-supplied threat models, triage/human-review UI, Foundry/test metadata collection in isolated worker, optional sandboxed analyzer execution, signed reports/paid packaging; Phase 4 PolyForge and Phases 6–9 remain gated/exploratory |
+
 ## 1. Verdict
 | Area | State |
 |---|---|
@@ -161,11 +180,12 @@ Phase 2 is complete (P2-01…P2-13). See
 | Phase 1 hardening + Phase 2 bridge graph | P1-02…P1-10 and P2-01…P2-13 done; G2 passed (2026-12-15) with HTTP/gRPC/FFI real corpora |
 | Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md` |
 | v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
-| Phases 4–9 (PolyForge/CryptoSec) | No code; gated/exploratory by design |
-| Remaining backlog | All actionable roadmap work through Phase 3 and release/ops follow-ups is complete; Phases 4–9 are gated/exploratory by design |
+| CryptoSec EVM module | First vertical slice implemented as optional modular add-on (`pcara-cryptosec`, schema `cryptosec-audit` 1.0.0, SARIF/Slither import, graph-linked candidates, honest report); remaining triage/lab/hosted work open |
+| Phase 4 / Phases 6–9 | Gated or exploratory by design; no PolyForge execution, exploit lab, economic analysis, additional-chain, or hosted implementation started |
+| Remaining backlog | Remaining CryptoSec product depth (threat model input, triage UI, sandboxed tool/test execution, signed reports), Phase 4 PolyForge integration, and Phases 6–9 exploratory work |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0f.
+current execution status is recorded in §0a–§0g.
 
 ## 2. Verified current state
 

@@ -1170,6 +1170,194 @@ fn sarif_import_and_export_commands_preserve_status_and_provenance() {
 }
 
 #[test]
+fn cryptosec_audit_command_writes_schema_valid_artifacts_and_is_deterministic() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let run = |output: &Path| {
+        pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(&fixture_root)
+            .arg("--slither-json")
+            .arg(&slither_fixture)
+            .arg("--slither-version")
+            .arg("0.11.5")
+            .arg("--output")
+            .arg(output)
+            .arg("--force")
+            .arg("--json")
+            .output()
+            .expect("run cryptosec audit")
+    };
+    let first_dir = temp.path().join("audit-first");
+    let first = run(&first_dir);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&first.stdout).expect("manifest json");
+    let on_disk = read_json(&first_dir.join("audit.json"));
+    assert_eq!(manifest, on_disk);
+    let errors = pcara_export::schema_errors(pcara_export::CRYPTOSEC_AUDIT_SCHEMA, &manifest)
+        .expect("audit schema compiles");
+    assert!(errors.is_empty(), "invalid audit manifest: {errors:?}");
+    assert_eq!(manifest["schema_version"], "1.0.0");
+    assert_eq!(manifest["producer"]["product"], "cryptosec");
+    assert_eq!(manifest["status"], "static-analysis-imported");
+    assert_eq!(
+        manifest["project"]["frameworks"],
+        serde_json::json!(["foundry"])
+    );
+    assert_eq!(manifest["project"]["compiler"]["foundry_solc"], "0.8.24");
+    assert_eq!(
+        manifest["project"]["compiler"]["evm_versions"],
+        serde_json::json!(["cancun"])
+    );
+    assert_eq!(
+        manifest["scope"]["source_files"]
+            .as_array()
+            .expect("sources")
+            .len(),
+        1
+    );
+    assert_eq!(
+        manifest["scope"]["test_files"]
+            .as_array()
+            .expect("tests")
+            .len(),
+        1
+    );
+    assert_eq!(manifest["tools"]["analyzers"][0]["name"], "slither");
+    assert_eq!(manifest["tools"]["analyzers"][0]["version"], "0.11.5");
+    assert_eq!(manifest["tools"]["analyzers"][0]["format"], "slither-json");
+    assert_eq!(manifest["findings_summary"]["total"], 2);
+    assert_eq!(manifest["findings_summary"]["candidate_count"], 2);
+    assert!(manifest["limitations"]
+        .as_array()
+        .expect("limitations")
+        .iter()
+        .any(|value| value
+            .as_str()
+            .is_some_and(|text| text.contains("not a completed professional audit"))));
+
+    let findings_value = read_json(&first_dir.join("findings.json"));
+    let findings = findings_value.as_array().expect("findings array");
+    assert_eq!(findings.len(), 2);
+    for finding in findings {
+        let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, finding)
+            .expect("finding schema compiles");
+        assert!(errors.is_empty(), "invalid finding: {errors:?}");
+        assert_eq!(finding["producer"]["product"], "cryptosec");
+        assert_eq!(
+            finding["extensions"]["cryptosec"]["audit_id"],
+            manifest["audit_id"]
+        );
+    }
+    let reentrancy = findings
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding");
+    assert_eq!(reentrancy["status"], "candidate");
+    assert_eq!(reentrancy["severity"], "high");
+    assert_eq!(reentrancy["confidence"], "medium");
+    assert_eq!(reentrancy["locations"][0]["file_path"], "src/Vault.sol");
+    assert!(reentrancy["locations"][0]["symbol_id"]
+        .as_str()
+        .is_some_and(|id| id.starts_with("symbol:sha256:")));
+    assert!(reentrancy["graph_entities"]
+        .as_array()
+        .expect("graph entities")
+        .iter()
+        .any(|value| value
+            .as_str()
+            .is_some_and(|id| id.starts_with("file:sha256:"))));
+    assert_eq!(reentrancy["evidence"][0]["tool"], "slither");
+    assert_eq!(reentrancy["evidence"][0]["tool_version"], "0.11.5");
+
+    let report = fs::read_to_string(first_dir.join("report.md")).expect("report");
+    assert!(report.contains("static analysis candidates only"));
+    assert!(report.contains("not** a completed professional audit"));
+    assert!(report.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
+    assert!(report.contains("slither"));
+    assert!(report.contains("foundry.toml"));
+    let sarif = read_json(&first_dir.join("findings.sarif"));
+    assert_eq!(sarif["version"], "2.1.0");
+    assert_eq!(
+        sarif["runs"][0]["results"]
+            .as_array()
+            .expect("results")
+            .len(),
+        2
+    );
+    for artifact in manifest["artifacts"].as_array().expect("artifacts") {
+        let file = artifact["file"].as_str().expect("file");
+        let bytes = fs::read(first_dir.join(file)).expect("artifact file");
+        assert_eq!(artifact["sha256"], pcara_semantic::sha256_hex(&bytes));
+    }
+
+    let second_dir = temp.path().join("audit-second");
+    let second = run(&second_dir);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    for name in ["audit.json", "findings.json", "findings.sarif", "report.md"] {
+        assert_eq!(
+            fs::read(first_dir.join(name)).expect("first artifact"),
+            fs::read(second_dir.join(name)).expect("second artifact"),
+            "non-deterministic audit output: {name}"
+        );
+    }
+
+    let no_analyzer_dir = temp.path().join("audit-no-analyzer");
+    let no_analyzer = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--output")
+        .arg(&no_analyzer_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run classification-only audit");
+    assert!(
+        no_analyzer.status.success(),
+        "{}",
+        String::from_utf8_lossy(&no_analyzer.stderr)
+    );
+    let no_analyzer_manifest: serde_json::Value =
+        serde_json::from_slice(&no_analyzer.stdout).expect("manifest");
+    assert_eq!(no_analyzer_manifest["status"], "static-analysis-not-run");
+    assert_eq!(no_analyzer_manifest["findings_summary"]["total"], 0);
+    assert!(no_analyzer_manifest["limitations"]
+        .as_array()
+        .expect("limitations")
+        .iter()
+        .any(|value| value
+            .as_str()
+            .is_some_and(|text| text.contains("No static analyzer results were supplied"))));
+    let no_analyzer_report = fs::read_to_string(no_analyzer_dir.join("report.md")).expect("report");
+    assert!(no_analyzer_report.contains("No static analyzer results were supplied"));
+    assert!(no_analyzer_report.contains("not** a completed professional audit"));
+
+    let non_evm_dir = temp.path().join("audit-non-evm");
+    let non_evm = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(fixture("python-basic"))
+        .arg("--output")
+        .arg(&non_evm_dir)
+        .arg("--force")
+        .output()
+        .expect("run non-evm audit");
+    assert_eq!(non_evm.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&non_evm.stderr).contains("no Solidity source files found"));
+}
+
+#[test]
 fn analyze_v1_command_emits_normalized_findings_and_provenance() {
     let output = pcara()
         .arg("analyze-v1")
@@ -1311,6 +1499,7 @@ fn schemas_command_writes_published_schema_files() {
         "artifact.schema.json",
         "event.schema.json",
         "extension-protocol.schema.json",
+        "cryptosec-audit.schema.json",
         "registry.json",
     ] {
         assert_eq!(

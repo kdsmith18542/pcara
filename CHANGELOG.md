@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — CryptoSec EVM static-audit module (2026-12-15)
+- Added optional first-party module crate `pcara-cryptosec` (ADR-0013): core crates do not depend on it; it consumes PCARA snapshot/semantic contracts and normalized finding/SARIF support. CLI: `pcara cryptosec audit <repo> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--output DIR]`.
+- Published `cryptosec-audit.schema.json` `1.0.0` in the schema registry and package mirrors (project/scope/threat-model/tool/coverage/status/findings-summary/artifact/limitation provenance), with compatibility fixture and drift checks.
+- Static EVM classification for Foundry/Hardhat configs, compiler/EVM versions and Solidity pragmas/source/test scope; imports SARIF 2.1.0 or Slither JSON into schema-valid normalized findings with PCARA graph/symbol linking, preserved source status, skipped-location diagnostics and explicit unknown tool versions.
+- Writes deterministic `audit.json`, `findings.json`, `findings.sarif` and `report.md` with explicit `static-analysis-not-run`/`imported`/`partial` states, static-candidate-only warnings and no repository code execution. Added `fixtures/cryptosec-evm-basic`, 7 module tests, CLI golden test and `docs/CRYPTOSEC-EVM.md`.
+
 ### Added — Release/ops follow-ups (2026-12-15)
 - Cross-platform release workflow builds Linux x86_64/arm64, macOS x86_64/arm64 and Windows x86_64 binaries on native hosted runners; `scripts/package_release.py` packages each with all published schemas/registry, notices, SBOM and changelog as `.tar.gz`/`.zip` plus `.sha256`, and the release job publishes archives with combined `SHA256SUMS`.
 - Pinned every legacy container base image and Compose service image by manifest digest (`postgres`, `redis`, `chromadb`, `python`, `node`, `dotnet/sdk`, `golang`, `eclipse-temurin` replacing the removed `openjdk:17-slim` tag); v1 SBOM records image digests.

@@ -114,6 +114,7 @@ or public binary release; the machine-readable SBOM is `sbom.cdx.json`.
 | pcara-bridges | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-cli | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-core | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
+| pcara-cryptosec | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-export | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-extension | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-graph | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |

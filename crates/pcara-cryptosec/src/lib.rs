@@ -1,0 +1,852 @@
+//! Optional CryptoSec EVM static-audit module for PCARA.
+//!
+//! This crate is a first-party module around the PCARA core: it consumes a
+//! PCARA snapshot plus recorded analyzer output (`SARIF 2.1.0` or Slither JSON),
+//! emits schema-valid normalized findings, and writes a versioned audit
+//! manifest and Markdown report. It never modifies PCARA core contracts and
+//! never executes repository build scripts or tools.
+
+mod project;
+mod report;
+mod slither;
+mod types;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use pcara_analyzers::{export_sarif, import_sarif};
+use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, FINDING_SCHEMA};
+use pcara_semantic::{sha256_hex, stable_id, Completeness, Snapshot, Symbol};
+use serde_json::{json, Value};
+use thiserror::Error;
+
+pub use types::{
+    AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
+    CoverageInfo, FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, ScopeFile, ScopeInfo,
+    ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
+};
+
+pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
+pub const CRYPTOSEC_MODULE: &str = "pcara-cryptosec";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputFormat {
+    Sarif,
+    SlitherJson,
+}
+
+impl InputFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sarif => "sarif",
+            Self::SlitherJson => "slither-json",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AnalyzerInput {
+    pub format: InputFormat,
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+    /// Explicit tool version for formats that do not carry one (for example
+    /// Slither JSON). SARIF driver versions are read from the document.
+    pub tool_version: Option<String>,
+}
+
+impl AnalyzerInput {
+    pub fn sarif(file_name: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            format: InputFormat::Sarif,
+            file_name: file_name.into(),
+            bytes,
+            tool_version: None,
+        }
+    }
+
+    pub fn slither_json(
+        file_name: impl Into<String>,
+        bytes: Vec<u8>,
+        tool_version: Option<String>,
+    ) -> Self {
+        Self {
+            format: InputFormat::SlitherJson,
+            file_name: file_name.into(),
+            bytes,
+            tool_version,
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum CryptoSecError {
+    #[error("no Solidity source files found in {0}")]
+    NoSoliditySources(String),
+    #[error("invalid analyzer input ({format} {file}): {message}")]
+    InvalidAnalyzerInput {
+        format: String,
+        file: String,
+        message: String,
+    },
+    #[error("normalized finding failed schema validation: {0}")]
+    InvalidFinding(String),
+    #[error("generated audit manifest failed schema validation: {0}")]
+    InvalidManifest(String),
+    #[error("I/O error for {path}: {message}")]
+    Io { path: String, message: String },
+    #[error("audit output exists and is not empty: {0} (use --force to overwrite)")]
+    OutputExists(String),
+    #[error("audit output path is a file: {0}")]
+    OutputIsFile(String),
+    #[error("export error: {0}")]
+    Export(String),
+}
+
+impl From<pcara_export::ExportError> for CryptoSecError {
+    fn from(error: pcara_export::ExportError) -> Self {
+        Self::Export(error.to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AuditProduct {
+    pub manifest: AuditManifest,
+    pub manifest_json: String,
+    pub findings_json: String,
+    pub findings_sarif_json: String,
+    pub report_markdown: String,
+}
+
+fn io_error(path: &Path, error: impl std::fmt::Display) -> CryptoSecError {
+    CryptoSecError::Io {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    }
+}
+
+fn cryptosec_producer() -> ProducerInfo {
+    ProducerInfo {
+        product: CRYPTOSEC_PRODUCT.to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        engine_version: pcara_semantic::ENGINE_VERSION.to_string(),
+    }
+}
+
+fn input_basename(name: &str) -> String {
+    let trimmed = name.trim().replace('\\', "/");
+    let base = trimmed.rsplit('/').next().unwrap_or("");
+    if base.is_empty() || base == "." || base == ".." {
+        "analyzer-input".to_string()
+    } else {
+        base.to_string()
+    }
+}
+
+fn attach_extensions_base(finding: &mut Value, input_format: &str) -> Result<(), CryptoSecError> {
+    let Some(object) = finding.as_object_mut() else {
+        return Err(CryptoSecError::InvalidFinding(
+            "finding must be a JSON object".to_string(),
+        ));
+    };
+    let extensions = object
+        .entry("extensions".to_string())
+        .or_insert_with(|| json!({}));
+    let Some(extensions_object) = extensions.as_object_mut() else {
+        return Err(CryptoSecError::InvalidFinding(
+            "finding extensions must be an object".to_string(),
+        ));
+    };
+    let cryptosec = extensions_object
+        .entry("cryptosec".to_string())
+        .or_insert_with(|| json!({}));
+    let Some(cryptosec_object) = cryptosec.as_object_mut() else {
+        return Err(CryptoSecError::InvalidFinding(
+            "finding extensions.cryptosec must be an object".to_string(),
+        ));
+    };
+    cryptosec_object.insert("input_format".to_string(), json!(input_format));
+    Ok(())
+}
+
+fn symbol_contains_range(symbol: &Symbol, start_line: u32, end_line: u32) -> bool {
+    symbol.range.start_line <= start_line && symbol.range.end_line >= end_line
+}
+
+fn best_containing_symbol<'a>(symbols: &[&'a Symbol], range: Option<&Value>) -> Option<&'a Symbol> {
+    let range = range?;
+    let start_line = range.get("start_line")?.as_u64().unwrap_or(1) as u32;
+    let end_line = range.get("end_line")?.as_u64().unwrap_or(start_line as u64) as u32;
+    symbols
+        .iter()
+        .copied()
+        .filter(|symbol| symbol_contains_range(symbol, start_line, end_line))
+        .min_by_key(|symbol| {
+            (
+                symbol
+                    .range
+                    .end_line
+                    .saturating_sub(symbol.range.start_line),
+                symbol
+                    .range
+                    .end_byte
+                    .saturating_sub(symbol.range.start_byte),
+                std::cmp::Reverse(symbol.range.start_line),
+                symbol.symbol_id.clone(),
+            )
+        })
+}
+
+fn finalize_findings(
+    mut findings: Vec<Value>,
+    snapshot: &Snapshot,
+    producer: &ProducerInfo,
+    audit_id: &str,
+) -> Result<Vec<Value>, CryptoSecError> {
+    let producer_value = serde_json::to_value(producer).map_err(|error| {
+        CryptoSecError::InvalidFinding(format!("could not serialize producer: {error}"))
+    })?;
+    let file_ids: BTreeMap<&str, &str> = snapshot
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.file_id.as_str()))
+        .collect();
+    let mut symbols_by_path: BTreeMap<&str, Vec<&Symbol>> = BTreeMap::new();
+    for symbol in &snapshot.symbols {
+        if let Some(file) = snapshot
+            .files
+            .iter()
+            .find(|file| file.file_id == symbol.file_id)
+        {
+            symbols_by_path
+                .entry(file.path.as_str())
+                .or_default()
+                .push(symbol);
+        }
+    }
+
+    for finding in &mut findings {
+        let Some(object) = finding.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding must be a JSON object".to_string(),
+            ));
+        };
+        object.insert("producer".to_string(), producer_value.clone());
+        if let Some(Value::Array(evidence_records)) = object.get_mut("evidence") {
+            for evidence in evidence_records {
+                if let Some(evidence_object) = evidence.as_object_mut() {
+                    evidence_object.insert("producer".to_string(), producer_value.clone());
+                }
+            }
+        }
+        let mut graph_entities: BTreeSet<String> = object
+            .get("graph_entities")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        if let Some(Value::Array(locations)) = object.get_mut("locations") {
+            for location in locations {
+                let Some(location_object) = location.as_object_mut() else {
+                    continue;
+                };
+                let Some(file_path) = location_object
+                    .get("file_path")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                else {
+                    continue;
+                };
+                let Some(file_id) = file_ids.get(file_path.as_str()) else {
+                    continue;
+                };
+                graph_entities.insert((*file_id).to_string());
+                if !location_object.contains_key("graph_node_id") {
+                    location_object
+                        .insert("graph_node_id".to_string(), json!((*file_id).to_string()));
+                }
+                if let Some(symbols) = symbols_by_path.get(file_path.as_str()) {
+                    if let Some(symbol) =
+                        best_containing_symbol(symbols, location_object.get("range"))
+                    {
+                        location_object
+                            .insert("symbol_id".to_string(), json!(symbol.symbol_id.clone()));
+                        graph_entities.insert(symbol.symbol_id.clone());
+                    }
+                }
+            }
+        }
+        object.insert(
+            "graph_entities".to_string(),
+            json!(graph_entities.into_iter().collect::<Vec<_>>()),
+        );
+        let extensions = object
+            .entry("extensions".to_string())
+            .or_insert_with(|| json!({}));
+        let Some(extensions_object) = extensions.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding extensions must be an object".to_string(),
+            ));
+        };
+        let cryptosec = extensions_object
+            .entry("cryptosec".to_string())
+            .or_insert_with(|| json!({}));
+        let Some(cryptosec_object) = cryptosec.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding extensions.cryptosec must be an object".to_string(),
+            ));
+        };
+        cryptosec_object.insert("module".to_string(), json!(CRYPTOSEC_MODULE));
+        cryptosec_object.insert(
+            "module_version".to_string(),
+            json!(env!("CARGO_PKG_VERSION")),
+        );
+        cryptosec_object.insert("audit_id".to_string(), json!(audit_id));
+        if let Some(Value::Array(limitations)) = object.get_mut("limitations") {
+            let notice =
+                "Static analysis candidate; independent triage and validation are required.";
+            if !limitations
+                .iter()
+                .any(|value| value.as_str() == Some(notice))
+            {
+                limitations.push(json!(notice));
+            }
+        }
+    }
+
+    findings.sort_by(|left, right| {
+        (
+            left["rule_id"].as_str().unwrap_or(""),
+            left["locations"][0]["file_path"].as_str().unwrap_or(""),
+            left["locations"][0]["range"]["start_line"]
+                .as_u64()
+                .unwrap_or(0),
+            left["finding_id"].as_str().unwrap_or(""),
+        )
+            .cmp(&(
+                right["rule_id"].as_str().unwrap_or(""),
+                right["locations"][0]["file_path"].as_str().unwrap_or(""),
+                right["locations"][0]["range"]["start_line"]
+                    .as_u64()
+                    .unwrap_or(0),
+                right["finding_id"].as_str().unwrap_or(""),
+            ))
+    });
+    for finding in &findings {
+        let errors = schema_errors(FINDING_SCHEMA, finding)?;
+        if !errors.is_empty() {
+            return Err(CryptoSecError::InvalidFinding(errors.join("; ")));
+        }
+    }
+    Ok(findings)
+}
+
+fn findings_summary(findings: &[Value]) -> FindingsSummary {
+    let mut by_severity: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_status: BTreeMap<String, u64> = BTreeMap::new();
+    let mut candidate_count = 0u64;
+    let mut validated_count = 0u64;
+    for finding in findings {
+        let severity = finding["severity"].as_str().unwrap_or("unknown");
+        *by_severity.entry(severity.to_string()).or_insert(0) += 1;
+        let status = finding["status"].as_str().unwrap_or("candidate");
+        *by_status.entry(status.to_string()).or_insert(0) += 1;
+        if status == "candidate" {
+            candidate_count += 1;
+        }
+        if status == "validated" {
+            validated_count += 1;
+        }
+    }
+    FindingsSummary {
+        total: findings.len() as u64,
+        candidate_count,
+        validated_count,
+        by_severity,
+        by_status,
+    }
+}
+
+fn push_unique(values: &mut Vec<String>, value: impl Into<String>) {
+    let value = value.into();
+    if !values.contains(&value) {
+        values.push(value);
+    }
+}
+
+fn validate_manifest(manifest: &AuditManifest) -> Result<(), CryptoSecError> {
+    let value = serde_json::to_value(manifest)
+        .map_err(|error| CryptoSecError::InvalidManifest(error.to_string()))?;
+    let errors = schema_errors(CRYPTOSEC_AUDIT_SCHEMA, &value)?;
+    if !errors.is_empty() {
+        return Err(CryptoSecError::InvalidManifest(errors.join("; ")));
+    }
+    Ok(())
+}
+
+/// Build a CryptoSec static-audit product from a PCARA snapshot and optional
+/// recorded analyzer outputs. No repository build/test commands are executed.
+pub fn build_audit(
+    root: &Path,
+    snapshot: &Snapshot,
+    snapshot_partial: bool,
+    inputs: &[AnalyzerInput],
+) -> Result<AuditProduct, CryptoSecError> {
+    let canonical_root = fs::canonicalize(root).map_err(|error| io_error(root, error))?;
+    let classification = project::classify_project(&canonical_root, snapshot)?;
+    let producer = cryptosec_producer();
+    let mut diagnostics = classification.diagnostics;
+    let mut analyzers = Vec::new();
+    let mut base_findings = Vec::new();
+    let mut unknown_tool_names = BTreeSet::new();
+
+    for input in inputs {
+        let input_sha = sha256_hex(&input.bytes);
+        let file_name = input_basename(&input.file_name);
+        let format = input.format.as_str();
+        let document: Value = serde_json::from_slice(&input.bytes).map_err(|error| {
+            CryptoSecError::InvalidAnalyzerInput {
+                format: format.to_string(),
+                file: file_name.clone(),
+                message: format!("invalid JSON: {error}"),
+            }
+        })?;
+        match input.format {
+            InputFormat::Sarif => {
+                let imported = import_sarif(&document, &snapshot.snapshot_id).map_err(|error| {
+                    CryptoSecError::InvalidAnalyzerInput {
+                        format: format.to_string(),
+                        file: file_name.clone(),
+                        message: error.to_string(),
+                    }
+                })?;
+                let runs = document
+                    .get("runs")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                for run in &runs {
+                    let driver = run
+                        .get("tool")
+                        .and_then(|tool| tool.get("driver"))
+                        .cloned()
+                        .unwrap_or_else(|| json!({}));
+                    let name = driver
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .filter(|name| !name.trim().is_empty())
+                        .unwrap_or("unknown")
+                        .to_string();
+                    let version = driver
+                        .get("version")
+                        .and_then(Value::as_str)
+                        .filter(|version| !version.trim().is_empty())
+                        .unwrap_or("unknown")
+                        .to_string();
+                    if version == "unknown" {
+                        unknown_tool_names.insert(name.clone());
+                    }
+                    let result_count = run
+                        .get("results")
+                        .and_then(Value::as_array)
+                        .map(|results| results.len() as u64)
+                        .unwrap_or(0);
+                    analyzers.push(AnalyzerTool {
+                        name,
+                        version,
+                        format: format.to_string(),
+                        input_file: file_name.clone(),
+                        input_sha256: input_sha.clone(),
+                        result_count,
+                    });
+                }
+                for diagnostic in imported.diagnostics {
+                    let code = diagnostic
+                        .get("code")
+                        .and_then(Value::as_str)
+                        .unwrap_or("cryptosec.sarif.diagnostic")
+                        .to_string();
+                    let message = diagnostic
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("SARIF import diagnostic")
+                        .to_string();
+                    diagnostics.push(AuditDiagnostic {
+                        severity: "warning".to_string(),
+                        code,
+                        message,
+                        path: Some(file_name.clone()),
+                        line: None,
+                    });
+                }
+                for mut finding in imported.findings {
+                    attach_extensions_base(&mut finding, format)?;
+                    base_findings.push(finding);
+                }
+            }
+            InputFormat::SlitherJson => {
+                let parsed = slither::parse_slither_json(
+                    &document,
+                    &snapshot.snapshot_id,
+                    &canonical_root,
+                    &file_name,
+                    &input_sha,
+                    &producer,
+                    input.tool_version.as_deref(),
+                )?;
+                if parsed.tool_version == "unknown" {
+                    unknown_tool_names.insert(parsed.tool_name.clone());
+                }
+                analyzers.push(AnalyzerTool {
+                    name: parsed.tool_name,
+                    version: parsed.tool_version,
+                    format: format.to_string(),
+                    input_file: file_name,
+                    input_sha256: input_sha,
+                    result_count: parsed.result_count,
+                });
+                diagnostics.extend(parsed.diagnostics);
+                base_findings.extend(parsed.findings);
+            }
+        }
+    }
+
+    for snapshot_diagnostic in &snapshot.diagnostics {
+        let is_solidity = snapshot_diagnostic
+            .path
+            .as_deref()
+            .is_some_and(|path| path.ends_with(".sol"));
+        if is_solidity || snapshot_diagnostic.code.starts_with("parse.") {
+            diagnostics.push(AuditDiagnostic {
+                severity: snapshot_diagnostic.severity.as_str().to_string(),
+                code: snapshot_diagnostic.code.clone(),
+                message: snapshot_diagnostic.message.clone(),
+                path: snapshot_diagnostic.path.clone(),
+                line: snapshot_diagnostic
+                    .range
+                    .as_ref()
+                    .map(|range| range.start_line),
+            });
+        }
+    }
+
+    let snapshot_partial_effective =
+        snapshot_partial || snapshot.inventory.completeness != Completeness::Complete;
+    if snapshot_partial_effective {
+        diagnostics.push(AuditDiagnostic {
+            severity: "warning".to_string(),
+            code: "cryptosec.snapshot.partial".to_string(),
+            message:
+                "PCARA snapshot reports partial or failed analysis; audit scope may be incomplete."
+                    .to_string(),
+            path: None,
+            line: None,
+        });
+    }
+    diagnostics.sort_by(|left, right| {
+        (
+            &left.code,
+            &left.path,
+            left.line,
+            &left.message,
+            &left.severity,
+        )
+            .cmp(&(
+                &right.code,
+                &right.path,
+                right.line,
+                &right.message,
+                &right.severity,
+            ))
+    });
+    diagnostics.dedup_by(|left, right| {
+        left.code == right.code
+            && left.message == right.message
+            && left.path == right.path
+            && left.line == right.line
+            && left.severity == right.severity
+    });
+
+    let scope = classification.scope;
+    let (parsed_solidity, partial_solidity, failed_solidity) = project::parse_status_counts(&scope);
+    let static_analysis_supplied = !analyzers.is_empty();
+    let has_import_warning = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == "warning" || diagnostic.severity == "error");
+    let status = if !static_analysis_supplied {
+        AuditStatus::StaticAnalysisNotRun
+    } else if snapshot_partial_effective
+        || partial_solidity > 0
+        || failed_solidity > 0
+        || has_import_warning
+    {
+        AuditStatus::StaticAnalysisPartial
+    } else {
+        AuditStatus::StaticAnalysisImported
+    };
+
+    analyzers.sort_by(|left, right| {
+        (
+            &left.format,
+            &left.input_file,
+            &left.input_sha256,
+            &left.name,
+            &left.version,
+        )
+            .cmp(&(
+                &right.format,
+                &right.input_file,
+                &right.input_sha256,
+                &right.name,
+                &right.version,
+            ))
+    });
+    let mut descriptor_lines: Vec<String> = analyzers
+        .iter()
+        .map(|analyzer| {
+            format!(
+                "{}:{}:{}:{}",
+                analyzer.format, analyzer.input_sha256, analyzer.name, analyzer.version
+            )
+        })
+        .collect();
+    descriptor_lines.sort();
+    let descriptors = descriptor_lines.join("\n");
+    let partial_label = if snapshot_partial_effective {
+        "snapshot-partial"
+    } else {
+        "snapshot-complete"
+    };
+    let audit_id = stable_id(
+        "audit",
+        &[
+            snapshot.snapshot_id.as_str(),
+            status.as_str(),
+            partial_label,
+            &descriptors,
+        ],
+    );
+    let findings = finalize_findings(base_findings, snapshot, &producer, &audit_id)?;
+    let summary = findings_summary(&findings);
+
+    let coverage = CoverageInfo {
+        snapshot_file_count: snapshot.inventory.file_count,
+        snapshot_analyzed_file_count: snapshot.inventory.analyzed_file_count,
+        snapshot_completeness: snapshot.inventory.completeness.as_str().to_string(),
+        snapshot_partial: snapshot_partial_effective,
+        solidity_files_total: scope.solidity_file_count,
+        solidity_files_parsed: parsed_solidity,
+        solidity_files_partial: partial_solidity,
+        solidity_files_failed: failed_solidity,
+        static_analysis_supplied,
+    };
+
+    let mut limitations = Vec::new();
+    push_unique(
+        &mut limitations,
+        "CryptoSec EVM static-audit output contains static analysis candidates only; it is not a completed professional audit or proof of absence of vulnerabilities.",
+    );
+    push_unique(
+        &mut limitations,
+        "This static-audit module did not execute project build scripts, tests, fuzzing, symbolic execution, fork/private-chain simulation, or exploit reproduction.",
+    );
+    if !static_analysis_supplied {
+        push_unique(
+            &mut limitations,
+            "No static analyzer results were supplied; run a pinned analyzer (for example Slither) and import its SARIF or JSON output before treating this as a static audit.",
+        );
+    } else {
+        push_unique(
+            &mut limitations,
+            "Imported findings retain source tool status and are normalized as candidates unless the source supplied another valid status; CryptoSec does not auto-promote candidates.",
+        );
+        if findings.is_empty() {
+            push_unique(
+                &mut limitations,
+                "No static findings were reported by the supplied analyzer input; absence of findings does not establish absence of vulnerabilities.",
+            );
+        }
+        if analyzers.iter().any(|analyzer| analyzer.result_count == 0) {
+            push_unique(
+                &mut limitations,
+                "The supplied static analyzer reported zero results; this does not establish that the project is safe.",
+            );
+        }
+    }
+    if classification.project.frameworks.is_empty() {
+        push_unique(
+            &mut limitations,
+            "No Foundry or Hardhat project configuration was detected; compiler and build configuration versions are unknown.",
+        );
+    }
+
+    let mut unknowns = Vec::new();
+    if classification.project.repository.commit_sha.is_none() {
+        push_unique(
+            &mut unknowns,
+            "Repository commit_sha was not available from the PCARA snapshot; the exact source revision cannot be confirmed.",
+        );
+    }
+    if classification.project.repository.dirty == Some(true) {
+        push_unique(
+            &mut unknowns,
+            "Repository working tree was dirty at scan time; results may not match the recorded commit.",
+        );
+    }
+    if !unknown_tool_names.is_empty() {
+        let names = unknown_tool_names
+            .into_iter()
+            .collect::<Vec<_>>()
+            .join(", ");
+        push_unique(
+            &mut unknowns,
+            format!(
+                "Analyzer tool version was not present in output for {names}; pin and supply it explicitly."
+            ),
+        );
+    }
+    let compiler = &classification.project.compiler;
+    if compiler.foundry_solc.is_none()
+        && compiler.hardhat_solc_versions.is_empty()
+        && compiler.pragma_versions.is_empty()
+    {
+        push_unique(
+            &mut unknowns,
+            "Compiler version could not be statically determined from project configuration or pragmas.",
+        );
+    }
+    push_unique(
+        &mut unknowns,
+        "No project-specific threat model was supplied; static findings use generic EVM detector semantics only.",
+    );
+
+    let threat_model = ThreatModel {
+        status: "not-collected".to_string(),
+        assets: Vec::new(),
+        actors: Vec::new(),
+        trust_boundaries: Vec::new(),
+        assumptions: vec![
+            "No project-specific threat model was supplied; scope and assumptions are limited to static source inspection."
+                .to_string(),
+        ],
+    };
+
+    let findings_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&findings)
+            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
+    );
+    let sarif =
+        export_sarif(&findings).map_err(|error| CryptoSecError::Export(error.to_string()))?;
+    let findings_sarif_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&sarif)
+            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
+    );
+    let findings_sha = sha256_hex(findings_json.as_bytes());
+    let sarif_sha = sha256_hex(findings_sarif_json.as_bytes());
+    let mut manifest = AuditManifest {
+        schema_version: AUDIT_SCHEMA_VERSION.to_string(),
+        audit_id,
+        producer,
+        snapshot_id: snapshot.snapshot_id.clone(),
+        project: classification.project,
+        scope,
+        threat_model,
+        tools: ToolsInfo {
+            pcara: ProducerInfo {
+                product: pcara_semantic::PRODUCT.to_string(),
+                version: pcara_semantic::PRODUCT_VERSION.to_string(),
+                engine_version: pcara_semantic::ENGINE_VERSION.to_string(),
+            },
+            parser_versions: snapshot.analysis.parser_versions.clone(),
+            analyzers,
+        },
+        coverage,
+        status,
+        findings_summary: summary,
+        artifacts: vec![
+            ArtifactRef {
+                kind: "findings-json".to_string(),
+                file: "findings.json".to_string(),
+                sha256: findings_sha,
+            },
+            ArtifactRef {
+                kind: "findings-sarif".to_string(),
+                file: "findings.sarif".to_string(),
+                sha256: sarif_sha,
+            },
+            ArtifactRef {
+                kind: "report-markdown".to_string(),
+                file: "report.md".to_string(),
+                sha256: "0".repeat(64),
+            },
+        ],
+        limitations,
+        unknowns,
+        diagnostics,
+    };
+    let report_markdown = report::render_markdown(&manifest, &findings);
+    let report_sha = sha256_hex(report_markdown.as_bytes());
+    if let Some(artifact) = manifest
+        .artifacts
+        .iter_mut()
+        .find(|artifact| artifact.kind == "report-markdown")
+    {
+        artifact.sha256 = report_sha;
+    }
+    validate_manifest(&manifest)?;
+    let manifest_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&manifest)
+            .map_err(|error| CryptoSecError::InvalidManifest(error.to_string()))?
+    );
+    Ok(AuditProduct {
+        manifest,
+        manifest_json,
+        findings_json,
+        findings_sarif_json,
+        report_markdown,
+    })
+}
+
+/// Write `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
+pub fn write_audit(
+    output_dir: &Path,
+    product: &AuditProduct,
+    force: bool,
+) -> Result<Vec<PathBuf>, CryptoSecError> {
+    if output_dir.exists() {
+        if !output_dir.is_dir() {
+            return Err(CryptoSecError::OutputIsFile(
+                output_dir.display().to_string(),
+            ));
+        }
+        if !force {
+            let mut entries =
+                fs::read_dir(output_dir).map_err(|error| io_error(output_dir, error))?;
+            if entries.next().is_some() {
+                return Err(CryptoSecError::OutputExists(
+                    output_dir.display().to_string(),
+                ));
+            }
+        }
+    } else {
+        fs::create_dir_all(output_dir).map_err(|error| io_error(output_dir, error))?;
+    }
+    let files = [
+        ("audit.json", product.manifest_json.as_str()),
+        ("findings.json", product.findings_json.as_str()),
+        ("findings.sarif", product.findings_sarif_json.as_str()),
+        ("report.md", product.report_markdown.as_str()),
+    ];
+    let mut written = Vec::new();
+    for (name, content) in files {
+        let path = output_dir.join(name);
+        fs::write(&path, content).map_err(|error| io_error(&path, error))?;
+        written.push(path);
+    }
+    Ok(written)
+}

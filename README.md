@@ -20,7 +20,12 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > (delegated sign-off; see
 > [`docs/P3-UI-PARITY-MATRIX.md`](docs/P3-UI-PARITY-MATRIX.md)). Release/ops
 > follow-ups (cross-platform release binaries, digest-pinned container images,
-> coverage gate) are complete; Phases 4–9 remain gated/exploratory by design.
+> coverage gate) are complete. The optional first-party CryptoSec EVM
+> static-audit module (`crates/pcara-cryptosec`, `pcara cryptosec audit`) is
+> implemented around the core with schema-validated audit manifests, SARIF/Slither
+> JSON import and honest static-candidate reporting; see
+> [`docs/CRYPTOSEC-EVM.md`](docs/CRYPTOSEC-EVM.md). Phase 4 and the remaining
+> CryptoSec laboratory/hosted phases (6–9) remain gated or exploratory by design.
 > See [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 >
 > The repository contains the v1 Python/Docker application **and** the Rust
@@ -86,6 +91,11 @@ cargo run -p pcara-cli -- schemas --output /tmp/pcara-schemas
 # Validate an external extension manifest or run it over protocol v1
 cargo run -p pcara-cli -- extension validate fixtures/contracts-v1/extension-manifest.valid.json
 cargo run -p pcara-cli -- extension run --manifest <manifest.json> --request <request.json> --json
+
+# Optional CryptoSec EVM static-audit module: import recorded Slither JSON or SARIF
+cargo run --locked -p pcara-cli -- cryptosec audit fixtures/cryptosec-evm-basic \
+  --slither-json fixtures/cryptosec-evm-basic/slither.json --slither-version 0.11.5 \
+  --output /tmp/cryptosec-out --force
 
 # Run the ported v1 Python analyzer with normalized, provenance-preserving findings
 cargo run --locked -p pcara-cli -- analyze-v1 fixtures/v1-python-parity --json
@@ -168,6 +178,10 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 - **RAG System**: disabled in the legacy v1 stack (endpoint returns 503); no request-path model load or source egress. Phase 3 adds the provider/egress layer.
 - **Code Interpreter**: not implemented.
 - **Automated Recommendations**: not implemented.
+
+### Optional CryptoSec EVM module (first vertical slice)
+- Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
+- Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 
 ## Quick Start
 
@@ -268,6 +282,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures
 - [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
 - [docs/P3-UI-PARITY-MATRIX.md](docs/P3-UI-PARITY-MATRIX.md) — signed FastAPI parity matrix and React UI normalized-contract migration
+- [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md) — optional modular CryptoSec EVM static-audit slice, schema, CLI, fixtures and non-claims
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
 

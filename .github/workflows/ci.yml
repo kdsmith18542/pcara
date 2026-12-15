@@ -56,12 +56,15 @@ jobs:
       - name: Scan and validate every fixture
         run: |
           set -euo pipefail
-          for fixture in python-basic typescript-basic rust-basic solidity-basic polyglot-basic malformed http-openapi grpc-basic ffi-c-basic phase2-extended; do
+          for fixture in python-basic typescript-basic rust-basic solidity-basic polyglot-basic malformed http-openapi grpc-basic ffi-c-basic phase2-extended cryptosec-evm-basic; do
             output="target/ci-scan/$fixture"
             cargo run --quiet --locked -p pcara-cli -- scan "fixtures/$fixture" \
               --output "$output" --allow-partial
             cargo run --quiet --locked -p pcara-cli -- validate "$output"
           done
+          cargo run --quiet --locked -p pcara-cli -- cryptosec audit fixtures/cryptosec-evm-basic \
+            --slither-json fixtures/cryptosec-evm-basic/slither.json \
+            --slither-version 0.11.5 --output target/ci-scan/cryptosec-audit --force
           cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
             --format jsonl > /dev/null
           cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \

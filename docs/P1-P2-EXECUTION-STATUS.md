@@ -10,7 +10,10 @@ are implemented: versioned contracts + external process adapter
 ([`P3-SARIF.md`](P3-SARIF.md)), optional AI provider/egress layer
 ([`P3-AI.md`](P3-AI.md)), and React UI contract migration with the delegated
 signed FastAPI parity matrix
-([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md)). Phase 4–9 remain gated.
+([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md)). An optional first-party
+CryptoSec EVM static-audit module slice is implemented around the core
+([`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)); Phase 4 and the remaining CryptoSec
+laboratory/hosted phases (6–9) remain gated/exploratory.
 G2 evidence, corpus limits and known misses are in
 [`G2-CORPUS.md`](G2-CORPUS.md). Phase 2 completion (P2-08…P2-13: YAML OpenAPI,
 message queue, shared config, generated code, non-Python gRPC servers, real FFI
@@ -161,5 +164,6 @@ release binaries were completed in §2f (2026-12-15).
 - **Phase 3:** complete — P3-01/P3-02 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), P3-03 ([`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)), P3-04 ([`P3-SARIF.md`](P3-SARIF.md)), P3-05 ([`P3-AI.md`](P3-AI.md)) and P3-06 ([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md), delegated sign-off).
 - **Phase 2:** complete — P2-01…P2-13 done; see [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md), [`G2-CORPUS.md`](G2-CORPUS.md) and [`TEST-MATRIX.md`](TEST-MATRIX.md).
 - **Release/ops follow-ups:** complete — cross-platform release binaries, digest-pinned container images and coverage gate verified in §2f.
-- **Phases 4–9:** gated/exploratory by design; not started.
+- **CryptoSec optional module:** first EVM static-audit vertical slice complete (see [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)); remaining triage/lab/hosted depth open.
+- **Phase 4 PolyForge and Phases 6–9:** gated/exploratory by design; not started.
 - **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is three pinned repositories and does not claim general accuracy; bridge adapters remain pattern-based and leave uncertainty as candidates/omissions.

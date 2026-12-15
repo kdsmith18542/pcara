@@ -24,11 +24,15 @@ by `pcara schemas --output <dir>`, and mirrored in
 | `artifact.schema.json` | Content-addressed artifact metadata | `1.0.0` | Digest, media type, size, producer, classification, retention, opaque locator, references |
 | `event.schema.json` | Event envelope | `1.0.0` | Producer/version, timestamp, correlation, subject, data |
 | `extension-protocol.schema.json` | Wire protocol v1 request/response | `1.0.0` | `oneOf` request/response; stdout JSON only; limits required |
-| `registry.json` | Schema registry index | `1.0.0` | Lists all seven schemas, versions, files and `$id`s |
+| `cryptosec-audit.schema.json` | CryptoSec EVM static-audit manifest | `1.0.0` | Project/framework/compiler/scope/threat-model/tools/coverage/status/findings summary/artifacts/limitations; added by the optional module |
+| `registry.json` | Schema registry index | `1.0.0` | Lists all eight schemas, versions, files and `$id`s |
 
 `pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
 `schemas_well_formed()` compiles every schema and checks that `registry.json`
-lists exactly the embedded set, and `pcara schemas` writes all eight files.
+lists exactly the embedded set, and `pcara schemas` writes all nine files.
+`cryptosec-audit.valid.json` is included in the compatibility fixture list; the
+schema was added by the optional module documented in
+[`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).
 
 Compatibility fixtures live in `fixtures/contracts-v1/` and are validated in
 `crates/pcara-export/src/lib.rs::contract_compatibility_fixtures_validate_and_mutations_are_rejected`:

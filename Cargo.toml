@@ -5,6 +5,7 @@ members = [
     "crates/pcara-analyzers",
     "crates/pcara-bridges",
     "crates/pcara-core",
+    "crates/pcara-cryptosec",
     "crates/pcara-project",
     "crates/pcara-language",
     "crates/pcara-parser-ts",
@@ -29,6 +30,7 @@ pcara-ai = { version = "0.1.0", path = "crates/pcara-ai" }
 pcara-analyzers = { version = "0.1.0", path = "crates/pcara-analyzers" }
 pcara-bridges = { version = "0.1.0", path = "crates/pcara-bridges" }
 pcara-core = { version = "0.1.0", path = "crates/pcara-core" }
+pcara-cryptosec = { version = "0.1.0", path = "crates/pcara-cryptosec" }
 pcara-export = { version = "0.1.0", path = "crates/pcara-export" }
 pcara-extension = { version = "0.1.0", path = "crates/pcara-extension" }
 pcara-graph = { version = "0.1.0", path = "crates/pcara-graph" }

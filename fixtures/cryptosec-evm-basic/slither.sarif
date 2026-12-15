@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Slither",
+          "version": "0.11.5",
+          "informationUri": "https://github.com/crytic/slither",
+          "rules": [
+            {
+              "id": "CRYPTOSEC.SLITHER.REENTRANCY-ETH",
+              "shortDescription": {
+                "text": "Reentrancy involving ETH transfer"
+              },
+              "fullDescription": {
+                "text": "Static detector fixture for a reentrancy-like external call before state update."
+              },
+              "help": {
+                "text": "Update state before external calls and use a reentrancy guard."
+              },
+              "properties": {
+                "category": "smart-contract-security",
+                "severity": "high"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CRYPTOSEC.SLITHER.REENTRANCY-ETH",
+          "level": "error",
+          "message": {
+            "text": "Potential reentrancy in Vault.withdraw."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/Vault.sol"
+                },
+                "region": {
+                  "startLine": 14,
+                  "startColumn": 5,
+                  "endLine": 14,
+                  "endColumn": 60
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "candidate",
+            "severity": "high",
+            "confidence": "medium",
+            "category": "smart-contract-security",
+            "title": "Potential reentrancy in Vault.withdraw"
+          }
+        }
+      ]
+    }
+  ]
+}

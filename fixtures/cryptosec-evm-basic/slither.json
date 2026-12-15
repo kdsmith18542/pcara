@@ -1,0 +1,73 @@
+{
+  "success": true,
+  "error": null,
+  "results": {
+    "detectors": [
+      {
+        "check": "reentrancy-eth",
+        "impact": "High",
+        "confidence": "Medium",
+        "description": "Vault.withdraw() sends eth before updating balances.\n\tDangerous calls:\n\t- (ok,None) = msg.sender.call{value: amount}() (src/Vault.sol#14)\n",
+        "id": "fixture-reentrancy-1",
+        "elements": [
+          {
+            "type": "function",
+            "name": "withdraw",
+            "source_mapping": {
+              "filename_short": "src/Vault.sol",
+              "lines": [
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17
+              ],
+              "starting_column": 5,
+              "ending_column": 6,
+              "is_dependency": false
+            }
+          },
+          {
+            "type": "node",
+            "name": "(ok,None) = msg.sender.call{value: amount}()",
+            "source_mapping": {
+              "filename_short": "src/Vault.sol",
+              "lines": [
+                14
+              ],
+              "starting_column": 15,
+              "ending_column": 60,
+              "is_dependency": false
+            }
+          }
+        ]
+      },
+      {
+        "check": "missing-zero-check",
+        "impact": "Low",
+        "confidence": "High",
+        "description": "Vault.deposit() does not validate the sender balance state.\n",
+        "id": "fixture-zero-2",
+        "elements": [
+          {
+            "type": "function",
+            "name": "deposit",
+            "source_mapping": {
+              "filename_short": "src/Vault.sol",
+              "lines": [
+                7,
+                8,
+                9
+              ],
+              "starting_column": 5,
+              "ending_column": 6,
+              "is_dependency": false
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
+use pcara_cryptosec::{build_audit, write_audit, AnalyzerInput, AuditStatus, CryptoSecError};
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
     snapshot_report_markdown, snapshot_to_jsonl, validate_document, validate_export_pair,
@@ -55,6 +56,9 @@ enum Command {
     AnalyzeV1(AnalyzeV1Args),
     /// Import SARIF 2.1.0 results as normalized findings or export findings as SARIF.
     Sarif(SarifArgs),
+    /// Optional CryptoSec EVM static-audit module.
+    #[command(name = "cryptosec")]
+    CryptoSec(CryptoSecArgs),
     /// Inspect optional AI provider/egress status without making network calls.
     Ai(AiArgs),
     /// Compare two snapshots at file and symbol identity level.
@@ -223,6 +227,45 @@ enum SarifCommand {
 }
 
 #[derive(Debug, clap::Args)]
+struct CryptoSecArgs {
+    #[command(subcommand)]
+    command: CryptoSecCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum CryptoSecCommand {
+    /// Classify an EVM project and normalize imported analyzer results into a static audit.
+    Audit(CryptoSecAuditArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecAuditArgs {
+    /// Repository directory to classify and audit.
+    path: PathBuf,
+    /// Directory for audit.json, findings.json, findings.sarif and report.md.
+    #[arg(long, value_name = "DIR", default_value = "cryptosec-out")]
+    output: PathBuf,
+    /// Import SARIF 2.1.0 results produced by a static analyzer.
+    #[arg(long, value_name = "FILE")]
+    sarif: Option<PathBuf>,
+    /// Import Slither `--json` output.
+    #[arg(long, value_name = "FILE")]
+    slither_json: Option<PathBuf>,
+    /// Tool version to record with imported Slither JSON output.
+    #[arg(long, value_name = "VERSION")]
+    slither_version: Option<String>,
+    /// Overwrite a non-empty output directory.
+    #[arg(long)]
+    force: bool,
+    /// Exit 0 even when the PCARA scan analysis is partial.
+    #[arg(long)]
+    allow_partial: bool,
+    /// Print the audit manifest JSON to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
 struct ExtensionArgs {
     #[command(subcommand)]
     command: ExtensionCommand,
@@ -345,6 +388,7 @@ enum CliError {
     Export(ExportError),
     Store(StoreError),
     Extension(ExtensionError),
+    CryptoSec(CryptoSecError),
     Json(serde_json::Error),
     Io(std::io::Error),
     Query(String),
@@ -358,6 +402,11 @@ impl CliError {
                 DiscoveryError::InvalidRoot { .. } | DiscoveryError::NotADirectory(_),
             )) => EXIT_USAGE,
             Self::Export(ExportError::OutputExists(_) | ExportError::OutputIsFile(_))
+            | Self::CryptoSec(
+                CryptoSecError::OutputExists(_)
+                | CryptoSecError::OutputIsFile(_)
+                | CryptoSecError::NoSoliditySources(_),
+            )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
         }
@@ -371,6 +420,7 @@ impl std::fmt::Display for CliError {
             Self::Export(error) => write!(formatter, "{error}"),
             Self::Store(error) => write!(formatter, "{error}"),
             Self::Extension(error) => write!(formatter, "{error}"),
+            Self::CryptoSec(error) => write!(formatter, "{error}"),
             Self::Json(error) => write!(formatter, "{error}"),
             Self::Io(error) => write!(formatter, "{error}"),
             Self::Query(message) => write!(formatter, "{message}"),
@@ -409,6 +459,12 @@ impl From<ExtensionError> for CliError {
     }
 }
 
+impl From<CryptoSecError> for CliError {
+    fn from(error: CryptoSecError) -> Self {
+        Self::CryptoSec(error)
+    }
+}
+
 impl From<std::io::Error> for CliError {
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)
@@ -437,6 +493,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::Extension(args) => run_extension(args),
         Command::AnalyzeV1(args) => run_analyze_v1(args),
         Command::Sarif(args) => run_sarif(args),
+        Command::CryptoSec(args) => run_cryptosec(args),
         Command::Ai(args) => run_ai(args),
         Command::Compare(args) => run_compare(args),
         Command::Query(args) => run_query(args),
@@ -1215,6 +1272,135 @@ fn run_sarif(args: SarifArgs) -> Result<i32, CliError> {
             }
             Ok(EXIT_OK)
         }
+    }
+}
+
+fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
+    match args.command {
+        CryptoSecCommand::Audit(args) => run_cryptosec_audit(args),
+    }
+}
+
+fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
+    if args.slither_version.is_some() && args.slither_json.is_none() {
+        return Err(CliError::Usage(
+            "--slither-version requires --slither-json".to_string(),
+        ));
+    }
+    let scan_absolute = args
+        .path
+        .canonicalize()
+        .unwrap_or_else(|_| std::path::absolute(&args.path).unwrap_or_else(|_| args.path.clone()));
+    let output_absolute = canonicalize_output(&args.output).map_err(|source| {
+        CliError::Usage(format!(
+            "cannot resolve --output {}: {source}",
+            args.output.display()
+        ))
+    })?;
+    if output_absolute == scan_absolute {
+        return Err(CliError::Usage(
+            "--output must not be the scan root; choose a subdirectory or a path outside the repository"
+                .to_string(),
+        ));
+    }
+    let config = ScanConfig {
+        excluded_absolute_paths: vec![output_absolute.clone()],
+        ..ScanConfig::default()
+    };
+    let scan_result = scan(&args.path, &config)?;
+    let mut inputs = Vec::new();
+    if let Some(sarif_path) = &args.sarif {
+        let bytes = std::fs::read(sarif_path).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot read --sarif {}: {error}",
+                sarif_path.display()
+            ))
+        })?;
+        let file_name = sarif_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("analyzer.sarif.json")
+            .to_string();
+        inputs.push(AnalyzerInput::sarif(file_name, bytes));
+    }
+    if let Some(slither_path) = &args.slither_json {
+        let bytes = std::fs::read(slither_path).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot read --slither-json {}: {error}",
+                slither_path.display()
+            ))
+        })?;
+        let file_name = slither_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("slither.json")
+            .to_string();
+        inputs.push(AnalyzerInput::slither_json(
+            file_name,
+            bytes,
+            args.slither_version.clone(),
+        ));
+    }
+    let product = build_audit(
+        &args.path,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &inputs,
+    )?;
+    let written = write_audit(&output_absolute, &product, args.force)?;
+    let manifest = &product.manifest;
+    if args.json {
+        print!("{}", product.manifest_json);
+    } else {
+        eprintln!(
+            "pcara cryptosec: status={} snapshot={} -> {}",
+            manifest.status.as_str(),
+            manifest.snapshot_id,
+            args.output.display()
+        );
+        eprintln!(
+            "  scope: {} Solidity files ({}, {} test), frameworks: {}",
+            manifest.scope.solidity_file_count,
+            manifest.scope.source_files.len(),
+            manifest.scope.test_files.len(),
+            if manifest.project.frameworks.is_empty() {
+                "none detected".to_string()
+            } else {
+                manifest.project.frameworks.join(", ")
+            }
+        );
+        eprintln!(
+            "  findings: {} total ({} candidate, {} validated)",
+            manifest.findings_summary.total,
+            manifest.findings_summary.candidate_count,
+            manifest.findings_summary.validated_count
+        );
+        for diagnostic in &manifest.diagnostics {
+            eprintln!(
+                "  {} [{}] {}",
+                diagnostic.severity, diagnostic.code, diagnostic.message
+            );
+        }
+        if manifest.status == AuditStatus::StaticAnalysisNotRun {
+            eprintln!(
+                "pcara cryptosec: warning: no static analyzer results were supplied; this output is not a static audit"
+            );
+        } else {
+            eprintln!(
+                "pcara cryptosec: static analysis candidates only; not a completed professional audit"
+            );
+        }
+        for path in &written {
+            eprintln!("  wrote {}", path.display());
+        }
+        if scan_result.partial && !args.allow_partial {
+            eprintln!("pcara: scan analysis is partial; use --allow-partial to exit 0");
+        }
+    }
+    if scan_result.partial && !args.allow_partial {
+        Ok(EXIT_PARTIAL)
+    } else {
+        Ok(EXIT_OK)
     }
 }
 

@@ -45,6 +45,10 @@ pub const EXTENSION_PROTOCOL_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/extension-protocol.schema.json"
 ));
+pub const CRYPTOSEC_AUDIT_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-audit.schema.json"
+));
 pub const SCHEMA_REGISTRY_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/registry.json"
@@ -59,6 +63,7 @@ pub const EXTENSION_MANIFEST_SCHEMA_FILE: &str = "extension-manifest.schema.json
 pub const ARTIFACT_SCHEMA_FILE: &str = "artifact.schema.json";
 pub const EVENT_SCHEMA_FILE: &str = "event.schema.json";
 pub const EXTENSION_PROTOCOL_SCHEMA_FILE: &str = "extension-protocol.schema.json";
+pub const CRYPTOSEC_AUDIT_SCHEMA_FILE: &str = "cryptosec-audit.schema.json";
 pub const SCHEMA_REGISTRY_FILE: &str = "registry.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +116,12 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.0.0",
         file: EXTENSION_PROTOCOL_SCHEMA_FILE,
         content: EXTENSION_PROTOCOL_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-audit",
+        version: "1.0.0",
+        file: CRYPTOSEC_AUDIT_SCHEMA_FILE,
+        content: CRYPTOSEC_AUDIT_SCHEMA,
     },
 ];
 
@@ -1992,6 +2003,11 @@ mod tests {
                     "../../../fixtures/contracts-v1/extension-protocol-response.valid.json"
                 ),
                 "protocol_version",
+            ),
+            (
+                CRYPTOSEC_AUDIT_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-audit.valid.json"),
+                "schema_version",
             ),
         ];
         for (schema, fixture, version_field) in fixtures {

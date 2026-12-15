@@ -19,6 +19,7 @@ clap.workspace = true
 pcara-ai.workspace = true
 pcara-analyzers.workspace = true
 pcara-core.workspace = true
+pcara-cryptosec.workspace = true
 pcara-export.workspace = true
 pcara-extension.workspace = true
 pcara-graph.workspace = true

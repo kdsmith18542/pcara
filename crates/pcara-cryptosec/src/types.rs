@@ -1,0 +1,172 @@
+//! Versioned CryptoSec audit manifest types (schema `1.0.0`).
+
+use std::collections::BTreeMap;
+
+use pcara_semantic::ParserMetadata;
+use serde::{Deserialize, Serialize};
+
+pub const AUDIT_SCHEMA_VERSION: &str = "1.0.0";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProducerInfo {
+    pub product: String,
+    pub version: String,
+    pub engine_version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryInfo {
+    pub root_name: String,
+    pub vcs: String,
+    pub origin: Option<String>,
+    pub commit_sha: Option<String>,
+    pub tree_hash: Option<String>,
+    pub dirty: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompilerInfo {
+    pub foundry_solc: Option<String>,
+    pub hardhat_solc_versions: Vec<String>,
+    pub evm_versions: Vec<String>,
+    pub pragma_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectInfo {
+    pub ecosystem: String,
+    pub frameworks: Vec<String>,
+    pub repository: RepositoryInfo,
+    pub compiler: CompilerInfo,
+    pub config_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeFile {
+    pub path: String,
+    pub content_sha256: String,
+    pub parse_status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeInfo {
+    pub source_files: Vec<ScopeFile>,
+    pub test_files: Vec<ScopeFile>,
+    pub config_files: Vec<ScopeFile>,
+    pub solidity_file_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreatModel {
+    pub status: String,
+    pub assets: Vec<String>,
+    pub actors: Vec<String>,
+    pub trust_boundaries: Vec<String>,
+    pub assumptions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalyzerTool {
+    pub name: String,
+    pub version: String,
+    pub format: String,
+    pub input_file: String,
+    pub input_sha256: String,
+    pub result_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolsInfo {
+    pub pcara: ProducerInfo,
+    pub parser_versions: Vec<ParserMetadata>,
+    pub analyzers: Vec<AnalyzerTool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverageInfo {
+    pub snapshot_file_count: u64,
+    pub snapshot_analyzed_file_count: u64,
+    pub snapshot_completeness: String,
+    pub snapshot_partial: bool,
+    pub solidity_files_total: u64,
+    pub solidity_files_parsed: u64,
+    pub solidity_files_partial: u64,
+    pub solidity_files_failed: u64,
+    pub static_analysis_supplied: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuditStatus {
+    StaticAnalysisNotRun,
+    StaticAnalysisImported,
+    StaticAnalysisPartial,
+}
+
+impl AuditStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::StaticAnalysisNotRun => "static-analysis-not-run",
+            Self::StaticAnalysisImported => "static-analysis-imported",
+            Self::StaticAnalysisPartial => "static-analysis-partial",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingsSummary {
+    pub total: u64,
+    pub candidate_count: u64,
+    pub validated_count: u64,
+    pub by_severity: BTreeMap<String, u64>,
+    pub by_status: BTreeMap<String, u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactRef {
+    pub kind: String,
+    pub file: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditDiagnostic {
+    pub severity: String,
+    pub code: String,
+    pub message: String,
+    pub path: Option<String>,
+    pub line: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditManifest {
+    pub schema_version: String,
+    pub audit_id: String,
+    pub producer: ProducerInfo,
+    pub snapshot_id: String,
+    pub project: ProjectInfo,
+    pub scope: ScopeInfo,
+    pub threat_model: ThreatModel,
+    pub tools: ToolsInfo,
+    pub coverage: CoverageInfo,
+    pub status: AuditStatus,
+    pub findings_summary: FindingsSummary,
+    pub artifacts: Vec<ArtifactRef>,
+    pub limitations: Vec<String>,
+    pub unknowns: Vec<String>,
+    pub diagnostics: Vec<AuditDiagnostic>,
+}

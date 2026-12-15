@@ -91,4 +91,7 @@ Observed:
 
 Phase 2 is complete. The release/ops follow-ups (cross-platform release
 binaries, digest-pinned container images, coverage gate) were completed on
-2026-12-15; Phases 4–9 remain gated/exploratory.
+2026-12-15. An owner-directed optional CryptoSec EVM static-audit module slice
+was added around the core (see [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)); Phase 4
+and the remaining CryptoSec laboratory/hosted phases (6–9) remain
+gated/exploratory.

@@ -32,6 +32,12 @@ code, and impact.
 - **Findings are not confirmed exploits.** Static extraction and heuristic
   references are candidates until reproduced and validated in an isolated
   harness with explicit scope. No output is a security certification.
+- **Optional CryptoSec module.** `pcara cryptosec audit` reads PCARA snapshots
+  and recorded SARIF/Slither JSON data only; it statically parses Foundry/Hardhat
+  configuration and never executes project config, build scripts, tests or
+  analyzers. Static analyzer outputs in the repository are data only and are
+  schema-validated; findings remain candidates unless a source supplied another
+  valid status. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

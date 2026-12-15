@@ -142,4 +142,7 @@ Phase 2 is now complete (including message-queue, shared-config, generated-code,
 YAML OpenAPI, non-Python gRPC servers and real FFI calibration; see
 `docs/PHASE-2-COMPLETION.md`). The release/ops follow-ups (cross-platform
 release binaries, digest-pinned images, coverage gate) were completed on
-2026-12-15; Phase 4–9 remain gated by design.
+2026-12-15. An optional first-party CryptoSec EVM static-audit module slice was
+added around the core ([`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)); Phase 4 and the
+remaining CryptoSec laboratory/hosted phases (6–9) remain gated/exploratory by
+design.
