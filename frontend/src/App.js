@@ -30,6 +30,7 @@ function App() {
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/repositories" element={<Repositories />} />
                   <Route path="/analysis/:jobId" element={<Analysis />} />
+                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
                 </Routes>
               </Box>
             </ProtectedRoute>

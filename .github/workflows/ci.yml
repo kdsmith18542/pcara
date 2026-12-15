@@ -187,6 +187,9 @@ jobs:
       - name: JWT secret fails closed
         run: python3 services/api-gateway/test_auth_secret.py
 
+      - name: UI contract adapter tests
+        run: node --test frontend/tests/contracts.test.cjs
+
       - name: Legacy RAG disabled, UI/config policy, job lifecycle and hardening
         run: |
           python3 services/api-gateway/test_rag_disabled.py

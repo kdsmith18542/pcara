@@ -4,16 +4,18 @@ PCARA (Polyglot Codebase Analyzer & Refactor Assistant) is the local analysis
 engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
 is Phase 3 work; the engine and repository retain the PCARA name.
 
-> **Status (2026-12-15): G0, G1 and G2 passed; Phase 1 hardening and Phase 2
-> bridge graph complete (G2 real corpus 23 HTTP + 10 gRPC confirmed, P=R=1.000);
-> release/legacy hardening complete; Phase 3 started — versioned finding/
-> manifest/artifact/event/protocol schemas with compatibility fixtures, the
-> bounded external process adapter + conformance suite, and the ported v1
-> Python analyzer (`pcara-analyzers` + `pcara analyze-v1`) with live legacy
-> parity fixtures, the SARIF 2.1.0 importer/exporter (`pcara sarif
-> import/export`) with round-trip fixtures, and the optional AI provider/egress
-> layer (`pcara-ai`, offline by default, `pcara ai status`) are implemented.
-> P3-06 remains open.**
+> **Status (2026-12-15): G0, G1 and G2 passed; Phase 1 hardening, Phase 2
+> bridge graph (G2 real corpus 23 HTTP + 10 gRPC confirmed, P=R=1.000),
+> release/legacy hardening, and Phase 3 P3-01…P3-06 are complete.** Phase 3
+> includes versioned contracts and compatibility fixtures, the bounded external
+> process adapter, the ported v1 Python analyzer with live parity evidence, the
+> SARIF 2.1.0 importer/exporter, the optional offline-by-default AI
+> provider/egress layer, and the React UI contract migration with a signed
+> FastAPI parity matrix (delegated sign-off; see
+> [`docs/P3-UI-PARITY-MATRIX.md`](docs/P3-UI-PARITY-MATRIX.md)). Optional Phase
+> 2 bridge families remain open; see
+> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+>
 > The repository contains the v1 Python/Docker application **and** the Rust
 > workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
 > [`CURRENT_STATE.md`](CURRENT_STATE.md); gates are recorded in
@@ -23,19 +25,10 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md); quality
 > gates are in [`docs/BENCHMARK.md`](docs/BENCHMARK.md); remaining work is in
 > [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
-> The repository contains the v1 Python/Docker application **and** the Rust
-> workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
-> [`CURRENT_STATE.md`](CURRENT_STATE.md); gates are recorded in
-> [`docs/G0-G1-REVIEW.md`](docs/G0-G1-REVIEW.md); G2 corpus evidence is in
-> [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md); execution evidence is in
-> [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md); quality
-> gates are in [`docs/BENCHMARK.md`](docs/BENCHMARK.md); remaining work is in
-> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 > Schema migration notes are in
 > [`docs/SNAPSHOT-0.2-MIGRATION.md`](docs/SNAPSHOT-0.2-MIGRATION.md).
 > The v1 stack is legacy migration material behind the `legacy` Compose profile.
 > Go and Java analyzer directories exist but are **not** started by Compose.
-
 A comprehensive platform for analyzing and understanding complex, multi-language codebases with AI-powered insights and refactoring guidance.
 
 ## PCARA Rust engine (Phases 1–2 slice)
@@ -258,6 +251,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P3-ANALYZER-PARITY.md](docs/P3-ANALYZER-PARITY.md) — ported v1 Python analyzer, parity fixtures and provenance
 - [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures
 - [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
+- [docs/P3-UI-PARITY-MATRIX.md](docs/P3-UI-PARITY-MATRIX.md) — signed FastAPI parity matrix and React UI normalized-contract migration
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
 

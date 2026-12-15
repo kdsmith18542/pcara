@@ -85,4 +85,4 @@ CLI test: `sarif_import_and_export_commands_preserve_status_and_provenance` in
   converted into additional findings; their core rule/message/location data is
   preserved.
 - Normalized extensions other than SARIF provenance are not round-tripped.
-- Remaining Phase 3 work: P3-05 AI provider/egress layer and P3-06 UI parity.
+- Later Phase 3 work (P3-05 AI provider/egress layer and P3-06 UI parity/contract migration) is complete; see `docs/P3-AI.md` and `docs/P3-UI-PARITY-MATRIX.md`.

@@ -3,10 +3,15 @@
 **Date:** 2026-12-15  
 **Baseline:** `main` at `4b67b99` (`docs: record gate status in README`) plus the execution changes described here  
 **Scope:** Phase 1 hardening (P1-02…P1-10), Phase 2 (P2-01…P2-07), remaining release/engineering items (R-01, R-04, R-05), and legacy v1 backlog (V1-02, V1-03, V1-05, V1-07, V1-08)  
-**Gate status:** G0, G1 and **G2 are passed** (2026-12-15). Phase 3 P3-01/P3-02
-(versioned contracts + external process adapter) are implemented in
-[`CONTRACTS-V1.md`](CONTRACTS-V1.md); P3-03…P3-06 remain open; Phase 4–9
-remain gated. G2 evidence, corpus limits and known misses are in
+**Gate status:** G0, G1 and **G2 are passed** (2026-12-15). Phase 3 P3-01…P3-06
+are implemented: versioned contracts + external process adapter
+([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), v1 analyzer port
+([`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)), SARIF import/export
+([`P3-SARIF.md`](P3-SARIF.md)), optional AI provider/egress layer
+([`P3-AI.md`](P3-AI.md)), and React UI contract migration with the delegated
+signed FastAPI parity matrix
+([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md)). Phase 4–9 remain gated.
+G2 evidence, corpus limits and known misses are in
 [`G2-CORPUS.md`](G2-CORPUS.md).
 
 ## 1. Completed tasks — first batch (10)
@@ -96,9 +101,17 @@ separately for full cross-platform install verification.
 - Benchmark: small 0.044 s / 13.98 MiB, medium 0.116 s / 29.60 MiB, large 0.489 s / 100.58 MiB — all budgets PASS. Coverage 84.52% lines / 82.40% regions. Fuzz targets compile (`cargo check --manifest-path fuzz/Cargo.toml --locked`).
 - Legacy v1: `test_auth_secret.py`, `test_rag_disabled.py`, `test_v1_ui_policy.py`, `test_v1_clone.py` (7), `test_v1_job_lifecycle.py` (10), `test_v1_hardening.py` all pass. `docker compose config --services` = 0 default, 9 legacy. Alembic `upgrade head` on fresh SQLite creates 6 tables + 8 `ix_*` indexes; `main` imports successfully with locked dependencies. `pip-audit` on API/polyglot/worker lockfiles: no known vulnerabilities.
 
+## 2d. P3-06 verification summary (2026-12-15)
+
+- `node --test frontend/tests/contracts.test.cjs`: **7 passed, 0 failed** — schema 1.0.0 fixture and SARIF round-trip findings, legacy single-language and aggregated multi-language/polyglot results, absent/empty/deduplicated findings, invalid finding reporting, unknown fields and `legacy_output` normalization.
+- Production frontend build: `CI=true npm run build` compiled successfully in an isolated temporary install (no `node_modules` committed); ESLint warnings are treated as errors.
+- `python3 services/api-gateway/test_v1_ui_policy.py`: passed, including P3-06 checks that every `main.py` route appears in the signed parity matrix (with delegated sign-off/date), the UI uses the contract adapter and normalized fields, dashboard metrics are not fabricated, repository details and auth catch-all are wired, and legacy opt-in is documented.
+- Remaining legacy policy suites (`test_auth_secret.py`, `test_rag_disabled.py`, `test_v1_clone.py`, `test_v1_hardening.py`, `test_v1_job_lifecycle.py`) pass.
+- FastAPI endpoints were not added or changed; fresh workspace verification after merging upstream Rust/Solidity parser/Cargo-package work: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` (**140 passed, 0 failed**), `cargo check --manifest-path fuzz/Cargo.toml --locked`, `cargo audit` (210 deps, clean) and `cargo deny check` all pass.
+
 ## 3. Remaining work
 
-- **Phase 3:** P3-01 versioned schemas/fixtures and P3-02 external process adapter/conformance suite are completed (see [`CONTRACTS-V1.md`](CONTRACTS-V1.md)); P3-03 v1 Python analyzer port with live legacy parity is completed (see [`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)); P3-04 SARIF 2.1.0 importer/exporter with round-trip fixtures is completed (see [`P3-SARIF.md`](P3-SARIF.md)); P3-05 optional AI provider/egress layer with recorded-fixture conformance tests is completed (see [`P3-AI.md`](P3-AI.md)); open: React UI migration and parity matrix (P3-06).
+- **Phase 3:** complete — P3-01/P3-02 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), P3-03 ([`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)), P3-04 ([`P3-SARIF.md`](P3-SARIF.md)), P3-05 ([`P3-AI.md`](P3-AI.md)) and P3-06 ([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md), delegated sign-off).
 - **Phase 2 bridge families still not implemented:** message-queue, shared-config and generated-code adapters; YAML OpenAPI parsing; real-repository FFI corpus calibration; non-Python gRPC server extraction.
 - **Release/ops follow-ups:** cross-platform release binaries (only Linux x86_64 artifact is built), digest-pinned container images, and coverage percentage gate if desired.
 - **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is two pinned repositories and does not claim general accuracy.

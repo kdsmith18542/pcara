@@ -126,4 +126,4 @@ loopback mock HTTP server; no live keys and no external network calls:
 - This layer provides advisory explanations only; it cannot add graph facts,
   rewrite code, execute tools, mark findings validated, or block deterministic
   scans.
-- P3-06 React UI parity/migration remains open.
+- P3-06 React UI parity/migration is complete; see `docs/P3-UI-PARITY-MATRIX.md`.

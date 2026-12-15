@@ -4,8 +4,9 @@
 **Baseline:** `main` at `5b41d2b` plus an uncommitted working tree  
 **Specification:** Polyglot.Guru / PCARA pack 1.1 (`../../docs/`)  
 **Status:** Audit complete; P0/P1, Phase 2 P2-01…P2-07 (G2 **passed** 2026-12-15),
-R-01/R-02/R-03/R-04/R-05, and v1 backlog V1-01…V1-09 executed; Phase 3 not
-started. See §0c.
+R-01/R-02/R-03/R-04/R-05, v1 backlog V1-01…V1-09, and Phase 3 P3-01…P3-06
+executed. Optional Phase 2 bridge families and release/ops follow-ups remain.
+See §0d.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -118,25 +119,27 @@ digest pinning, coverage gate).
 | P3-04 SARIF 2.1.0 importer/exporter | Done | `pcara-analyzers/src/sarif.rs`: SARIF 2.1.0 import to schema-valid normalized findings with status/severity/confidence/provenance preservation, safe path/range/version validation, logical-location graph entities, skipped-no-location diagnostics, deterministic IDs, export round-trip; CLI `pcara sarif import/export`; fixtures `fixtures/sarif-v2.1/`; `docs/P3-SARIF.md` |
 
 | P3-05 AI provider/egress layer | Done | new `pcara-ai` crate: `ModelProvider`/`EmbeddingProvider`, OpenRouter/Gemini/local OpenAI adapters, restrictive default egress policy with data-class auth, secret redaction, per-call request records (denied/failed included), run token/cost budget caps, JSON-schema structured-output validation, 429/5xx retries; 8 recorded-fixture conformance tests via loopback mock server; offline `pcara ai status`; `docs/P3-AI.md` |
+| P3-06 React UI parity matrix + contract migration | Done | `docs/P3-UI-PARITY-MATRIX.md` covers every FastAPI route with delegated sign-off; `frontend/src/services/contracts.js` normalizes legacy single/multi-language output and schema 1.0.0 findings; Analysis/Dashboard/Repositories/App pages migrated with honest unknown/unavailable states, repository details endpoint and auth catch-all; 7 Node tests + extended legacy UI policy test |
 
-Remaining Phase 3: P3-06 React UI parity matrix/migration. See
+Phase 3 is complete (P3-01…P3-06). See
 [`CONTRACTS-V1.md`](CONTRACTS-V1.md),
 [`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md),
-[`P3-SARIF.md`](P3-SARIF.md) and [`P3-AI.md`](P3-AI.md).
+[`P3-SARIF.md`](P3-SARIF.md), [`P3-AI.md`](P3-AI.md) and
+[`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md).
+Remaining work is the optional Phase 2 bridge families and release/ops follow-ups.
 
 ## 1. Verdict
 | Area | State |
 |---|---|
-| Phase 0 audit | Content complete; G0 not signed |
-| Phase 1 Rust slice | Real and working locally; not committed or gate-ready |
-| Phase 2 bridge graph | In progress: P2-01…P2-06 done; P2-07 real corpus open |
-| Phase 3 contracts/extensions/AI | Not started |
-| v1 Python stack | Still the default runtime; R1–R10 mostly open |
+| Phase 0/1 gates | G0 and G1 passed (2026-12-05); evidence in `docs/G0-G1-REVIEW.md` |
+| Phase 1 hardening + Phase 2 bridge graph | P1-02…P1-10 and P2-01…P2-07 done; G2 passed (2026-12-15) |
+| Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md` |
+| v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
 | Phases 4–9 (PolyForge/CryptoSec) | No code; gated/exploratory by design |
+| Remaining backlog | Optional Phase 2 bridge families (message queue, shared config, generated code, YAML OpenAPI, FFI corpus calibration) and release/ops follow-ups |
 
-The project is **not** at a gate. The immediate objective is to make the
-existing work reproducible, safe to start, and honest, then take G0/G1.
-Do not begin Phase 2 until the P0 items in §3 are complete.
+Earlier sections below preserve the original audit baseline for history; the
+current execution status is recorded in §0a–§0d.
 
 ## 2. Verified current state
 
@@ -217,7 +220,7 @@ Do not begin Phase 2 until the P0 items in §3 are complete.
 Docs estimate Phase 2 at 40–65 engineer-days. Treat that as optimistic until
 P1-01/P1-02/P2-01 are done.
 
-## 6. Phase 3 — integration, extension protocol, AI (P3-01…P3-05 done; P3-06 open)
+## 6. Phase 3 — integration, extension protocol, AI, UI parity (P3-01…P3-06 done)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
@@ -226,7 +229,7 @@ P1-01/P1-02/P2-01 are done.
 | P3-03 | Wrap or port one v1 analyzer behind the protocol, preserving behavior and provenance. | Rust + v1 | Parity fixtures; findings/edges preserve source and tool version. | L |
 | P3-04 | SARIF importer and normalized finding mapping. | Rust | Round-trip/import fixtures; candidate/validated states preserved. | M |
 | P3-05 | AI provider layer: `ModelProvider`/`EmbeddingProvider`, OpenRouter/Gemini/local adapters, egress policy, request records, budget cap, structured-output validation. | AI/platform | No provider by default; denial path recorded; model/usage/cost per call; scan works offline. | L |
-| P3-06 | React UI migration and FastAPI parity matrix; do not expand FastAPI into the long-lived backend. | Frontend + platform | Parity matrix signed; mocks removed; API port/config fixed. | L |
+| P3-06 | React UI migration and FastAPI parity matrix; do not expand FastAPI into the long-lived backend. | Frontend + platform | Done: signed matrix + contract adapter/tests; mocks/zero metrics removed; API port/config fixed; legacy opt-in documented. | L |
 
 Docs estimate Phase 3 at 45–75 engineer-days.
 
@@ -317,8 +320,10 @@ Primary code references: `crates/pcara-cli/src/main.rs:44-45,173-186`;
 ## 12. Execution guardrails
 
 1. Do not start Phase 2 until P0-01…P0-12 are closed.
-2. Do not tag or archive v1 until its security prerequisites are met and the
-   Phase 3 parity matrix exists.
+2. Do not tag or archive v1 until its security prerequisites are met; the
+   Phase 3 parity matrix exists and is signed in `docs/P3-UI-PARITY-MATRIX.md`
+   (2026-12-15, delegated sign-off). Archiving v1 remains a separate product
+   decision.
 3. Do not commit generated outputs, `target/`, `data/repos/`, or `.env`.
 4. Every CPU/memory-heavy command stays inside
    `flock -w 7200 /tmp/opencode/compile.lock`.

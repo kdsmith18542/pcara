@@ -25,6 +25,7 @@ import {
   Checkbox,
   ListItemText,
   OutlinedInput,
+  LinearProgress,
   Alert
 } from '@mui/material';
 import {
@@ -34,6 +35,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import contracts from '../services/contracts';
 
 function Repositories() {
   const [repositories, setRepositories] = useState([]);
@@ -74,6 +76,32 @@ function Repositories() {
     } catch (err) {
       console.error('Error adding repository:', err);
       setError(err.response?.data?.detail || 'Failed to add repository.');
+    }
+  };
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
+  const [repositoryDetails, setRepositoryDetails] = useState(null);
+
+  const handleViewDetails = async (repositoryId) => {
+    setDetailsOpen(true);
+    setDetailsLoading(true);
+    setDetailsError('');
+    setRepositoryDetails(null);
+    try {
+      const response = await api.get(`/repositories/${repositoryId}`);
+      setRepositoryDetails(response.data);
+    } catch (err) {
+      console.error('Error fetching repository details:', err);
+      const detail = err.response?.data?.detail;
+      setDetailsError(
+        typeof detail === 'string' && detail
+          ? detail
+          : 'Unable to load repository details.'
+      );
+    } finally {
+      setDetailsLoading(false);
     }
   };
 
@@ -167,9 +195,9 @@ function Repositories() {
                 <TableCell>
                   <Chip label={repo.url} size="small" variant="outlined" />
                 </TableCell>
-                <TableCell>{repo.description}</TableCell>
+                <TableCell>{repo.description || '—'}</TableCell>
                 <TableCell>
-                  {new Date(repo.created_at).toLocaleDateString()}
+                  {contracts.formatTimestamp(repo.created_at)}
                 </TableCell>
                 <TableCell>
                   <IconButton
@@ -182,6 +210,8 @@ function Repositories() {
                   <IconButton
                     color="secondary"
                     title="View Details"
+                    aria-label={`View details for ${repo.name}`}
+                    onClick={() => handleViewDetails(repo.id)}
                   >
                     <ViewIcon />
                   </IconButton>
@@ -231,6 +261,54 @@ function Repositories() {
           <Button onClick={handleAddRepository} variant="contained">
             Add Repository
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Repository Details Dialog */}
+      <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Repository Details</DialogTitle>
+        <DialogContent>
+          {detailsLoading && <LinearProgress sx={{ mb: 2 }} />}
+          {detailsError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {detailsError}
+            </Alert>
+          )}
+          {!detailsLoading && !detailsError && !repositoryDetails && (
+            <Typography variant="body2" color="textSecondary">
+              No repository details are available.
+            </Typography>
+          )}
+          {repositoryDetails && (
+            <Box sx={{ display: 'grid', gap: 1, mt: 1 }}>
+              <Typography variant="body2">
+                <strong>ID:</strong>{' '}
+                {repositoryDetails.id === undefined || repositoryDetails.id === null
+                  ? 'unknown'
+                  : repositoryDetails.id}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Name:</strong> {repositoryDetails.name || 'unknown'}
+              </Typography>
+              <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>
+                <strong>URL:</strong> {repositoryDetails.url || 'unknown'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Description:</strong> {repositoryDetails.description || '—'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Created:</strong>{' '}
+                {contracts.formatTimestamp(repositoryDetails.created_at)}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Updated:</strong>{' '}
+                {contracts.formatTimestamp(repositoryDetails.updated_at)}
+              </Typography>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDetailsOpen(false)}>Close</Button>
         </DialogActions>
       </Dialog>
 

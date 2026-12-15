@@ -91,5 +91,6 @@ flock -w 7200 /tmp/opencode/compile.lock cargo run --locked -p pcara-cli -- \
   and all other analysis results are parity-checked).
 - Legacy BFS ordering of function lists is normalized in parity comparisons;
   the Rust port emits source-order lists deterministically.
-- P3-04 SARIF importer, P3-05 AI provider/egress layer and P3-06 UI parity
-  remain open.
+- P3-04 SARIF importer, P3-05 AI provider/egress layer and P3-06 UI
+  parity/contract migration are complete; see `docs/P3-SARIF.md`,
+  `docs/P3-AI.md` and `docs/P3-UI-PARITY-MATRIX.md`.

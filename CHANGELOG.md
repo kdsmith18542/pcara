@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — P3-06 (2026-12-15)
+- Audited the legacy React frontend against every FastAPI v1 route and published the delegated signed parity matrix in `docs/P3-UI-PARITY-MATRIX.md`; FastAPI was not expanded and v1 remains opt-in behind the `legacy` Compose profile.
+- Added the pure JS contract adapter `frontend/src/services/contracts.js` with Node tests (`frontend/tests/contracts.test.cjs`) for schema 1.0.0 findings, legacy single/multi-language results, provenance, unknown states and invalid finding reporting.
+- Migrated the Analysis page to render normalized findings/components/diagnostics/error states separately from legacy analyzer output; Dashboard now reports aggregate metrics as “Not exposed” instead of zeros; repository details are wired to `GET /repositories/{id}`; authenticated unknown routes redirect to `/dashboard`.
+
 ### Added — P3-05 (2026-12-15)
 - Added optional `pcara-ai` crate with `ModelProvider`/`EmbeddingProvider` interfaces, offline-by-default configuration, OpenRouter/Gemini/local OpenAI-compatible adapters, restrictive data-class egress policy, secret redaction, per-call request records (including denials/failures), per-run token/cost budget caps, structured-output schema validation and bounded 429/5xx retries.
 - Added loopback recorded-fixture conformance tests (8) and offline `pcara ai status [--json]` CLI command; `docs/P3-AI.md`.

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15  
 **Scope:** P3-01 published versioned schemas + compatibility fixtures; P3-02 external process adapter + conformance suite  
-**Status:** Implemented and verified; remaining Phase 3 items (P3-03…P3-06) open  
+**Status:** Implemented and verified; later Phase 3 items P3-03…P3-06 completed in linked docs
 **Spec references:** `../../docs/03-PCARA-EXTENSION-SDK.md` §§4–12,
 `../../docs/06-SHARED-CONTRACTS-INTEGRATION.md` §§5–9,
 `../../docs/07-IMPLEMENTATION-ROADMAP.md` §5
@@ -113,5 +113,7 @@ tests and 30/30 CLI tests including `extension validate/run`).
   returning data.
 - Only protocol major version `1` is accepted; unknown optional fields are
   rejected by the closed schemas in this v1 contract.
-- P3-03 (wrap/port a v1 analyzer), P3-04 (SARIF importer), P3-05 (AI
-  provider/egress layer) and P3-06 (UI parity) remain open.
+- P3-03 (ported v1 analyzer, `docs/P3-ANALYZER-PARITY.md`), P3-04 (SARIF
+  import/export, `docs/P3-SARIF.md`), P3-05 (AI provider/egress layer,
+  `docs/P3-AI.md`) and P3-06 (UI contract migration + signed FastAPI parity
+  matrix, `docs/P3-UI-PARITY-MATRIX.md`) are complete.

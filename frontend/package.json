@@ -23,6 +23,7 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
+    "test:contracts": "node --test tests/contracts.test.cjs",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {

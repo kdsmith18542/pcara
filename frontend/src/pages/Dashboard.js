@@ -5,43 +5,59 @@ import {
   Grid,
   Card,
   CardContent,
-  Box,
+  Button,
   Alert
 } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 
 function Dashboard() {
-  const [stats, setStats] = useState({
-    totalRepositories: 0,
-    totalAnalyses: 0,
-    recentAnalyses: []
-  });
+  const [repositoryCount, setRepositoryCount] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
+    let cancelled = false;
 
-  const fetchDashboardData = async () => {
-    try {
-      const response = await api.get('/repositories');
-      const repositories = Array.isArray(response.data) ? response.data : [];
-      setStats({
-        totalRepositories: repositories.length,
-        totalAnalyses: 0,
-        recentAnalyses: []
-      });
-      setError('');
-    } catch (err) {
-      console.error('Error fetching dashboard data:', err);
-      // Surface unknown/unavailable state instead of showing fake metrics.
-      setStats({ totalRepositories: 0, totalAnalyses: 0, recentAnalyses: [] });
-      setError(
-        err.response?.data?.detail ||
-          'Dashboard metrics are unavailable because the API request failed.'
-      );
-    }
-  };
+    const fetchDashboardData = async () => {
+      try {
+        const response = await api.get('/repositories');
+        if (cancelled) {
+          return;
+        }
+        if (!Array.isArray(response.data)) {
+          setRepositoryCount(null);
+          setError('Repository response was not a list; count is unavailable.');
+          return;
+        }
+        setRepositoryCount(response.data.length);
+        setError('');
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+        console.error('Error fetching dashboard data:', err);
+        const detail = err.response?.data?.detail;
+        // Surface unknown/unavailable state instead of showing fake metrics.
+        setRepositoryCount(null);
+        setError(
+          typeof detail === 'string' && detail
+            ? detail
+            : 'Dashboard metrics are unavailable because the API request failed.'
+        );
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchDashboardData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <Container maxWidth="lg">
@@ -63,8 +79,17 @@ function Dashboard() {
                 Total Repositories
               </Typography>
               <Typography variant="h4">
-                {stats.totalRepositories}
+                {loading
+                  ? 'Loading...'
+                  : repositoryCount === null
+                  ? 'Unavailable'
+                  : repositoryCount}
               </Typography>
+              {!loading && repositoryCount === null && (
+                <Typography variant="caption" color="textSecondary">
+                  Unknown because the repository list could not be read.
+                </Typography>
+              )}
             </CardContent>
           </Card>
         </Grid>
@@ -75,11 +100,9 @@ function Dashboard() {
               <Typography color="textSecondary" gutterBottom>
                 Total Analyses
               </Typography>
-              <Typography variant="h4">
-                {stats.totalAnalyses}
-              </Typography>
+              <Typography variant="h5">Not exposed</Typography>
               <Typography variant="caption" color="textSecondary">
-                Legacy API does not expose an aggregate job list.
+                Legacy v1 FastAPI has no aggregate analyses endpoint.
               </Typography>
             </CardContent>
           </Card>
@@ -91,8 +114,9 @@ function Dashboard() {
               <Typography color="textSecondary" gutterBottom>
                 Active Jobs
               </Typography>
-              <Typography variant="h4">
-                {stats.recentAnalyses.filter(a => a.status === 'running').length}
+              <Typography variant="h5">Not exposed</Typography>
+              <Typography variant="caption" color="textSecondary">
+                No aggregate job-list endpoint exists; jobs are read by ID.
               </Typography>
             </CardContent>
           </Card>
@@ -104,19 +128,16 @@ function Dashboard() {
               <Typography variant="h6" gutterBottom>
                 Recent Analyses
               </Typography>
-              {stats.recentAnalyses.length === 0 ? (
-                <Typography variant="body2" color="textSecondary">
-                  No recent analyses available. Open a repository to start one.
-                </Typography>
-              ) : (
-                stats.recentAnalyses.map((analysis) => (
-                  <Box key={analysis.id} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1 }}>
-                    <Typography variant="subtitle2">
-                      {analysis.repository}
-                    </Typography>
-                  </Box>
-                ))
-              )}
+              <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+                Not available: the legacy API exposes repository listing and
+                single-job status by ID, but no recent-analyses feed.
+              </Typography>
+              <Button
+                variant="outlined"
+                onClick={() => navigate('/repositories')}
+              >
+                Open Repositories
+              </Button>
             </CardContent>
           </Card>
         </Grid>
