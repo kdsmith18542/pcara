@@ -10,7 +10,8 @@ import {
   Chip,
   Accordion,
   AccordionSummary,
-  AccordionDetails
+  AccordionDetails,
+  Alert
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon
@@ -21,13 +22,7 @@ import {
   Pie,
   Cell,
   ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend
+  Tooltip
 } from 'recharts';
 import api from '../services/api';
 
@@ -35,54 +30,31 @@ function Analysis() {
   const { jobId } = useParams();
   const [analysisData, setAnalysisData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     fetchAnalysisData();
-    const interval = setInterval(fetchAnalysisData, 5000); // Poll every 5 seconds
+    const interval = setInterval(fetchAnalysisData, 5000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
 
   const fetchAnalysisData = async () => {
     try {
       const response = await api.get(`/analysis/${jobId}`);
       setAnalysisData(response.data);
-      
+      setError('');
       if (response.data.status === 'completed' || response.data.status === 'failed') {
         setLoading(false);
       }
-    } catch (error) {
-      console.error('Error fetching analysis data:', error);
-      // Mock data for development
-      setAnalysisData({
-        job_id: jobId,
-        status: 'completed',
-        progress: 100,
-        started_at: '2025-07-13T10:00:00Z',
-        completed_at: '2025-07-13T10:05:00Z',
-        results: {
-          language: 'python',
-          files_analyzed: 25,
-          analysis_results: {
-            syntax_analysis: {
-              total_files: 25,
-              valid_files: 24,
-              syntax_errors: [],
-              file_stats: {}
-            },
-            complexity_analysis: {
-              total_complexity: 156,
-              high_complexity_functions: [
-                { file: 'main.py', function: 'process_data', complexity: 15 },
-                { file: 'utils.py', function: 'transform', complexity: 12 }
-              ]
-            },
-            dependency_analysis: {
-              total_dependencies: 45,
-              dependency_graph: {}
-            }
-          }
-        }
-      });
+    } catch (err) {
+      console.error('Error fetching analysis data:', err);
+      // Never fabricate a completed result when the API fails.
+      setAnalysisData(null);
+      setError(
+        err.response?.data?.detail ||
+          'Unable to load analysis job. The job may not exist or the API is unavailable.'
+      );
       setLoading(false);
     }
   };
@@ -98,16 +70,30 @@ function Analysis() {
 
   const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
 
-  const complexityData = [
-    { name: 'Low (1-5)', value: 18, color: '#00C49F' },
-    { name: 'Medium (6-10)', value: 5, color: '#FFBB28' },
-    { name: 'High (11+)', value: 2, color: '#FF8042' }
-  ];
+  const highComplexity =
+    analysisData?.results?.analysis_results?.complexity_analysis
+      ?.high_complexity_functions;
+  const complexityData = Array.isArray(highComplexity)
+    ? highComplexity.map((item) => ({
+        name: item.function || 'unknown',
+        value: Number(item.complexity) || 0
+      }))
+    : [];
+  const syntaxResults =
+    analysisData?.results?.analysis_results?.syntax_analysis;
 
   if (!analysisData) {
     return (
-      <Container>
-        <Typography>Loading analysis data...</Typography>
+      <Container maxWidth="lg">
+        <Typography variant="h4" gutterBottom>
+          Analysis Results
+        </Typography>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        <Typography>{loading ? 'Loading analysis data...' : 'No analysis data available.'}</Typography>
       </Container>
     );
   }
@@ -117,31 +103,35 @@ function Analysis() {
       <Typography variant="h4" gutterBottom>
         Analysis Results
       </Typography>
-      
+
+      {error && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
       <Grid container spacing={3}>
-        {/* Status Card */}
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
                 Job Status
               </Typography>
-              <Chip 
-                label={analysisData.status} 
+              <Chip
+                label={analysisData.status || 'unknown'}
                 color={getStatusColor(analysisData.status)}
                 sx={{ mb: 2 }}
               />
               {analysisData.status === 'running' && (
-                <LinearProgress variant="determinate" value={analysisData.progress} />
+                <LinearProgress variant="determinate" value={analysisData.progress || 0} />
               )}
               <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                Progress: {analysisData.progress}%
+                Progress: {analysisData.progress ?? 0}%
               </Typography>
             </CardContent>
           </Card>
         </Grid>
 
-        {/* Summary Stats */}
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
@@ -149,13 +139,13 @@ function Analysis() {
                 Analysis Summary
               </Typography>
               <Typography>
-                Files Analyzed: {analysisData.results?.files_analyzed || 0}
+                Files Analyzed: {analysisData.results?.files_analyzed ?? 'unknown'}
               </Typography>
               <Typography>
-                Language: {analysisData.results?.language || 'N/A'}
+                Language: {analysisData.results?.language || 'unknown'}
               </Typography>
               <Typography>
-                Started: {new Date(analysisData.started_at).toLocaleString()}
+                Started: {analysisData.started_at ? new Date(analysisData.started_at).toLocaleString() : 'unknown'}
               </Typography>
               {analysisData.completed_at && (
                 <Typography>
@@ -166,36 +156,40 @@ function Analysis() {
           </Card>
         </Grid>
 
-        {/* Complexity Chart */}
         <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                Complexity Distribution
+                High Complexity Functions
               </Typography>
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={complexityData}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                    label
-                  >
-                    {complexityData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+              {complexityData.length > 0 ? (
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie
+                      data={complexityData}
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={80}
+                      fill="#8884d8"
+                      dataKey="value"
+                      label
+                    >
+                      {complexityData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <Typography variant="body2" color="textSecondary">
+                  No complexity data reported.
+                </Typography>
+              )}
             </CardContent>
           </Card>
         </Grid>
 
-        {/* Detailed Results */}
         {analysisData.results && (
           <Grid item xs={12}>
             <Card>
@@ -203,15 +197,14 @@ function Analysis() {
                 <Typography variant="h6" gutterBottom>
                   Detailed Analysis Results
                 </Typography>
-                
-                {/* High Complexity Functions */}
-                {analysisData.results.analysis_results?.complexity_analysis?.high_complexity_functions && (
+
+                {Array.isArray(highComplexity) && highComplexity.length > 0 && (
                   <Accordion>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                       <Typography>High Complexity Functions</Typography>
                     </AccordionSummary>
                     <AccordionDetails>
-                      {analysisData.results.analysis_results.complexity_analysis.high_complexity_functions.map((func, index) => (
+                      {highComplexity.map((func, index) => (
                         <Box key={index} sx={{ mb: 1, p: 1, bgcolor: 'background.paper', border: '1px solid #e0e0e0' }}>
                           <Typography variant="subtitle2">{func.function}</Typography>
                           <Typography variant="body2" color="textSecondary">
@@ -223,22 +216,21 @@ function Analysis() {
                   </Accordion>
                 )}
 
-                {/* Syntax Analysis */}
-                {analysisData.results.analysis_results?.syntax_analysis && (
+                {syntaxResults && (
                   <Accordion>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                       <Typography>Syntax Analysis</Typography>
                     </AccordionSummary>
                     <AccordionDetails>
                       <Typography>
-                        Valid Files: {analysisData.results.analysis_results.syntax_analysis.valid_files} / {analysisData.results.analysis_results.syntax_analysis.total_files}
+                        Valid Files: {syntaxResults.valid_files ?? 'unknown'} / {syntaxResults.total_files ?? 'unknown'}
                       </Typography>
-                      {analysisData.results.analysis_results.syntax_analysis.syntax_errors.length > 0 && (
+                      {Array.isArray(syntaxResults.syntax_errors) && syntaxResults.syntax_errors.length > 0 && (
                         <Box sx={{ mt: 2 }}>
                           <Typography variant="subtitle2" color="error">Syntax Errors:</Typography>
-                          {analysisData.results.analysis_results.syntax_analysis.syntax_errors.map((error, index) => (
+                          {syntaxResults.syntax_errors.map((syntaxError, index) => (
                             <Typography key={index} variant="body2" color="error">
-                              {error.file}:{error.line} - {error.message}
+                              {syntaxError.file}:{syntaxError.line} - {syntaxError.message}
                             </Typography>
                           ))}
                         </Box>

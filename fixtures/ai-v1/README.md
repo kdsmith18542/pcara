@@ -1,0 +1,1 @@
+"# AI conformance fixtures\n\nRecorded provider responses for `crates/pcara-ai/tests/conformance.rs`.\nThese are synthetic fixtures served by a local loopback mock HTTP server; no\nlive API keys or external network calls are used.\n"

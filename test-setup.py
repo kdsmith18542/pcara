@@ -105,6 +105,51 @@ def test_analysis_start(auth_token, repository_id):
         print(f"❌ Analysis job creation test failed: {e}")
         return None
 
+
+def test_analysis_completion(auth_token, job_id, timeout=60):
+    """Poll until the analysis job completes; fail if it stays pending."""
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    deadline = time.monotonic() + timeout
+    last_status = None
+    last_progress = None
+    while time.monotonic() < deadline:
+        try:
+            response = requests.get(
+                f"http://localhost:8081/analysis/{job_id}",
+                headers=headers,
+                timeout=10,
+            )
+            if response.status_code == 200:
+                payload = response.json()
+                last_status = payload.get("status")
+                last_progress = payload.get("progress")
+                if last_status == "completed":
+                    print(
+                        f"✅ Analysis job {job_id} completed "
+                        f"(progress {last_progress})"
+                    )
+                    return True
+                if last_status == "failed":
+                    print(
+                        f"❌ Analysis job {job_id} failed: "
+                        f"{payload.get('error_message', 'no error message')}"
+                    )
+                    return False
+            else:
+                print(
+                    f"⚠️  Analysis status poll returned {response.status_code}: "
+                    f"{response.text}"
+                )
+        except Exception as exc:
+            print(f"⚠️  Analysis status poll error: {exc}")
+        time.sleep(2)
+
+    print(
+        f"❌ Analysis job {job_id} did not complete within {timeout}s "
+        f"(last status={last_status!r}, progress={last_progress!r})"
+    )
+    return False
+
 def main():
     print("🧪 PCARA Setup Test Suite")
     print("=" * 40)
@@ -145,12 +190,22 @@ def main():
     if not analysis_response:
         print("\n❌ Analysis job creation failed.")
         sys.exit(1)
-    
+
+    job_id = analysis_response.get("job_id")
+    if not job_id:
+        print("❌ No analysis job ID received")
+        sys.exit(1)
+
+    # Poll completion: a pending/lost job must fail the smoke test.
+    if not test_analysis_completion(auth_token, job_id):
+        print("\n❌ Analysis job did not complete. Check worker fan-out/logs.")
+        sys.exit(1)
+
     print("\n🎉 All tests passed! PCARA is working correctly.")
     print("\n📋 Test Results Summary:")
     print(f"   • User ID: {user_response.get('user', {}).get('id')}")
     print(f"   • Repository ID: {repository_id}")
-    print(f"   • Analysis Job ID: {analysis_response.get('job_id')}")
+    print(f"   • Analysis Job ID: {job_id}")
     
     print("\n🌐 You can now access PCARA at http://localhost:3001")
 

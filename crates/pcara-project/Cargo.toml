@@ -6,8 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Repository discovery, exclusions, hashing and VCS identity for PCARA."
+keywords = ["static-analysis", "polyglot", "git", "discovery"]
+categories = ["development-tools"]
 
 [dependencies]
+flate2.workspace = true
 ignore.workspace = true
 pcara-language.workspace = true
 pcara-semantic.workspace = true

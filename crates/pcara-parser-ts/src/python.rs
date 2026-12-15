@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pcara_language::{Parser, SourceFile};
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, Reference, Resolution, Symbol,
-    SymbolKind,
+    stable_id, BindingKind, Dependency, DependencyKind, Evidence, ImportBinding, ParseIssue,
+    Reference, Resolution, Symbol, SymbolKind,
 };
 use tree_sitter::Node;
 
@@ -61,6 +61,7 @@ impl Parser for PythonParser {
             &module,
             None,
             root,
+            file.content,
             None,
             None,
             0,
@@ -82,7 +83,7 @@ impl Parser for PythonParser {
         visit_children(&root, &mut context, Scope::Module, None, &[]);
         if context.depth_exceeded {
             issues.push(ParseIssue {
-                range: range_of(root),
+                range: range_of(root, file.content),
                 message: format!(
                     "source nesting exceeds the safe analysis depth ({MAX_AST_DEPTH}); deeper constructs were not analysed"
                 ),
@@ -210,6 +211,7 @@ fn visit_class(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         None,
         ordinal,
@@ -267,6 +269,7 @@ fn visit_function(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         None,
         ordinal,
@@ -333,6 +336,7 @@ fn visit_assignment(
         &qualified,
         parent_id.map(str::to_string),
         left,
+        context.content,
         signature,
         None,
         ordinal,
@@ -347,49 +351,116 @@ fn visit_import(node: &Node<'_>, context: &mut Context<'_>) {
     let mut cursor = node.walk();
     let mut found = false;
     for child in node.named_children(&mut cursor) {
-        let target = match child.kind() {
-            "dotted_name" => text_of(child, context.content).map(str::to_string),
-            "aliased_import" => child
-                .child_by_field_name("name")
-                .and_then(|name| text_of(name, context.content))
-                .map(str::to_string),
+        let parsed = match child.kind() {
+            "dotted_name" => text_of(child, context.content).map(|target| {
+                let local = target.split('.').next().unwrap_or(target);
+                (
+                    target.to_string(),
+                    vec![ImportBinding::new(target, local, BindingKind::Module)],
+                )
+            }),
+            "aliased_import" => {
+                let target = child
+                    .child_by_field_name("name")
+                    .and_then(|name| text_of(name, context.content))
+                    .map(str::to_string);
+                let alias = child
+                    .child_by_field_name("alias")
+                    .and_then(|alias| text_of(alias, context.content))
+                    .map(str::to_string);
+                target.map(|target| {
+                    let local = alias
+                        .unwrap_or_else(|| target.split('.').next().unwrap_or(&target).to_string());
+                    (
+                        target.clone(),
+                        vec![ImportBinding::new(target, local, BindingKind::Module)],
+                    )
+                })
+            }
             _ => None,
         };
-        if let Some(target) = target {
-            push_import(context, &target, DependencyKind::Import, *node);
+        if let Some((target, bindings)) = parsed {
+            push_import(context, &target, DependencyKind::Import, *node, bindings);
             found = true;
         }
     }
     if !found {
         if let Some(text) = text_of(*node, context.content) {
             if let Some(target) = text.trim().strip_prefix("import ") {
-                push_import(context, target.trim(), DependencyKind::Import, *node);
+                let target = target.trim();
+                let local = target.split('.').next().unwrap_or(target);
+                push_import(
+                    context,
+                    target,
+                    DependencyKind::Import,
+                    *node,
+                    vec![ImportBinding::new(target, local, BindingKind::Module)],
+                );
             }
         }
     }
 }
 
 fn visit_from_import(node: &Node<'_>, context: &mut Context<'_>) {
-    let target = node
-        .child_by_field_name("module_name")
-        .and_then(|module| text_of(module, context.content))
-        .or_else(|| {
-            let mut cursor = node.walk();
-            let found = node.named_children(&mut cursor).find_map(|child| {
-                if matches!(child.kind(), "dotted_name" | "relative_import") {
-                    text_of(child, context.content)
-                } else {
-                    None
+    let module_node = node.child_by_field_name("module_name").or_else(|| {
+        let mut cursor = node.walk();
+        let found = node
+            .named_children(&mut cursor)
+            .find(|child| matches!(child.kind(), "dotted_name" | "relative_import"));
+        found
+    });
+    let Some(module_node) = module_node else {
+        return;
+    };
+    let Some(target) = text_of(module_node, context.content) else {
+        return;
+    };
+    let mut bindings = Vec::new();
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        if child.start_byte() == module_node.start_byte()
+            && child.end_byte() == module_node.end_byte()
+        {
+            continue;
+        }
+        match child.kind() {
+            "wildcard_import" => {
+                bindings.push(ImportBinding::new("*", "*", BindingKind::Wildcard));
+            }
+            "dotted_name" => {
+                if let Some(name) = text_of(child, context.content) {
+                    let local = name.split('.').next().unwrap_or(name);
+                    bindings.push(ImportBinding::new(name, local, BindingKind::Named));
                 }
-            });
-            found
-        });
-    if let Some(target) = target {
-        push_import(context, target, DependencyKind::Import, *node);
+            }
+            "aliased_import" => {
+                let name = child
+                    .child_by_field_name("name")
+                    .and_then(|name| text_of(name, context.content));
+                let alias = child
+                    .child_by_field_name("alias")
+                    .and_then(|alias| text_of(alias, context.content));
+                if let Some(name) = name {
+                    let local = alias.unwrap_or_else(|| name.split('.').next().unwrap_or(name));
+                    bindings.push(ImportBinding::new(name, local, BindingKind::Named));
+                }
+            }
+            _ => {}
+        }
     }
+    if bindings.is_empty() {
+        bindings.push(ImportBinding::new(target, target, BindingKind::Module));
+    }
+    push_import(context, target, DependencyKind::Import, *node, bindings);
 }
 
-fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, node: Node<'_>) {
+fn push_import(
+    context: &mut Context<'_>,
+    target: &str,
+    kind: DependencyKind,
+    node: Node<'_>,
+    bindings: Vec<ImportBinding>,
+) {
     let key = (target.to_string(), node.start_byte());
     if !context.seen_imports.insert(key) {
         return;
@@ -406,6 +477,8 @@ fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, no
         target,
         kind,
         node,
+        context.content,
+        bindings,
         ordinal,
     ));
 }
@@ -422,6 +495,13 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         .iter()
         .find(|symbol| symbol.kind == SymbolKind::Module)
         .map(|symbol| symbol.symbol_id.clone());
+    let import_locals: BTreeSet<String> = context
+        .imports
+        .iter()
+        .flat_map(|dependency| dependency.bindings.iter())
+        .filter(|binding| binding.local != "*")
+        .map(|binding| binding.local.clone())
+        .collect();
 
     let mut references = Vec::new();
     let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -429,6 +509,7 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         root,
         context,
         &by_name,
+        &import_locals,
         module_symbol.as_deref(),
         &mut references,
         &mut name_counts,
@@ -437,10 +518,12 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
     references
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk_reference_nodes(
     node: &Node<'_>,
     context: &Context<'_>,
     by_name: &BTreeMap<String, Vec<&Symbol>>,
+    import_locals: &BTreeSet<String>,
     module_symbol: Option<&str>,
     references: &mut Vec<Reference>,
     name_counts: &mut BTreeMap<String, usize>,
@@ -451,24 +534,39 @@ fn walk_reference_nodes(
     }
     if node.kind() == "identifier" && is_reference_identifier(node, context) {
         if let Some(name) = text_of(*node, context.content) {
-            if let Some(targets) = by_name.get(name) {
-                if targets.len() == 1 {
-                    let target = targets[0];
-                    let from = enclosing_symbol(node, context).or(module_symbol);
-                    let count = name_counts.entry(name.to_string()).or_insert(0);
-                    let ordinal = *count;
-                    *count += 1;
-                    references.push(Reference {
-                        reference_id: reference_id(context.path, name, ordinal),
-                        file_id: context.file_id.to_string(),
-                        from_symbol_id: from.map(str::to_string),
-                        target_symbol_id: Some(target.symbol_id.clone()),
-                        name: name.to_string(),
-                        range: range_of(*node),
-                        resolution: Resolution::Heuristic,
-                        evidence: Evidence::tree_sitter("tree-sitter-python", "0.25.0"),
-                    });
-                }
+            let from = enclosing_symbol(node, context).or(module_symbol);
+            let same_file_target = by_name
+                .get(name)
+                .filter(|targets| targets.len() == 1)
+                .map(|targets| targets[0]);
+            if let Some(target) = same_file_target {
+                let count = name_counts.entry(name.to_string()).or_insert(0);
+                let ordinal = *count;
+                *count += 1;
+                references.push(Reference {
+                    reference_id: reference_id(context.path, name, ordinal),
+                    file_id: context.file_id.to_string(),
+                    from_symbol_id: from.map(str::to_string),
+                    target_symbol_id: Some(target.symbol_id.clone()),
+                    name: name.to_string(),
+                    range: range_of(*node, context.content),
+                    resolution: Resolution::Heuristic,
+                    evidence: Evidence::tree_sitter("tree-sitter-python", "0.25.0"),
+                });
+            } else if import_locals.contains(name) {
+                let count = name_counts.entry(name.to_string()).or_insert(0);
+                let ordinal = *count;
+                *count += 1;
+                references.push(Reference {
+                    reference_id: reference_id(context.path, name, ordinal),
+                    file_id: context.file_id.to_string(),
+                    from_symbol_id: from.map(str::to_string),
+                    target_symbol_id: None,
+                    name: name.to_string(),
+                    range: range_of(*node, context.content),
+                    resolution: Resolution::Unresolved,
+                    evidence: Evidence::tree_sitter("tree-sitter-python", "0.25.0"),
+                });
             }
         }
     }
@@ -478,6 +576,7 @@ fn walk_reference_nodes(
             &child,
             context,
             by_name,
+            import_locals,
             module_symbol,
             references,
             name_counts,
@@ -572,6 +671,75 @@ mod tests {
             .collect();
         assert!(targets.contains(&"os"));
         assert!(targets.contains(&".models"));
+        let from_models = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == ".models")
+            .expect("relative import");
+        assert_eq!(from_models.bindings.len(), 1);
+        assert!(from_models
+            .bindings
+            .iter()
+            .any(|binding| binding.imported == "User" && binding.local == "User"));
+    }
+
+    #[test]
+    fn preserves_aliases_wildcards_and_dotted_imports() {
+        let output = parse(
+            "import os.path as osp\nfrom .models import User as Person, Team\nfrom . import helpers\nfrom pkg import *\n",
+        );
+        assert_eq!(output.imports.len(), 4);
+        let osp = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == "os.path")
+            .expect("dotted import");
+        assert_eq!(osp.bindings[0].local, "osp");
+        let aliased = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == ".models")
+            .expect("aliased import");
+        assert!(aliased
+            .bindings
+            .iter()
+            .any(|binding| binding.imported == "User" && binding.local == "Person"));
+        let module = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == ".")
+            .expect("package import");
+        assert!(module
+            .bindings
+            .iter()
+            .any(|binding| binding.imported == "helpers" && binding.local == "helpers"));
+        let wildcard = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == "pkg")
+            .expect("wildcard import");
+        assert!(wildcard
+            .bindings
+            .iter()
+            .any(|binding| binding.imported == "*" && binding.local == "*"));
+    }
+
+    #[test]
+    fn uses_character_columns_for_unicode_symbols() {
+        let output = parse("value = \"😀\"\nvariable = 1\n");
+        let variable = output
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name == "variable")
+            .expect("variable symbol");
+        assert_eq!(variable.range.start_column, 1);
+        let line_two = parse("x = \"😀\"; y = 1\n");
+        let y = line_two
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name == "y")
+            .expect("y symbol");
+        assert_eq!(y.range.start_column, 10);
     }
 
     #[test]

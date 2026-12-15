@@ -1,0 +1,20 @@
+{
+  "id": "gen-cost",
+  "model": "vendor/model-a-2026-12",
+  "provider": "UpstreamProvider",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Costly answer."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 100,
+    "completion_tokens": 50,
+    "cost": 0.006
+  }
+}

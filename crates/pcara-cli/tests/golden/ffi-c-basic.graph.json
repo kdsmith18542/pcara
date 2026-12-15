@@ -1,0 +1,487 @@
+{
+  "edges": [
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:2c3487c4061aa9a4acf5c3128e0ae8d18434ce4e8e25199fbc617e641b50cb0e",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "unresolved",
+      "source": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "target": "module:sha256:1357fa834bdb06b9d914deacf8337fface198f3a71e4e175dcdc5d8130df4b2e"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5e834f3f7debf3083428fb8274aa2c45769321730a8203fb2c7e9c71bd5d557f",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "target": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:4d91d7ef04e47d1b2ebeafabc591e33c250c57034992b80150884fd374ca1a94",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "target": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:661a55eda51413cf8d6d80f8022b2f201b1df67e45b9c5963457c9819d06f622",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "target": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5102e9a9c0d10bda75e476a4356e300ec38ca596e2d6696da400f9b6624201cf",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "rust-extern-c",
+            "symbol": "pcara_add"
+          },
+          "file_path": "rust/consumer.rs",
+          "method": "rust-extern-c",
+          "parser": "rust-extern-c",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 53,
+            "end_column": 41,
+            "end_line": 2,
+            "start_byte": 13,
+            "start_column": 1,
+            "start_line": 2
+          }
+        }
+      ],
+      "kind": "calls_route",
+      "resolution": "resolved",
+      "source": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "target": "route:sha256:fdc86d092f6f6ee57f7f2434148abd73b7da2d6fc46291aecb83e58e97a13559"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:a906bd234f5e37fe3361c14b7357b9252cd7a967bfbe754aa514747ebc5ca157",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "rust-extern-c",
+            "symbol": "pcara_add"
+          },
+          "file_path": "rust/consumer.rs",
+          "method": "rust-extern-c",
+          "parser": "rust-extern-c",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 53,
+            "end_column": 41,
+            "end_line": 2,
+            "start_byte": 13,
+            "start_column": 1,
+            "start_line": 2
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "target": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5a0bc1087c74b1ae6b1e44488853e28f7b547af065c3b35ada14b8730975b546",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "python-ctypes-cffi",
+            "symbol": "pcara_add"
+          },
+          "file_path": "python/bindings.py",
+          "method": "python-ctypes-cffi",
+          "parser": "python-ctypes-cffi",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 103,
+            "end_column": 54,
+            "end_line": 4,
+            "start_byte": 50,
+            "start_column": 1,
+            "start_line": 4
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "target": "route:sha256:fdc86d092f6f6ee57f7f2434148abd73b7da2d6fc46291aecb83e58e97a13559"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:83c7fd10b1c3f31188a9c29ffb87e30a0041b62462a9acb0698559bfdf07c367",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "rust-extern-c",
+            "symbol": "pcara_add"
+          },
+          "file_path": "rust/consumer.rs",
+          "method": "rust-extern-c",
+          "parser": "rust-extern-c",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 53,
+            "end_column": 41,
+            "end_line": 2,
+            "start_byte": 13,
+            "start_column": 1,
+            "start_line": 2
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "target": "route:sha256:fdc86d092f6f6ee57f7f2434148abd73b7da2d6fc46291aecb83e58e97a13559"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f416a303c0b8d7a1af6043251ec57d2e8273e1e4153995aaba452e481b944ec4",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "python-ctypes-cffi",
+            "symbol": "pcara_add"
+          },
+          "file_path": "python/bindings.py",
+          "method": "python-ctypes-cffi",
+          "parser": "python-ctypes-cffi",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 103,
+            "end_column": 54,
+            "end_line": 4,
+            "start_byte": 50,
+            "start_column": 1,
+            "start_line": 4
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "target": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:cc9fd06d403be97b9969884c3511c4097539e6a9aa1484b616d03ce63a0a6470",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f",
+      "target": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:0b5c3402f394f7e748298a87c2baa3ba1ffaa24506736275671410f185482c1d",
+      "evidence": [
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "method": "c-header",
+          "parser": "c-header",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "python-ctypes-cffi",
+            "symbol": "pcara_add"
+          },
+          "file_path": "python/bindings.py",
+          "method": "python-ctypes-cffi",
+          "parser": "python-ctypes-cffi",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 103,
+            "end_column": 54,
+            "end_line": 4,
+            "start_byte": 50,
+            "start_column": 1,
+            "start_line": 4
+          }
+        }
+      ],
+      "kind": "calls_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "target": "route:sha256:fdc86d092f6f6ee57f7f2434148abd73b7da2d6fc46291aecb83e58e97a13559"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:90148fc51a509badcccd72eba463d79590aaea65adeab0872bcd406c00cea4ef",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "target": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:e698b7016333d6c79190971f7225c98d03ce9c361ac8c72e0b5d53b9ad90733f",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "target": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "native/math.h",
+      "language": null,
+      "node_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "path": "native/math.h",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "python/bindings.py",
+      "language": "python",
+      "node_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "path": "python/bindings.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "rust/consumer.rs",
+      "language": null,
+      "node_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "path": "rust/consumer.rs",
+      "symbol_kind": null
+    },
+    {
+      "external": true,
+      "kind": "module",
+      "label": "ctypes",
+      "language": "python",
+      "node_id": "module:sha256:1357fa834bdb06b9d914deacf8337fface198f3a71e4e175dcdc5d8130df4b2e",
+      "path": null,
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "route",
+      "label": "* pcara_add",
+      "language": null,
+      "node_id": "route:sha256:fdc86d092f6f6ee57f7f2434148abd73b7da2d6fc46291aecb83e58e97a13559",
+      "path": "native/math.h",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "python.bindings",
+      "language": "python",
+      "node_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "path": "python/bindings.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "python.bindings.add",
+      "language": "python",
+      "node_id": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f",
+      "path": "python/bindings.py",
+      "symbol_kind": "function"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "python.bindings.lib",
+      "language": "python",
+      "node_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc",
+      "path": "python/bindings.py",
+      "symbol_kind": "variable"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:25ec094223ffc76c65890dbf2cf45e3497a72b6f24dd5d1b0ced0a7b3d14d833"
+}

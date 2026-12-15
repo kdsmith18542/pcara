@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to the PCARA engine and legacy v1 stack are recorded here.
+The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-schemas.md`.
+
+## [Unreleased]
+
+### Added — P3-05 (2026-12-15)
+- Added optional `pcara-ai` crate with `ModelProvider`/`EmbeddingProvider` interfaces, offline-by-default configuration, OpenRouter/Gemini/local OpenAI-compatible adapters, restrictive data-class egress policy, secret redaction, per-call request records (including denials/failures), per-run token/cost budget caps, structured-output schema validation and bounded 429/5xx retries.
+- Added loopback recorded-fixture conformance tests (8) and offline `pcara ai status [--json]` CLI command; `docs/P3-AI.md`.
+
+### Added — P3-04 (2026-12-15)
+- Added SARIF 2.1.0 importer/exporter in `pcara-analyzers::sarif`: normalized findings with preserved candidate/validated/namespaced status, severity/confidence, locations, tool/version provenance, logical-location graph entities, deterministic IDs, path traversal/version/region rejection and skipped-location diagnostics.
+- Added SARIF import/export CLI commands, fixtures under `fixtures/sarif-v2.1/`, round-trip tests and `docs/P3-SARIF.md`.
+
+### Added — P3-03 (2026-12-15)
+- Added `pcara-analyzers` crate porting all five legacy v1 Python analyzer analysis types onto Tree-sitter, emitting schema-valid normalized findings, diagnostics and provenance-bearing dependency edges.
+- Added live parity fixture/test comparing the Rust port with the original Python analyzer (`fixtures/v1-python-parity`, `crates/pcara-analyzers/tests/parity.rs`).
+- Added `pcara analyze-v1 <path> --json` CLI command using the scanned snapshot ID for finding provenance.
+
+### Added — Phase 3 start (2026-12-15)
+- Published `finding`, `extension-manifest`, `artifact`, `event` and `extension-protocol` schemas v1.0.0 plus `registry.json`; `pcara schemas` now writes the full registry and CI diffs all schema mirrors.
+- Added compatibility fixtures under `fixtures/contracts-v1/` with schema mutation tests.
+- Added `pcara-extension`: manifest policy validation, wire protocol validation, finding/snapshot/extension provenance checks, and a bounded external process adapter (cleared environment, isolated workdir, timeout, cancellation, stdout/stderr limits, malformed/invalid/failed output rejection) with an 8-test recorded Python-adapter conformance suite.
+- Added `pcara extension validate` and `pcara extension run` CLI commands.
+
+### Added — 2026-12-15
+- G2 real-repository corpus (`fastapi-template`, `otel-demo`) and reproducible evaluator (`scripts/g2_corpus.py`); G2 passed with P=R=1.000 on 23 HTTP and 10 gRPC confirmed bridges and documented known misses (`docs/G2-CORPUS.md`).
+- Bridge extractor calibration: FastAPI `APIRouter(prefix=...)`/`include_router` composition, multi-line decorators, generated `@hey-api/openapi-ts` SDK clients, compact protobuf RPC syntax, generated `protobufPackage` import resolution.
+- Quality gates: `deny.toml`, 4 fuzz targets, deterministic small/medium/large benchmark with wall/RSS budgets (`docs/BENCHMARK.md`), coverage job, CI install smoke test.
+- Legacy v1: per-language job fan-out/aggregation with retries, DLQ, recovery and Redis-failure rollback; safe HTTPS clone helper with limits/redaction; Alembic baseline migration with indexes; hash-pinned lockfiles, `pip-audit` clean, v1 CycloneDX SBOM; Compose non-root/read-only/limits/Redis auth hardening; passive analyzer workers.
+- Crate packaging metadata and package-local schema copies for all 10 crates.
+
+### Fixed — 2026-12-15
+- Updated `serde_json` to 1.0.157 and `rusqlite` to 0.44 (`libsqlite3-sys` 0.41), clearing four RustSec advisories.
+- Removed build-tool execution of cloned repositories from legacy JavaScript/C#/Go/Java analyzers. — 2026-12-14
+
+### Schema and snapshot contract (`0.2.0`)
+
+- Snapshot/graph schema `0.2.0` adds repository `origin`, `commit_sha` and
+  `tree_hash` (credential-redacted origin, loose-object tree hash, subdirectory
+  Git discovery), `inventory.completeness`, `artifacts` digests,
+  `analysis.parser_versions`, import bindings and evidence-backed `bridges`.
+- `snapshot_id` now covers scan policy and parser/grammar versions; canonical
+  JSON sorts object keys.
+- Graph adds `route` nodes and `defines_route`, `calls_route`, `bridges_to`
+  edges. Evidence objects accept optional `file_path`, `range`, `facts`.
+- See `docs/SNAPSHOT-0.2-MIGRATION.md`.
+
+### Engine
+
+- P1-02: Python/TypeScript import bindings and cross-file symbol resolution;
+  unresolved references stay visible.
+- P1-03: scan-derived capability tiers; `pcara languages` reports imports and
+  bridges.
+- P1-04: hardened validator including cross-artifact snapshot/graph checks and
+  pair validation (`pcara validate <export-dir>`).
+- P1-06: Unicode character columns, full-file NUL detection, CRLF/BOM coverage.
+- P1-08: JSONL snapshot/graph exports, DOT, GraphML, Markdown report and
+  `pcara compare`.
+- P1-09: `pcara-store` SQLite workspace and content-addressed artifacts;
+  `pcara scan --workspace`, `pcara workspace inspect|verify|backup|export`.
+- P2-01/P2-02/P2-03/P2-04: evidence-backed HTTP/OpenAPI, Protobuf/gRPC and
+  C-ABI FFI bridge extractors; confirmed vs candidate states.
+- P2-05: read-only graph queries (`pcara query`) and reverse impact traversal
+  (`pcara impact`).
+- P2-06: incremental parser cache keyed by path/content hash/language/parser/
+  engine version; `--no-cache`; cache inspection counts; mutation equivalence
+  tests.
+- R-02: `pcara schemas --output <dir>` and drift-checked schema publishing;
+  release workflow packages the binary with schemas.
+- Release hygiene: `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `NOTICE`,
+  `THIRD_PARTY.md`, `sbom.cdx.json`, and `.github/workflows/release.yml`.
+
+### Legacy v1 (migration material)
+
+- V1-01: removed mock fallbacks and unsupported language choices from the
+  React UI; errors and unknown states are surfaced.
+- V1-04: RAG disabled by default; no request-path model load; endpoint
+  documented as disabled until an egress/provider layer exists.
+- V1-06: `test-setup.py` polls analysis completion and fails on pending jobs.
+- V1-09: frontend API default matches the v1 Compose port and stale feature
+  claims were corrected.
+
+## [0.1.0] — 2026-12-05
+
+- Phase 0 audit and ADR pack (`ADR-0001`…`ADR-0006`, `ADR-0010`).
+- Phase 1 Rust vertical slice: Python and TypeScript/TSX Tree-sitter parsing,
+  normalized snapshot/graph exports, CLI `scan`, `languages`, `validate`,
+  `doctor`, golden fixtures, CI.
+- Legacy v1 stack gated behind the `legacy` Compose profile; Docker socket
+  removed; JWT secret fail-closed.

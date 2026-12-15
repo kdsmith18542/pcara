@@ -1,113 +1,73 @@
-import redis
-import json
-import os
-import shutil
 import logging
-import subprocess
-from datetime import datetime
-from javascript_analyzer import JavaScriptAnalyzer
-from database_client import DatabaseClient
+import os
+import sys
+from pathlib import Path
 
-# Configure logging
+import redis
+
+SERVICES_DIR = Path(__file__).resolve().parents[2]
+if str(SERVICES_DIR) not in sys.path:
+    sys.path.insert(0, str(SERVICES_DIR))
+
+from common.job_coordination import complete_component, queue_name
+from common.repo_clone import cleanup_repository, clone_repository, redact_text
+from common.worker_runtime import run_consumer
+from database_client import DatabaseClient
+from javascript_analyzer import JavaScriptAnalyzer
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
 
 class JavaScriptAnalysisWorker:
     def __init__(self):
         self.redis_client = redis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"))
         self.db_client = DatabaseClient()
         self.analyzer = JavaScriptAnalyzer()
-        self.temp_dir = "/tmp/repos"
-        
-        # Ensure temp directory exists
+        self.temp_dir = os.getenv("PCARA_REPO_TMP_DIR", "/tmp/repos")
         os.makedirs(self.temp_dir, exist_ok=True)
-    
+
     def run(self):
-        """Main worker loop"""
         logger.info("JavaScript analyzer worker starting...")
-        
-        while True:
-            try:
-                # Wait for job from Redis queue
-                job_data = self.redis_client.brpop("analysis_queue", timeout=10)
-                
-                if job_data:
-                    job_info = json.loads(job_data[1])
-                    self.process_job(job_info)
-                    
-            except KeyboardInterrupt:
-                logger.info("Worker shutting down...")
-                break
-            except Exception as e:
-                logger.error(f"Error in worker loop: {e}")
-    
+        run_consumer(
+            self.redis_client,
+            queue_name("javascript"),
+            self.process_job,
+            self.db_client,
+        )
+
     def process_job(self, job_info):
-        """Process a single analysis job"""
         job_id = job_info["job_id"]
         repository_url = job_info["repository_url"]
         languages = job_info["languages"]
-        analysis_types = job_info["analysis_types"]
-        
-        logger.info(f"Processing job {job_id} for repository {repository_url}")
-        
-        # Check if this worker can handle the requested languages
-        if not any(lang in languages for lang in ["javascript", "typescript", "js", "ts"]):
-            logger.info(f"Job {job_id} does not require JavaScript/TypeScript analysis, skipping")
-            return
-        
+        analysis_types = job_info.get("analysis_types", [])
+        repo_path = None
+        logger.info(
+            "Processing job %s for repository %s",
+            job_id,
+            redact_text(repository_url),
+        )
         try:
-            # Update job status to running
             self.db_client.update_job_status(job_id, "running", 10)
-            
-            # Clone repository
-            repo_path = self.clone_repository(repository_url, job_id)
+            repo_path = clone_repository(repository_url, job_id, self.temp_dir)
             self.db_client.update_job_status(job_id, "running", 30)
-            
-            # Analyze JavaScript/TypeScript code
-            analysis_results = self.analyzer.analyze_repository(
-                repo_path, analysis_types
-            )
+            analysis_results = self.analyzer.analyze_repository(repo_path, analysis_types)
             self.db_client.update_job_status(job_id, "running", 80)
-            
-            # Store results
             self.store_results(job_id, analysis_results)
-            self.db_client.update_job_status(job_id, "completed", 100, analysis_results)
-            
-            logger.info(f"Job {job_id} completed successfully")
-            
-        except Exception as e:
-            logger.error(f"Error processing job {job_id}: {e}")
-            self.db_client.update_job_status(job_id, "failed", error_message=str(e))
-        
+            status = complete_component(
+                self.redis_client,
+                self.db_client,
+                job_id=job_id,
+                component="javascript",
+                results=analysis_results,
+            )
+            logger.info("Job %s component javascript finished with job status %s", job_id, status)
         finally:
-            # Cleanup
-            self.cleanup_repository(job_id)
-    
-    def clone_repository(self, repository_url, job_id):
-        """Clone repository to temporary directory"""
-        from git import Repo
-        
-        repo_path = os.path.join(self.temp_dir, f"repo_{job_id}")
-        
-        # Remove if exists
-        if os.path.exists(repo_path):
-            shutil.rmtree(repo_path)
-        
-        # Clone repository
-        Repo.clone_from(repository_url, repo_path)
-        
-        return repo_path
-    
+            cleanup_repository(repo_path, self.temp_dir)
+
     def store_results(self, job_id, analysis_results):
-        """Store analysis results in database"""
         self.db_client.store_analysis_results(job_id, analysis_results)
-    
-    def cleanup_repository(self, job_id):
-        """Remove cloned repository"""
-        repo_path = os.path.join(self.temp_dir, f"repo_{job_id}")
-        if os.path.exists(repo_path):
-            shutil.rmtree(repo_path)
-            logger.info(f"Cleaned up repository for job {job_id}")
+
 
 if __name__ == "__main__":
     worker = JavaScriptAnalysisWorker()

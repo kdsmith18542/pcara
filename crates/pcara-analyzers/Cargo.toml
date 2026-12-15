@@ -1,0 +1,23 @@
+[package]
+name = "pcara-analyzers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "First-party PCARA analyzer ports and normalized finding adapters."
+keywords = ["static-analysis", "polyglot", "python", "analyzer"]
+categories = ["development-tools"]
+
+[dependencies]
+pcara-export.workspace = true
+pcara-semantic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tree-sitter.workspace = true
+tree-sitter-python.workspace = true
+
+[lints]
+workspace = true

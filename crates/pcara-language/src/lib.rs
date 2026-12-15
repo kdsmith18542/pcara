@@ -9,6 +9,7 @@ use pcara_semantic::{
     Capability, CapabilityStatus, Dependency, GrammarInfo, LanguageCapability, ParseIssue,
     ParseStatus, Reference, SourceRange, Symbol,
 };
+use serde::{Deserialize, Serialize};
 
 /// A language known to the Phase 1 engine.
 #[derive(Clone, Copy, Debug)]
@@ -150,7 +151,7 @@ pub struct SourceFile<'a> {
 }
 
 /// Parser output before the engine attaches file-level state.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ParseOutput {
     pub symbols: Vec<Symbol>,
     pub imports: Vec<Dependency>,
@@ -177,6 +178,24 @@ impl ParseOutput {
             ..Self::default()
         }
     }
+}
+
+/// Key for a cached file parse. Includes path, exact content hash, language,
+/// parser/grammar version and engine version so changed inputs invalidate.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ParseCacheKey {
+    pub path: String,
+    pub content_sha256: String,
+    pub language_id: String,
+    pub parser_version: String,
+    pub engine_version: String,
+}
+
+/// Optional incremental parse cache. Implementations must only reuse a parse
+/// when every key input matches; they must never return stale facts.
+pub trait ParseCache {
+    fn get(&mut self, key: &ParseCacheKey) -> Option<ParseOutput>;
+    fn put(&mut self, key: ParseCacheKey, output: &ParseOutput);
 }
 
 /// A syntax/declaration extractor. Implementations must be pure: no network,

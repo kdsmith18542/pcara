@@ -69,23 +69,36 @@ should not be used to re-estimate Phase 2 without the bridge work.
 5. SQLite workspace and graph queries are Phase 2.
 6. Perf evidence is one small self-scan; no medium/large corpus or budget yet.
 
-## G2 — not started
+## G2 — Phase 2 bridge graph
 
-Phase 2 may begin now that G1 is recorded as passed.
+**Decision: PASSED (2026-12-15), with the corpus limitations recorded in
+[`G2-CORPUS.md`](G2-CORPUS.md).**
 
-- evidence-backed HTTP/OpenAPI and Protobuf/C-ABI bridges;
-- confirmed vs candidate distinction;
-- graph query/impact and snapshot diff/incremental equivalence;
-- at least two real open-source polyglot repositories;
-- measured precision/recall and known misses.
+| G2 requirement | Evidence | Status |
+|---|---|---|
+| Evidence-backed HTTP/OpenAPI, Protobuf/gRPC and C-ABI FFI bridges | `pcara-bridges` + fixtures `http-openapi`, `grpc-basic`, `ffi-c-basic`; 95 workspace tests | Met |
+| Confirmed vs candidate distinction | ADR-0007 state rules; validator multiplicity checks; 22 path-only candidates on `fastapi-template` kept tentative | Met |
+| Graph query/impact | `pcara query` / `pcara impact`; graph unit + CLI deterministic tests | Met |
+| Snapshot diff / incremental equivalence | `pcara compare`; SQLite parse cache warm/no-cache mutation tests | Met |
+| At least two real open-source polyglot repositories | Pinned `fastapi-template` `a79cf1c` and `otel-demo` `59dae12`; `scripts/g2_corpus.py` | Met |
+| Reproducible commands, measured precision/recall, known misses | `docs/G2-CORPUS.md`: HTTP 23/23 confirmed, P=1.000 R=1.000; gRPC 10/10 confirmed, P=1.000 R=1.000; misses/limits listed | Met |
 
-No Phase 2 code has been started.
+Corpus calibration also exposed real-world extractor gaps that were fixed:
+FastAPI router prefix/include composition across files, multi-line decorators,
+generated `@hey-api/openapi-ts` SDK calls, compact `rpc Name(Request)` syntax,
+and generated TypeScript `protobufPackage` imports. The corpus result is
+explicitly scoped to two pinned repositories; FFI is fixture-verified, not yet
+calibrated on a real C/Python/Rust corpus. Message-queue, shared-config,
+generated-code adapters and YAML OpenAPI parsing remain open backlog items.
 
 ## Conditions and follow-ups
 
 1. ~~Push the committed branch and make the CI run green.~~ Done:
    https://github.com/kdsmith18542/pcara/actions/runs/47562189644
 2. ~~Publish the workflow/run URL in this document.~~ Done above.
-3. Complete R-03 (NOTICE/SBOM) before any public binary release.
+3. ~~Complete R-03 (NOTICE/SBOM) before any public binary release.~~ Done
+   2026-12-14 (`NOTICE`, `THIRD_PARTY.md`, `sbom.cdx.json`).
 4. Re-verify the five OpenRouter items before implementing any AI adapter.
 5. Phase 2 starts with the bridge/identity ADR and schema 0.2, not extractors.
+6. Phase 4–9 remain gated; G2 unlocks Phase 3 integration work, not hosted or
+   exploratory product phases.

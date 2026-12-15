@@ -1,0 +1,1223 @@
+{
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-python",
+        "grammar_version": "0.25.0",
+        "language_id": "python",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      {
+        "grammar": "tree-sitter-typescript",
+        "grammar_version": "0.23.2",
+        "language_id": "typescript",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "d8e63da26f3885803198e7ab5931739b44af0fce4917222522c360709232a457",
+    "graph_sha256": "sha256:383e5214cd9ba0093c29b127e085e676896c54fbcdfa40c6d848ef563688a017"
+  },
+  "bridges": [
+    {
+      "bridge_id": "bridge:sha256:0b7da983360354a934a8f98c029bb9ba9626aa791d0f5c91a71bea95e20c00b7",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "get_order",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 77,
+            "end_column": 31,
+            "end_line": 6,
+            "start_byte": 47,
+            "start_column": 1,
+            "start_line": 6
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "normalized_path": "/orders/{param}",
+            "openapi_version": "3.0.3",
+            "operation_id": "getOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 127,
+            "end_column": 24,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "GET",
+        "range": {
+          "end_byte": 127,
+          "end_column": 24,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders/{order_id}"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "GET",
+        "range": {
+          "end_byte": 77,
+          "end_column": 31,
+          "end_line": 6,
+          "start_byte": 47,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:fdebd370014d4bf07737781472178b8553147c8d9779a387d1f181761c353be9",
+        "target": "/orders/{order_id}"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:35405e3d919d42bc4dc1b4f0edc974cb4729a46dbb8172611e282fd93dfb8532",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "create_order",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 166,
+            "end_column": 21,
+            "end_line": 11,
+            "start_byte": 146,
+            "start_column": 1,
+            "start_line": 11
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "POST",
+        "range": {
+          "end_byte": 166,
+          "end_column": 21,
+          "end_line": 11,
+          "start_byte": 146,
+          "start_column": 1,
+          "start_line": 11
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:4323a8de85d8651b883310f225a4c67138d02fdc8dabfcbd7eb3563aabd3033e",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "axios",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 200,
+            "end_column": 38,
+            "end_line": 6,
+            "start_byte": 163,
+            "start_column": 1,
+            "start_line": 6
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "POST",
+        "range": {
+          "end_byte": 200,
+          "end_column": 38,
+          "end_line": 6,
+          "start_byte": 163,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:bd810081c9bd45035cdb68da268bd1b325c26e61334daa7e361039d1be377c4b",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:4d9e1133f348677951b32a755412affaaabcd560c135561e83bcde9f6fb30b96",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "get_order",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 77,
+            "end_column": 31,
+            "end_line": 6,
+            "start_byte": 47,
+            "start_column": 1,
+            "start_line": 6
+          }
+        },
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 96,
+            "end_column": 33,
+            "end_line": 2,
+            "start_byte": 64,
+            "start_column": 1,
+            "start_line": 2
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "GET",
+        "range": {
+          "end_byte": 77,
+          "end_column": 31,
+          "end_line": 6,
+          "start_byte": 47,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:fdebd370014d4bf07737781472178b8553147c8d9779a387d1f181761c353be9",
+        "target": "/orders/{order_id}"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 96,
+          "end_column": 33,
+          "end_line": 2,
+          "start_byte": 64,
+          "start_column": 1,
+          "start_line": 2
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+        "target": "/orders/{param}"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:6c5337f4611b3446bfcd9387b6848fb35abe8a802ac4fbde5652caae973b17d1",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders",
+            "relation": "path_match_method_mismatch",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 280,
+            "end_column": 27,
+            "end_line": 10,
+            "start_byte": 254,
+            "start_column": 1,
+            "start_line": 10
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "normalized_path": "/orders",
+            "openapi_version": "3.0.3",
+            "operation_id": "createOrder",
+            "relation": "path_match_method_mismatch",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 116,
+            "end_column": 13,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "POST",
+        "range": {
+          "end_byte": 116,
+          "end_column": 13,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders"
+      },
+      "state": "candidate",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 280,
+          "end_column": 27,
+          "end_line": 10,
+          "start_byte": 254,
+          "start_column": 1,
+          "start_line": 10
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:ffc9851924a44fd238140ed3236eb222fb4ade66cdb35d4c57e91b3f1f1eb246",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:71c47307f28e8f9d17e49f2984026fe854f2a63fd4cd874973a657e0778456ff",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "create_order",
+            "normalized_path": "/orders",
+            "relation": "path_match_method_mismatch",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 166,
+            "end_column": 21,
+            "end_line": 11,
+            "start_byte": 146,
+            "start_column": 1,
+            "start_line": 11
+          }
+        },
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders",
+            "relation": "path_match_method_mismatch",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 280,
+            "end_column": 27,
+            "end_line": 10,
+            "start_byte": 254,
+            "start_column": 1,
+            "start_line": 10
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "POST",
+        "range": {
+          "end_byte": 166,
+          "end_column": 21,
+          "end_line": 11,
+          "start_byte": 146,
+          "start_column": 1,
+          "start_line": 11
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+        "target": "/orders"
+      },
+      "state": "candidate",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 280,
+          "end_column": 27,
+          "end_line": 10,
+          "start_byte": 254,
+          "start_column": 1,
+          "start_line": 10
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:ffc9851924a44fd238140ed3236eb222fb4ade66cdb35d4c57e91b3f1f1eb246",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:727b17e62920a30f9083f3239d9084df9a11fa7b956920441408043a242bd058",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "python-route-decorator",
+          "extractor_version": "1",
+          "facts": {
+            "handler": "create_order",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "python-route-decorator"
+          },
+          "file_path": "backend/app.py",
+          "range": {
+            "end_byte": 166,
+            "end_column": 21,
+            "end_line": 11,
+            "start_byte": 146,
+            "start_column": 1,
+            "start_line": 11
+          }
+        },
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "axios",
+            "normalized_path": "/orders",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 200,
+            "end_column": 38,
+            "end_line": 6,
+            "start_byte": 163,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+        "file_path": "backend/app.py",
+        "method": "POST",
+        "range": {
+          "end_byte": 166,
+          "end_column": 21,
+          "end_line": 11,
+          "start_byte": 146,
+          "start_column": 1,
+          "start_line": 11
+        },
+        "role": "server",
+        "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+        "target": "/orders"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "POST",
+        "range": {
+          "end_byte": 200,
+          "end_column": 38,
+          "end_line": 6,
+          "start_byte": 163,
+          "start_column": 1,
+          "start_line": 6
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:bd810081c9bd45035cdb68da268bd1b325c26e61334daa7e361039d1be377c4b",
+        "target": "/orders"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:ed0f2440623c2a2216bc8f27000ea766be8c0b290d1633443f652c067a57ef0e",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "typescript-http-client",
+          "extractor_version": "1",
+          "facts": {
+            "callee": "fetch",
+            "normalized_path": "/orders/{param}",
+            "relation": "method_and_path_match",
+            "source": "typescript-http-client"
+          },
+          "file_path": "frontend/client.ts",
+          "range": {
+            "end_byte": 96,
+            "end_column": 33,
+            "end_line": 2,
+            "start_byte": 64,
+            "start_column": 1,
+            "start_line": 2
+          }
+        },
+        {
+          "extractor": "openapi-json",
+          "extractor_version": "1",
+          "facts": {
+            "normalized_path": "/orders/{param}",
+            "openapi_version": "3.0.3",
+            "operation_id": "getOrder",
+            "relation": "method_and_path_match",
+            "source": "openapi"
+          },
+          "file_path": "shared/openapi.json",
+          "range": {
+            "end_byte": 127,
+            "end_column": 24,
+            "end_line": 8,
+            "start_byte": 109,
+            "start_column": 6,
+            "start_line": 8
+          }
+        }
+      ],
+      "kind": "http",
+      "source": {
+        "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+        "file_path": "shared/openapi.json",
+        "method": "GET",
+        "range": {
+          "end_byte": 127,
+          "end_column": 24,
+          "end_line": 8,
+          "start_byte": 109,
+          "start_column": 6,
+          "start_line": 8
+        },
+        "role": "schema",
+        "symbol_id": null,
+        "target": "/orders/{order_id}"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+        "file_path": "frontend/client.ts",
+        "method": "GET",
+        "range": {
+          "end_byte": 96,
+          "end_column": 33,
+          "end_line": 2,
+          "start_byte": 64,
+          "start_column": 1,
+          "start_line": 2
+        },
+        "role": "client",
+        "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+        "target": "/orders/{param}"
+      }
+    }
+  ],
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [],
+  "exclusions": [],
+  "files": [
+    {
+      "content_sha256": "8abbe2dc947c9032da68c0dd7f32ca7f45725f851c7e6982e451eb5d9c582eaa",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 465,
+      "vendored": false
+    },
+    {
+      "content_sha256": "1dd6e90b852ee55e300a455c8d995e4e35a116dbd4d24157daf142cefc9fadc9",
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "backend/app.py",
+      "size_bytes": 300,
+      "vendored": false
+    },
+    {
+      "content_sha256": "6209bfeadbfe9f0264a6d6981a0876be01b9267de66d4021a32aa5cc0b42fe84",
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "frontend/client.ts",
+      "size_bytes": 283,
+      "vendored": false
+    },
+    {
+      "content_sha256": "a05be42f88084ef3b92f605a2c1a2c10099c26aa2262a63977f88b43d7c6595e",
+      "file_id": "file:sha256:ab57c045362b466d5b202cba9238f271299e7d3e1b0dd7cec537e9969df43f18",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "shared/config.json",
+      "size_bytes": 53,
+      "vendored": false
+    },
+    {
+      "content_sha256": "042db21ed542a650eea82e876e59d9f2e7b7285113c621c76ffcbbd666159e54",
+      "file_id": "file:sha256:11007546f5c2f8b5acd2fcdff495b97548a72a430bc1d4c55c85d2ebe356d4a5",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "shared/openapi.json",
+      "size_bytes": 286,
+      "vendored": false
+    }
+  ],
+  "imports": [
+    {
+      "bindings": [
+        {
+          "imported": "FastAPI",
+          "kind": "named",
+          "local": "FastAPI",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:2ec1aa926dbc7047cdde45bd21c444be13573a2bc61585a59db574aade90c8dd",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 27,
+        "end_column": 28,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "target": "fastapi",
+      "target_file_id": null
+    }
+  ],
+  "inventory": {
+    "analyzed_file_count": 2,
+    "completeness": "complete",
+    "file_count": 5,
+    "import_count": 1,
+    "language_ids": [
+      "python",
+      "typescript"
+    ],
+    "reference_count": 4,
+    "symbol_count": 9
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Python",
+      "extensions": [
+        ".py"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-python",
+        "version": "0.25.0"
+      },
+      "language_id": "python",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type inference, call graph or data flow in Phase 1",
+        "dynamic imports and runtime-generated symbols are not extracted"
+      ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "TypeScript / TSX",
+      "extensions": [
+        ".ts",
+        ".tsx"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-typescript",
+        "version": "0.23.2"
+      },
+      "language_id": "typescript",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type checker, call graph or data flow in Phase 1",
+        "decorators are parsed as syntax but not interpreted",
+        "plain JavaScript files are not in the Phase 1 scope"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1"
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3",
+      "name": "FastAPI",
+      "range": {
+        "end_byte": 42,
+        "end_column": 14,
+        "end_line": 3,
+        "start_byte": 35,
+        "start_column": 7,
+        "start_line": 3
+      },
+      "reference_id": "ref:sha256:705f6dd9cf341f9a121bf7aa27c8dffdcfba63807bc9afd143b7160d4a3dacdb",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3",
+      "name": "app",
+      "range": {
+        "end_byte": 51,
+        "end_column": 5,
+        "end_line": 6,
+        "start_byte": 48,
+        "start_column": 2,
+        "start_line": 6
+      },
+      "reference_id": "ref:sha256:dd1506e1ef026ef190d8244d82fa437c8e1659d496401dd6a2fad4d800822131",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:93cf1bcc3433701d01480dea925db8ad378ce01f3ad29819f5b62425f23b44b0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3",
+      "name": "app",
+      "range": {
+        "end_byte": 150,
+        "end_column": 5,
+        "end_line": 11,
+        "start_byte": 147,
+        "start_column": 2,
+        "start_line": 11
+      },
+      "reference_id": "ref:sha256:f2bb04e5ecbc4e3ed527a461197251b2fa9358de6a553e46fdfaece4bf84aac5",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:93cf1bcc3433701d01480dea925db8ad378ce01f3ad29819f5b62425f23b44b0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3",
+      "name": "app",
+      "range": {
+        "end_byte": 234,
+        "end_column": 5,
+        "end_line": 16,
+        "start_byte": 231,
+        "start_column": 2,
+        "start_line": 16
+      },
+      "reference_id": "ref:sha256:6acf2afec0b86fa1e07bec8c1069cf68a6074d265e539ed169d6eb678f414af7",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:93cf1bcc3433701d01480dea925db8ad378ce01f3ad29819f5b62425f23b44b0"
+    }
+  ],
+  "repository": {
+    "commit_sha": null,
+    "dirty": null,
+    "origin": null,
+    "root_name": "http-openapi",
+    "tree_hash": null,
+    "vcs": "none"
+  },
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:6f77960d423349731c1b3a711258445aecfa59a371717609372b15669848b8df",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "kind": "module",
+      "language": "python",
+      "name": "app",
+      "parent_symbol_id": null,
+      "qualified_name": "backend.app",
+      "range": {
+        "end_byte": 300,
+        "end_column": 1,
+        "end_line": 19,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:474b45f03855e6c0369eda86f8d19d1cb824ce20328afb2e25b95a4e28a3d8b3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "kind": "variable",
+      "language": "python",
+      "name": "app",
+      "parent_symbol_id": null,
+      "qualified_name": "backend.app.app",
+      "range": {
+        "end_byte": 32,
+        "end_column": 4,
+        "end_line": 3,
+        "start_byte": 29,
+        "start_column": 1,
+        "start_line": 3
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:93cf1bcc3433701d01480dea925db8ad378ce01f3ad29819f5b62425f23b44b0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "kind": "function",
+      "language": "python",
+      "name": "get_order",
+      "parent_symbol_id": null,
+      "qualified_name": "backend.app.get_order",
+      "range": {
+        "end_byte": 143,
+        "end_column": 28,
+        "end_line": 8,
+        "start_byte": 78,
+        "start_column": 1,
+        "start_line": 7
+      },
+      "signature": "def get_order(order_id: str) -> dict:",
+      "symbol_id": "symbol:sha256:fdebd370014d4bf07737781472178b8553147c8d9779a387d1f181761c353be9"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "kind": "function",
+      "language": "python",
+      "name": "create_order",
+      "parent_symbol_id": null,
+      "qualified_name": "backend.app.create_order",
+      "range": {
+        "end_byte": 227,
+        "end_column": 33,
+        "end_line": 13,
+        "start_byte": 167,
+        "start_column": 1,
+        "start_line": 12
+      },
+      "signature": "def create_order() -> dict:",
+      "symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "kind": "function",
+      "language": "python",
+      "name": "health",
+      "parent_symbol_id": null,
+      "qualified_name": "backend.app.health",
+      "range": {
+        "end_byte": 299,
+        "end_column": 28,
+        "end_line": 18,
+        "start_byte": 250,
+        "start_column": 1,
+        "start_line": 17
+      },
+      "signature": "def health() -> dict:",
+      "symbol_id": "symbol:sha256:c6f1ee24d70b51794ec93a2be3e7aa45b834c4e05aecb0892442b381f161bed2"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "kind": "module",
+      "language": "typescript",
+      "name": "client",
+      "parent_symbol_id": null,
+      "qualified_name": "frontend.client",
+      "range": {
+        "end_byte": 283,
+        "end_column": 1,
+        "end_line": 12,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:aef08ccdc7a5e6892f56a41b4d4e9a81437b339526d852f0848aeebff9171bf7"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "kind": "function",
+      "language": "typescript",
+      "name": "loadOrder",
+      "parent_symbol_id": null,
+      "qualified_name": "frontend.client.loadOrder",
+      "range": {
+        "end_byte": 98,
+        "end_column": 2,
+        "end_line": 3,
+        "start_byte": 7,
+        "start_column": 8,
+        "start_line": 1
+      },
+      "signature": "async function loadOrder(id: string): Promise<unknown>",
+      "symbol_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "kind": "function",
+      "language": "typescript",
+      "name": "createOrder",
+      "parent_symbol_id": null,
+      "qualified_name": "frontend.client.createOrder",
+      "range": {
+        "end_byte": 202,
+        "end_column": 2,
+        "end_line": 7,
+        "start_byte": 107,
+        "start_column": 8,
+        "start_line": 5
+      },
+      "signature": "function createOrder(body: unknown): Promise<unknown>",
+      "symbol_id": "symbol:sha256:bd810081c9bd45035cdb68da268bd1b325c26e61334daa7e361039d1be377c4b"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "kind": "function",
+      "language": "typescript",
+      "name": "wrongMethod",
+      "parent_symbol_id": null,
+      "qualified_name": "frontend.client.wrongMethod",
+      "range": {
+        "end_byte": 282,
+        "end_column": 2,
+        "end_line": 11,
+        "start_byte": 211,
+        "start_column": 8,
+        "start_line": 9
+      },
+      "signature": "function wrongMethod(): Promise<unknown>",
+      "symbol_id": "symbol:sha256:ffc9851924a44fd238140ed3236eb222fb4ade66cdb35d4c57e91b3f1f1eb246"
+    }
+  ]
+}

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pcara_language::{Parser, SourceFile};
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, Reference, Resolution, Symbol,
-    SymbolKind,
+    stable_id, BindingKind, Dependency, DependencyKind, Evidence, ImportBinding, ParseIssue,
+    Reference, Resolution, Symbol, SymbolKind,
 };
 use tree_sitter::Node;
 
@@ -64,6 +64,7 @@ impl Parser for TypeScriptParser {
             &module,
             None,
             root,
+            file.content,
             None,
             None,
             0,
@@ -85,7 +86,7 @@ impl Parser for TypeScriptParser {
         visit_children(&root, &mut context, Scope::Module, None, None, &[], None);
         if context.depth_exceeded {
             issues.push(ParseIssue {
-                range: range_of(root),
+                range: range_of(root, file.content),
                 message: format!(
                     "source nesting exceeds the safe analysis depth ({MAX_AST_DEPTH}); deeper constructs were not analysed"
                 ),
@@ -203,7 +204,7 @@ fn visit_node(
         }
         "public_field_definition" => visit_field(node, context, parent_id, parents),
         "import_statement" => visit_import(node, context),
-        "call_expression" => visit_require(node, context),
+        "call_expression" => visit_require(node, context, None),
         _ => visit_children(
             node,
             context,
@@ -226,7 +227,18 @@ fn visit_export(
 ) {
     if let Some(source) = node.child_by_field_name("source") {
         if let Some(target) = text_of(source, context.content) {
-            push_import(context, &unquote(target), DependencyKind::Module, *node);
+            let mut bindings = Vec::new();
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                collect_export_bindings(&child, context.content, &mut bindings);
+            }
+            push_import(
+                context,
+                &unquote(target),
+                DependencyKind::Module,
+                *node,
+                bindings,
+            );
         }
     }
 
@@ -282,6 +294,7 @@ fn visit_class(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         top_level_exported(exported, SymbolKind::Class),
         ordinal,
@@ -335,6 +348,7 @@ fn visit_function(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         top_level_exported(exported, SymbolKind::Function),
         ordinal,
@@ -390,6 +404,7 @@ fn visit_interface(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         top_level_exported(exported, SymbolKind::Interface),
         ordinal,
@@ -443,6 +458,7 @@ fn visit_type(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         top_level_exported(exported, SymbolKind::Type),
         ordinal,
@@ -468,7 +484,11 @@ fn visit_variables(
         }
         if let Some(value) = child.child_by_field_name("value") {
             if value.kind() == "call_expression" {
-                visit_require(&value, context);
+                let local_name = child
+                    .child_by_field_name("name")
+                    .and_then(|name| text_of(name, context.content))
+                    .map(str::to_string);
+                visit_require(&value, context, local_name.as_deref());
             }
         }
         if scope == Scope::Function {
@@ -524,6 +544,7 @@ fn visit_variables(
             &qualified,
             parent_id.map(str::to_string),
             range_node,
+            context.content,
             signature,
             top_level_exported(exported, kind),
             context
@@ -566,6 +587,7 @@ fn visit_method(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature_of(*node, context.content, "body"),
         None,
         ordinal,
@@ -611,6 +633,7 @@ fn visit_field(
         &qualified,
         parent_id.map(str::to_string),
         *node,
+        context.content,
         signature,
         None,
         context
@@ -627,6 +650,89 @@ fn visit_field(
     context.symbols.push(symbol);
 }
 
+fn collect_export_bindings(node: &Node<'_>, content: &[u8], bindings: &mut Vec<ImportBinding>) {
+    match node.kind() {
+        "export_specifier" => {
+            let name = node
+                .child_by_field_name("name")
+                .and_then(|name| text_of(name, content));
+            let alias = node
+                .child_by_field_name("alias")
+                .and_then(|alias| text_of(alias, content));
+            if let Some(name) = name {
+                let local = alias.unwrap_or(name);
+                bindings.push(ImportBinding::new(name, local, BindingKind::Named));
+            }
+        }
+        "namespace_export" => {
+            let mut cursor = node.walk();
+            let identifier = node
+                .named_children(&mut cursor)
+                .find(|child| child.kind() == "identifier")
+                .and_then(|identifier| text_of(identifier, content));
+            if let Some(identifier) = identifier {
+                bindings.push(ImportBinding::new("*", identifier, BindingKind::Namespace));
+            }
+        }
+        _ => {
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                collect_export_bindings(&child, content, bindings);
+            }
+        }
+    }
+}
+
+fn collect_import_bindings(node: &Node<'_>, content: &[u8], bindings: &mut Vec<ImportBinding>) {
+    match node.kind() {
+        "import_clause" => {
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                match child.kind() {
+                    "identifier" => {
+                        if let Some(local) = text_of(child, content) {
+                            bindings.push(ImportBinding::new(
+                                "default",
+                                local,
+                                BindingKind::Default,
+                            ));
+                        }
+                    }
+                    _ => collect_import_bindings(&child, content, bindings),
+                }
+            }
+        }
+        "namespace_import" => {
+            let mut cursor = node.walk();
+            let local = node
+                .named_children(&mut cursor)
+                .find(|child| child.kind() == "identifier")
+                .and_then(|child| text_of(child, content));
+            if let Some(local) = local {
+                bindings.push(ImportBinding::new("*", local, BindingKind::Namespace));
+            }
+        }
+        "import_specifier" => {
+            let imported = node
+                .child_by_field_name("name")
+                .and_then(|name| text_of(name, content));
+            let alias = node
+                .child_by_field_name("alias")
+                .and_then(|alias| text_of(alias, content));
+            if let Some(imported) = imported {
+                let local = alias.unwrap_or(imported);
+                bindings.push(ImportBinding::new(imported, local, BindingKind::Named));
+            }
+        }
+        _ => {
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                collect_import_bindings(&child, content, bindings);
+            }
+        }
+    }
+}
+
 fn visit_import(node: &Node<'_>, context: &mut Context<'_>) {
     let Some(source) = node.child_by_field_name("source") else {
         return;
@@ -634,10 +740,21 @@ fn visit_import(node: &Node<'_>, context: &mut Context<'_>) {
     let Some(target) = text_of(source, context.content) else {
         return;
     };
-    push_import(context, &unquote(target), DependencyKind::Import, *node);
+    let mut bindings = Vec::new();
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        collect_import_bindings(&child, context.content, &mut bindings);
+    }
+    push_import(
+        context,
+        &unquote(target),
+        DependencyKind::Import,
+        *node,
+        bindings,
+    );
 }
 
-fn visit_require(node: &Node<'_>, context: &mut Context<'_>) {
+fn visit_require(node: &Node<'_>, context: &mut Context<'_>, local: Option<&str>) {
     let Some(function) = node.child_by_field_name("function") else {
         return;
     };
@@ -662,10 +779,20 @@ fn visit_require(node: &Node<'_>, context: &mut Context<'_>) {
     let Some(target) = text_of(argument, context.content) else {
         return;
     };
-    push_import(context, &unquote(target), kind, *node);
+    let target = unquote(target);
+    let bindings = local
+        .map(|local| vec![ImportBinding::new("*", local, BindingKind::Module)])
+        .unwrap_or_default();
+    push_import(context, &target, kind, *node, bindings);
 }
 
-fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, node: Node<'_>) {
+fn push_import(
+    context: &mut Context<'_>,
+    target: &str,
+    kind: DependencyKind,
+    node: Node<'_>,
+    bindings: Vec<ImportBinding>,
+) {
     let key = (target.to_string(), node.start_byte());
     if !context.seen_imports.insert(key) {
         return;
@@ -682,6 +809,8 @@ fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, no
         target,
         kind,
         node,
+        context.content,
+        bindings,
         ordinal,
     ));
 }
@@ -702,6 +831,13 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         .iter()
         .find(|symbol| symbol.kind == SymbolKind::Module)
         .map(|symbol| symbol.symbol_id.clone());
+    let import_locals: BTreeSet<String> = context
+        .imports
+        .iter()
+        .flat_map(|dependency| dependency.bindings.iter())
+        .filter(|binding| binding.local != "*")
+        .map(|binding| binding.local.clone())
+        .collect();
 
     let mut references = Vec::new();
     let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -709,6 +845,7 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         root,
         context,
         &by_name,
+        &import_locals,
         module_symbol.as_deref(),
         &mut references,
         &mut name_counts,
@@ -717,10 +854,12 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
     references
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk_reference_nodes(
     node: &Node<'_>,
     context: &Context<'_>,
     by_name: &BTreeMap<String, Vec<&Symbol>>,
+    import_locals: &BTreeSet<String>,
     module_symbol: Option<&str>,
     references: &mut Vec<Reference>,
     name_counts: &mut BTreeMap<String, usize>,
@@ -733,24 +872,39 @@ fn walk_reference_nodes(
         && is_reference_identifier(node, context)
     {
         if let Some(name) = text_of(*node, context.content) {
-            if let Some(targets) = by_name.get(name) {
-                if targets.len() == 1 {
-                    let target = targets[0];
-                    let from = enclosing_symbol(node, context).or(module_symbol);
-                    let count = name_counts.entry(name.to_string()).or_insert(0);
-                    let ordinal = *count;
-                    *count += 1;
-                    references.push(Reference {
-                        reference_id: reference_id(context.path, name, ordinal),
-                        file_id: context.file_id.to_string(),
-                        from_symbol_id: from.map(str::to_string),
-                        target_symbol_id: Some(target.symbol_id.clone()),
-                        name: name.to_string(),
-                        range: range_of(*node),
-                        resolution: Resolution::Heuristic,
-                        evidence: Evidence::tree_sitter("tree-sitter-typescript", "0.23.2"),
-                    });
-                }
+            let from = enclosing_symbol(node, context).or(module_symbol);
+            let same_file_target = by_name
+                .get(name)
+                .filter(|targets| targets.len() == 1)
+                .map(|targets| targets[0]);
+            if let Some(target) = same_file_target {
+                let count = name_counts.entry(name.to_string()).or_insert(0);
+                let ordinal = *count;
+                *count += 1;
+                references.push(Reference {
+                    reference_id: reference_id(context.path, name, ordinal),
+                    file_id: context.file_id.to_string(),
+                    from_symbol_id: from.map(str::to_string),
+                    target_symbol_id: Some(target.symbol_id.clone()),
+                    name: name.to_string(),
+                    range: range_of(*node, context.content),
+                    resolution: Resolution::Heuristic,
+                    evidence: Evidence::tree_sitter("tree-sitter-typescript", "0.23.2"),
+                });
+            } else if import_locals.contains(name) {
+                let count = name_counts.entry(name.to_string()).or_insert(0);
+                let ordinal = *count;
+                *count += 1;
+                references.push(Reference {
+                    reference_id: reference_id(context.path, name, ordinal),
+                    file_id: context.file_id.to_string(),
+                    from_symbol_id: from.map(str::to_string),
+                    target_symbol_id: None,
+                    name: name.to_string(),
+                    range: range_of(*node, context.content),
+                    resolution: Resolution::Unresolved,
+                    evidence: Evidence::tree_sitter("tree-sitter-typescript", "0.23.2"),
+                });
             }
         }
     }
@@ -760,6 +914,7 @@ fn walk_reference_nodes(
             &child,
             context,
             by_name,
+            import_locals,
             module_symbol,
             references,
             name_counts,
@@ -879,5 +1034,47 @@ mod tests {
         assert_eq!(output.imports.len(), 1);
         assert_eq!(output.imports[0].kind, DependencyKind::Require);
         assert_eq!(output.imports[0].target, "fs");
+        assert!(output.imports[0]
+            .bindings
+            .iter()
+            .any(|binding| binding.local == "fs"));
+    }
+
+    #[test]
+    fn preserves_named_default_and_namespace_bindings() {
+        let output = parse(
+            "import Default, { User as Person, Team } from './models';\nimport * as ns from './util';\n",
+        );
+        assert_eq!(output.imports.len(), 2);
+        let models = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == "./models")
+            .expect("models import");
+        assert!(models.bindings.iter().any(|binding| {
+            binding.kind == BindingKind::Default
+                && binding.imported == "default"
+                && binding.local == "Default"
+        }));
+        assert!(models.bindings.iter().any(|binding| {
+            binding.kind == BindingKind::Named
+                && binding.imported == "User"
+                && binding.local == "Person"
+        }));
+        assert!(models.bindings.iter().any(|binding| {
+            binding.kind == BindingKind::Named
+                && binding.imported == "Team"
+                && binding.local == "Team"
+        }));
+        let util = output
+            .imports
+            .iter()
+            .find(|dependency| dependency.target == "./util")
+            .expect("util import");
+        assert!(util.bindings.iter().any(|binding| {
+            binding.kind == BindingKind::Namespace
+                && binding.imported == "*"
+                && binding.local == "ns"
+        }));
     }
 }

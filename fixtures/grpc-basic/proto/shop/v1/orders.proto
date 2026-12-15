@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package shop.v1;
+
+service OrderService {
+  rpc GetOrder (OrderRequest) returns (OrderReply);
+  rpc CancelOrder (OrderRequest) returns (OrderReply);
+  rpc DeleteOrder (OrderRequest) returns (OrderReply);
+}

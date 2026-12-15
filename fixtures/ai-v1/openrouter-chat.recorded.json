@@ -1,0 +1,20 @@
+{
+  "id": "gen-123",
+  "model": "vendor/model-a-2026-12",
+  "provider": "UpstreamProvider",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Grounded explanation."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 12,
+    "completion_tokens": 8,
+    "cost": 0.0042
+  }
+}

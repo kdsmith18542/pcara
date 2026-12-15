@@ -1,0 +1,24 @@
+PCARA — Polyglot Codebase Analyzer & Refactor Assistant
+Copyright 2026 PCARA contributors
+
+This repository is licensed under the Apache License, Version 2.0 (see
+LICENSE). It includes third-party Rust crates resolved in Cargo.lock and
+legacy v1 Python/Node Docker components. The machine-readable dependency
+inventory is `sbom.cdx.json`; the readable table with license fields from
+Cargo metadata is `THIRD_PARTY.md`.
+
+Screening summary (2026-12-05 G0 review, refreshed inventory 2026-12-14):
+the resolved Rust dependency set uses MIT/Apache-2.0/BSD/ISC/Unlicense/Zlib
+style terms; crates that offer an LGPL alternative also offer a permissive
+option. Review `THIRD_PARTY.md` before redistribution or a public binary
+release, and consult `CURRENT_STATE.md` §12 for the recorded third-party
+license screening context.
+
+The v1 stack includes packages flagged in `docs/REMAINING-WORK-AUDIT.md`
+(V1-05) such as unused GPL `pylint`/`astroid` entries; they are migration
+material, not part of the Rust core. ChromaDB, Torch/sentence-transformers and
+the legacy Docker base images remain subject to their own licenses and should
+be re-reviewed before redistribution.
+
+No third-party license text is altered by this notice. The full license for
+the project itself is in `LICENSE`.

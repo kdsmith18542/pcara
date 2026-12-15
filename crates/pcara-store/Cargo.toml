@@ -1,0 +1,30 @@
+[package]
+name = "pcara-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Local SQLite and content-addressed workspace storage for PCARA snapshots."
+keywords = ["static-analysis", "polyglot", "sqlite", "storage"]
+categories = ["development-tools"]
+
+[dependencies]
+hex.workspace = true
+pcara-export.workspace = true
+pcara-language.workspace = true
+pcara-semantic.workspace = true
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+pcara-graph.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

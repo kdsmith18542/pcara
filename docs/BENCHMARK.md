@@ -1,0 +1,105 @@
+# PCARA benchmark and quality-gate evidence
+
+**Date:** 2026-12-15  
+**Reproducer:** [`scripts/benchmark.py`](../scripts/benchmark.py)  
+**Binary:** release build (`cargo build --release --locked -p pcara-cli`)  
+**Environment:** Linux x86_64, Rust 1.100.1, local workstation (single run, 2026-12-15)
+
+## 1. Scan benchmark corpus and thresholds
+
+`scripts/benchmark.py` deterministically generates three synthetic valid
+polyglot repositories under `target/bench-corpus/` and scans each with a cold
+`--no-cache` run:
+
+| Tier | Python | TypeScript | `.proto` | OpenAPI JSON | Total files |
+|---|---:|---:|---:|---:|---:|
+| small | 10 | 10 | 2 | 4 | 28 |
+| medium | 90 | 90 | 10 | 20 | 212 |
+| large | 450 | 450 | 50 | 80 | 1,032 |
+
+Every Python/TypeScript module declares classes, methods, functions, imports
+and intra-file references; the generated repositories also include Protobuf
+and OpenAPI documents for bridge-scanning work. Generated content is never
+executed by PCARA.
+
+```sh
+flock -w 7200 /tmp/opencode/compile.lock cargo build --release --locked -p pcara-cli
+python3 scripts/benchmark.py --pcara target/release/pcara --json
+```
+
+### Observed results
+
+| Tier | Files | Symbols | Imports | Refs | Wall time | Peak RSS | Time budget | RSS budget | Result |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| small | 28 | 92 | 21 | 20 | 0.044 s | 13.98 MiB | 5 s | 128 MiB | PASS |
+| medium | 212 | 812 | 181 | 180 | 0.116 s | 29.60 MiB | 15 s | 256 MiB | PASS |
+| large | 1,032 | 4,052 | 901 | 900 | 0.489 s | 100.58 MiB | 45 s | 512 MiB | PASS |
+
+The budgets are deliberately generous (about 3–5× local runs, with extra
+headroom for CI variance) so they catch accidental quadratic scans or runaway
+memory without producing noisy timeouts. The benchmark step runs in CI after
+the release build and exits non-zero if a tier exceeds its time or peak-RSS
+budget.
+
+The corpus uses clean, regular generated modules; it is a regression guard for
+performance and memory, not a representative model of arbitrary third-party
+repositories. The real-repository G2 scans are recorded in
+[`G2-CORPUS.md`](G2-CORPUS.md).
+
+## 2. Coverage
+
+```sh
+cargo llvm-cov --workspace --locked --summary-only
+```
+
+Observed 2026-12-15 (workspace tests, 95 tests):
+
+| Metric | Covered / Total | Coverage |
+|---|---:|---:|
+| Regions | 8,380 / 10,170 | 82.40% |
+| Functions | 793 / 915 | 86.67% |
+| Lines | 8,450 / 9,998 | 84.52% |
+
+Per-crate line highlights: `pcara-graph` 97.9% / query 85.6%,
+`pcara-parser-ts` 89.5–93.8%, `pcara-core` 90.6%,
+`pcara-bridges` 83.8–90.2%, `pcara-export` 83.0%,
+`pcara-store` 80.2%, `pcara-cli` 51.7% (most CLI subcommand output code is
+exercised through integration tests; uncovered lines are mostly formatting and
+error branches). CI runs `cargo llvm-cov --workspace --locked --lcov` and
+uploads the LCOV artifact; there is no hard percentage gate yet, so coverage
+is measured rather than gamed.
+
+## 3. Supply-chain gates
+
+```sh
+cargo audit
+cargo deny check
+```
+
+Observed 2026-12-15 after remediation:
+
+- `cargo audit`: **0 vulnerabilities** across 157 dependencies. Two advisories
+  found on 2026-12-15 were fixed in the same change: `serde_json` was updated
+  to 1.0.157 (RUSTSEC-2026-0649/0650/0659), and `rusqlite` was upgraded from
+  0.31 to 0.44 (`libsqlite3-sys` 0.28 → 0.41, fixing RUSTSEC-2026-0459).
+- `cargo deny check`: **advisories ok, bans ok, licenses ok, sources ok** with
+  `deny.toml` allowing only permissive licenses used by the dependency tree
+  and the crates.io registry. Duplicate-version findings are warnings, not
+  failures.
+- CI runs both tools in the `supply-chain` job.
+
+## 4. Fuzzing
+
+Fuzz targets live in `fuzz/` with an independent lockfile (see
+[`fuzz/README.md`](../fuzz/README.md)):
+
+| Target | Coverage |
+|---|---|
+| `parse_python` | Python Tree-sitter parser over arbitrary bytes |
+| `parse_typescript` | TypeScript/TSX parser over arbitrary bytes |
+| `extract_bridges` | HTTP/gRPC/FFI extraction over arbitrary Python/TS/proto/header bytes; asserts deterministic unique bridge IDs |
+| `validate_json` | Snapshot/graph JSON schema + internal validation over arbitrary parsed JSON |
+
+CI checks that all targets compile with `cargo check --manifest-path
+fuzz/Cargo.toml --locked`. Bounded fuzz runs are documented in
+`fuzz/README.md`; crash artifacts are not committed.

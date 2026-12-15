@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Canonical snapshot/graph export, validation, schema publishing and comparison for PCARA."
+keywords = ["static-analysis", "polyglot", "json-schema", "export"]
+categories = ["development-tools"]
 
 [dependencies]
 jsonschema.workspace = true

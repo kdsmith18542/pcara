@@ -1,8 +1,8 @@
 """Dependency-free checks for the v1 JWT secret fail-closed policy.
 
-The real auth module imports python-jose and python-dotenv. This test stubs
-those modules so the startup policy can be exercised in CI without installing
-the v1 dependency set.
+The real auth module imports PyJWT and python-dotenv. This test stubs those
+modules so the startup policy can be exercised in CI without installing the v1
+dependency set.
 """
 
 import importlib.util
@@ -17,15 +17,16 @@ AUTH_PATH = Path(__file__).with_name("auth.py")
 
 
 def load_auth():
-    for name in ("auth", "jose", "dotenv"):
+    for name in ("auth", "jwt", "dotenv"):
         sys.modules.pop(name, None)
 
-    jose = types.ModuleType("jose")
-    jose.JWTError = Exception
-    jose.jwt = types.SimpleNamespace()
+    jwt_module = types.ModuleType("jwt")
+    jwt_module.PyJWTError = Exception
+    jwt_module.encode = lambda *args, **kwargs: "token"
+    jwt_module.decode = lambda *args, **kwargs: {}
     dotenv = types.ModuleType("dotenv")
     dotenv.load_dotenv = lambda: None
-    sys.modules["jose"] = jose
+    sys.modules["jwt"] = jwt_module
     sys.modules["dotenv"] = dotenv
 
     spec = importlib.util.spec_from_file_location("auth", AUTH_PATH)

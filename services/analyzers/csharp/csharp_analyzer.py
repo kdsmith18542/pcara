@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import subprocess
 import xml.etree.ElementTree as ET
 from typing import Dict, List, Any
 from pathlib import Path
@@ -78,7 +77,7 @@ class CSharpAnalyzer:
             return {"error": f"Unsupported analysis type: {analysis_type}"}
     
     def syntax_analysis(self, csharp_files: List[str], repo_path: str) -> Dict[str, Any]:
-        """Analyze syntax using dotnet build"""
+        """Passive regex-based syntax inventory (never invokes dotnet on the repo)"""
         results = {
             "total_files": len(csharp_files),
             "valid_files": 0,
@@ -86,34 +85,16 @@ class CSharpAnalyzer:
             "file_stats": {}
         }
         
-        # Try to build the project to catch syntax errors
-        try:
-            build_result = subprocess.run(
-                ["dotnet", "build", "--no-restore", "--verbosity", "quiet"],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                timeout=60
-            )
-            
-            if build_result.returncode == 0:
-                results["valid_files"] = len(csharp_files)
-            else:
-                # Parse build errors
-                self.parse_build_errors(build_result.stderr, results)
-        except subprocess.TimeoutExpired:
-            results["build_errors"].append("Build timeout - project too large or complex")
-        except Exception as e:
-            results["build_errors"].append(f"Build failed: {str(e)}")
-        
         # Analyze individual files
+        valid_count = 0
         for file_path in csharp_files:
             try:
                 stats = self.collect_file_stats(file_path)
                 results["file_stats"][file_path] = stats
+                valid_count += 1
             except Exception as e:
                 logger.warning(f"Failed to analyze file {file_path}: {e}")
-        
+        results["valid_files"] = valid_count
         return results
     
     def parse_build_errors(self, stderr: str, results: Dict[str, Any]):

@@ -6,20 +6,26 @@ from typing import List, Optional
 import os
 from datetime import datetime
 import logging
+import sys
+from pathlib import Path
+
+SERVICES_DIR = Path(__file__).resolve().parents[1]
+if str(SERVICES_DIR) not in sys.path:
+    sys.path.insert(0, str(SERVICES_DIR))
 
 from database import get_db, SessionLocal
 from models import User, Repository, AnalysisJob
 from auth import create_access_token, verify_token
 from analysis import AnalysisService
-from rag import RAGService
-from init_db import init_database
+from common.job_coordination import AnalysisQueueUnavailable, UnsupportedLanguageError
+from common.repo_clone import CloneError, validate_clone_url
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize database on startup
-init_database()
+# Schema creation is owned by Alembic migrations (`alembic upgrade head`), not
+# by import-time SQLAlchemy DDL. See services/api-gateway/migrations/.
 
 app = FastAPI(
     title="PCARA API Gateway",
@@ -129,9 +135,13 @@ async def create_repository(
     user_id: int = Depends(get_current_user),
     db: SessionLocal = Depends(get_db)
 ):
+    try:
+        normalized_url = validate_clone_url(repo_data.url)
+    except CloneError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     repository = Repository(
         name=repo_data.name,
-        url=repo_data.url,
+        url=normalized_url,
         description=repo_data.description,
         user_id=user_id
     )
@@ -183,13 +193,21 @@ async def start_analysis(
     
     # Create analysis job
     analysis_service = AnalysisService()
-    job = analysis_service.start_analysis(
-        repository=repository,
-        languages=analysis_request.languages,
-        analysis_types=analysis_request.analysis_types,
-        db=db
-    )
-    
+    try:
+        job = analysis_service.start_analysis(
+            repository=repository,
+            languages=analysis_request.languages,
+            analysis_types=analysis_request.analysis_types,
+            db=db
+        )
+    except (UnsupportedLanguageError, CloneError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AnalysisQueueUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Analysis queue is unavailable; the job was not created.",
+        ) from exc
+
     return {"job_id": job.id, "status": job.status}
 
 @app.get("/analysis/{job_id}")
@@ -213,36 +231,27 @@ async def get_analysis_status(
         "progress": job.progress,
         "started_at": job.started_at,
         "completed_at": job.completed_at,
+        "error_message": job.error_message,
         "results": job.results
     }
 
-# RAG endpoints
+# RAG endpoint — explicitly disabled in the legacy stack.
+# No embedding model is loaded on the request path and no source/query text is
+# sent to an external provider. See docs/REMAINING-WORK-AUDIT.md V1-04.
 @app.post("/rag/query")
 async def rag_query(
     query_data: RAGQuery,
     user_id: int = Depends(get_current_user),
     db: SessionLocal = Depends(get_db)
 ):
-    rag_service = RAGService()
-    
-    # If repository_id is provided, verify ownership
-    repository = None
-    if query_data.repository_id:
-        repository = db.query(Repository).filter(
-            Repository.id == query_data.repository_id,
-            Repository.user_id == user_id
-        ).first()
-        
-        if not repository:
-            raise HTTPException(status_code=404, detail="Repository not found")
-    
-    response = await rag_service.query(
-        query=query_data.query,
-        repository=repository,
-        user_id=user_id
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "RAG is disabled in the legacy v1 stack. No provider or egress "
+            "policy is configured; use local PCARA analysis or wait for the "
+            "Phase 3 provider/egress layer."
+        ),
     )
-    
-    return {"response": response}
 
 if __name__ == "__main__":
     import uvicorn

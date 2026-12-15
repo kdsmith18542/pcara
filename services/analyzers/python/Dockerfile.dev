@@ -1,22 +1,21 @@
-FROM python:3.11-slim
+FROM python:3.11.9-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 appuser
 
-# Copy requirements first for better caching
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY common /app/common
+COPY analyzers/python/requirements.txt analyzers/python/requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-# Copy application code
-COPY . .
+COPY analyzers/python/ .
+RUN mkdir -p /tmp/repos && chown -R appuser:appuser /app /tmp/repos
+USER appuser
 
-# Create temp directory for repositories
-RUN mkdir -p /tmp/repos
-
-# Development command
 CMD ["python", "worker.py"]

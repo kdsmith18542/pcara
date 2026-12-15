@@ -47,16 +47,111 @@ jobs:
       - name: Doctor
         run: cargo run --quiet --locked -p pcara-cli -- doctor
 
+      - name: Cargo install smoke test
+        run: |
+          set -euo pipefail
+          cargo install --path crates/pcara-cli --locked --root target/ci-install
+          target/ci-install/bin/pcara doctor
+
       - name: Scan and validate every fixture
         run: |
           set -euo pipefail
-          for fixture in python-basic typescript-basic polyglot-basic malformed; do
+          for fixture in python-basic typescript-basic polyglot-basic malformed http-openapi grpc-basic ffi-c-basic; do
             output="target/ci-scan/$fixture"
             cargo run --quiet --locked -p pcara-cli -- scan "fixtures/$fixture" \
               --output "$output" --allow-partial
-            cargo run --quiet --locked -p pcara-cli -- validate "$output/snapshot.json"
-            cargo run --quiet --locked -p pcara-cli -- validate "$output/graph.json"
+            cargo run --quiet --locked -p pcara-cli -- validate "$output"
           done
+          cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
+            --format jsonl > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \
+            --format markdown > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- query target/ci-scan/http-openapi \
+            --expression "nodes kind=route" --json > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- impact target/ci-scan/http-openapi \
+            --changed backend/app.py --depth 1 --json > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- schemas --output target/ci-schemas
+          diff -ru schemas target/ci-schemas
+          diff -ru crates/pcara-export/schemas target/ci-schemas
+          cargo run --quiet --locked -p pcara-cli -- scan fixtures/http-openapi \
+            --output target/ci-scan/workspace-out --workspace target/ci-workspace --force
+          cargo run --quiet --locked -p pcara-cli -- scan fixtures/http-openapi \
+            --output target/ci-scan/workspace-out-2 --workspace target/ci-workspace --force
+          cargo run --quiet --locked -p pcara-cli -- workspace verify target/ci-workspace
+          cargo run --quiet --locked -p pcara-cli -- workspace inspect target/ci-workspace --json > /dev/null
+
+      - name: Benchmarks (small/medium/large thresholds)
+        run: python3 scripts/benchmark.py --pcara target/release/pcara --json > target/benchmark.json
+
+  supply-chain:
+    name: Supply chain (cargo audit + cargo deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Audit Cargo.lock
+        run: cargo audit
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Check advisories, licenses, bans and sources
+        run: cargo deny check
+
+  coverage:
+    name: Coverage (cargo llvm-cov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust with LLVM tools
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Collect LCOV coverage
+        run: cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: lcov.info
+
+  fuzz-check:
+    name: Fuzz targets compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Check fuzz targets
+        run: cargo check --manifest-path fuzz/Cargo.toml --locked
 
   msrv:
     name: Minimum supported Rust (1.90)
@@ -91,3 +186,22 @@ jobs:
 
       - name: JWT secret fails closed
         run: python3 services/api-gateway/test_auth_secret.py
+
+      - name: Legacy RAG disabled, UI/config policy, job lifecycle and hardening
+        run: |
+          python3 services/api-gateway/test_rag_disabled.py
+          python3 services/api-gateway/test_v1_ui_policy.py
+          python3 services/api-gateway/test_v1_clone.py
+          python3 services/api-gateway/test_v1_hardening.py
+          python3 services/api-gateway/test_v1_job_lifecycle.py
+          python3 -B -c "import ast, pathlib; [ast.parse(pathlib.Path(f).read_text(), filename=f) for f in ['test-setup.py', 'services/api-gateway/main.py', 'services/api-gateway/rag.py', 'services/api-gateway/analysis.py', 'services/api-gateway/init_db.py'] + [str(p) for p in pathlib.Path('services/common').glob('*.py')] + [str(p) for p in pathlib.Path('services/analyzers').glob('*/worker.py')] + [str(p) for p in pathlib.Path('services/api-gateway/migrations').rglob('*.py')]]"
+
+      - name: Audit locked v1 Python dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pip-audit
+          for lock in services/api-gateway/requirements.lock \
+            services/polyglot-analyzer/requirements.lock \
+            services/analyzers/*/requirements.lock; do
+            python3 -m pip_audit -r "$lock" --require-hashes --disable-pip
+          done

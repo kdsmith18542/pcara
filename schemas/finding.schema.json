@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/finding.schema.json",
+  "title": "PCARA Normalized Finding",
+  "description": "Versioned normalized finding envelope shared by PCARA, CryptoSec and external extension adapters. Severity and confidence remain distinct and original producer status is preserved.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product",
+        "version"
+      ],
+      "properties": {
+        "product": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+        },
+        "engine_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+        }
+      }
+    },
+    "source_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_line",
+        "start_column",
+        "end_line",
+        "end_column"
+      ],
+      "properties": {
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_column": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "source_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_path"
+      ],
+      "properties": {
+        "file_path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*\\.\\.).+$"
+        },
+        "symbol_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "graph_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "range": {
+          "$ref": "#/$defs/source_range"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer",
+        "tool",
+        "tool_version",
+        "kind"
+      ],
+      "properties": {
+        "producer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "product",
+            "version"
+          ],
+          "properties": {
+            "product": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+            },
+            "engine_version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+            }
+          }
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "source-code",
+            "artifact",
+            "command-output",
+            "rule-match",
+            "manual-review",
+            "external-tool"
+          ]
+        },
+        "location": {
+          "$ref": "#/$defs/source_location"
+        },
+        "artifact_id": {
+          "type": "string",
+          "pattern": "^artifact:sha256:[0-9a-f]{64}$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "facts": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "finding_id",
+    "producer",
+    "snapshot_id",
+    "rule_id",
+    "title",
+    "description",
+    "category",
+    "severity",
+    "confidence",
+    "status",
+    "locations",
+    "graph_entities",
+    "evidence",
+    "impact",
+    "preconditions",
+    "remediation",
+    "limitations",
+    "unknowns",
+    "extensions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "finding_id": {
+      "type": "string",
+      "pattern": "^finding:sha256:[0-9a-f]{64}$"
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^pcara:sha256:[0-9a-f]{64}$"
+    },
+    "rule_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "informational",
+        "unknown"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "unassessed"
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "candidate",
+            "needs-review",
+            "reproduced",
+            "validated",
+            "resolved",
+            "false-positive",
+            "accepted-risk"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+:[a-z0-9._-]+$"
+        }
+      ]
+    },
+    "locations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source_location"
+      }
+    },
+    "graph_entities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/evidence"
+      }
+    },
+    "impact": {
+      "type": "string"
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "remediation": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "locations": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "properties": {
+        "graph_entities": {
+          "minItems": 1
+        }
+      }
+    }
+  ]
+}

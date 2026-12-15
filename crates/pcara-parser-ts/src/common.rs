@@ -1,6 +1,6 @@
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, ParseStatus, SourceRange, Symbol,
-    SymbolKind,
+    stable_id, Dependency, DependencyKind, Evidence, ImportBinding, ParseIssue, ParseStatus,
+    SourceRange, Symbol, SymbolKind,
 };
 use tree_sitter::Node;
 
@@ -8,18 +8,32 @@ use tree_sitter::Node;
 /// as partial instead of risking stack exhaustion on hostile source.
 pub(crate) const MAX_AST_DEPTH: usize = 512;
 
-/// Convert a Tree-sitter node to the published 1-based range.
-pub(crate) fn range_of(node: Node<'_>) -> SourceRange {
+/// Convert a Tree-sitter node to the published 1-based range. Tree-sitter
+/// columns are byte offsets; the contract uses 1-based Unicode character
+/// columns, so columns are recomputed from the source bytes.
+pub(crate) fn range_of(node: Node<'_>, content: &[u8]) -> SourceRange {
     let start = node.start_position();
     let end = node.end_position();
     SourceRange::new(
         start.row as u32 + 1,
-        start.column as u32 + 1,
+        character_column(content, node.start_byte()),
         end.row as u32 + 1,
-        end.column as u32 + 1,
+        character_column(content, node.end_byte()),
         node.start_byte() as u64,
         node.end_byte() as u64,
     )
+}
+
+pub(crate) fn character_column(content: &[u8], byte_offset: usize) -> u32 {
+    let offset = byte_offset.min(content.len());
+    let line_start = content[..offset]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    1 + String::from_utf8_lossy(&content[line_start..offset])
+        .chars()
+        .count() as u32
 }
 
 pub(crate) fn text_of<'a>(node: Node<'_>, content: &'a [u8]) -> Option<&'a str> {
@@ -57,7 +71,7 @@ pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseI
                 .join(" ");
             let preview = truncate(&preview, 60);
             issues.push(ParseIssue {
-                range: range_of(node),
+                range: range_of(node, content),
                 message: if preview.is_empty() {
                     "unexpected syntax".to_string()
                 } else {
@@ -68,7 +82,7 @@ pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseI
         }
         if node.is_missing() {
             issues.push(ParseIssue {
-                range: range_of(node),
+                range: range_of(node, content),
                 message: format!("missing syntax node: {}", node.kind()),
             });
             continue;
@@ -80,7 +94,7 @@ pub(crate) fn collect_parse_issues(root: Node<'_>, content: &[u8]) -> Vec<ParseI
     }
     if issues.is_empty() && root.has_error() {
         issues.push(ParseIssue {
-            range: range_of(root),
+            range: range_of(root, content),
             message: "parser reported an unspecified syntax error".to_string(),
         });
     }
@@ -167,6 +181,7 @@ pub(crate) fn make_symbol(
     qualified_name: &str,
     parent_symbol_id: Option<String>,
     node: Node<'_>,
+    content: &[u8],
     signature: Option<String>,
     exported: Option<bool>,
     ordinal: usize,
@@ -179,13 +194,14 @@ pub(crate) fn make_symbol(
         name: name.to_string(),
         qualified_name: qualified_name.to_string(),
         parent_symbol_id,
-        range: range_of(node),
+        range: range_of(node, content),
         signature,
         exported,
         evidence: Evidence::tree_sitter(parser_name(language), parser_version(language)),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn make_dependency(
     path: &str,
     file_id: &str,
@@ -193,6 +209,8 @@ pub(crate) fn make_dependency(
     target: &str,
     kind: DependencyKind,
     node: Node<'_>,
+    content: &[u8],
+    bindings: Vec<ImportBinding>,
     ordinal: usize,
 ) -> Dependency {
     Dependency {
@@ -201,8 +219,9 @@ pub(crate) fn make_dependency(
         target: target.to_string(),
         target_file_id: None,
         kind,
-        range: range_of(node),
+        range: range_of(node, content),
         resolution: pcara_semantic::Resolution::Unresolved,
+        bindings,
         evidence: Evidence::tree_sitter(parser_name(language), parser_version(language)),
     }
 }
@@ -275,5 +294,14 @@ mod tests {
         assert!(source_text(&content)
             .expect_err("NUL must be rejected")
             .contains("NUL"));
+    }
+
+    #[test]
+    fn character_columns_count_unicode_scalars_not_bytes() {
+        let content = "x = \"😀\"; y = 1".as_bytes();
+        let y_offset = content.iter().position(|b| *b == b'y').expect("y");
+        let byte_column = y_offset + 1;
+        assert!(byte_column > 11);
+        assert_eq!(character_column(content, y_offset), 10);
     }
 }

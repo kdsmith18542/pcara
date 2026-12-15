@@ -1,4 +1,21 @@
 {
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-typescript",
+        "grammar_version": "0.23.2",
+        "language_id": "typescript",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "06b033b8339d82b0593e709a2b6b9bc5a47626b39e16be7e800ed9e7cbc26d40",
+    "graph_sha256": "sha256:ca9662893f1bdfadd664bc7c4daea36ad2d683d68e50b5973294f379d66dc700"
+  },
+  "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
   "diagnostics": [
     {
@@ -100,6 +117,15 @@
   ],
   "imports": [
     {
+      "bindings": [
+        {
+          "imported": "loadTeam",
+          "kind": "named",
+          "local": "loadTeam",
+          "target_file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+          "target_symbol_id": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2"
+        }
+      ],
       "dependency_id": "dep:sha256:44da32b7d8a2a5bf735b8a2e81bf4b34073aed90cda17890544155a3b218ca30",
       "evidence": {
         "method": "tree-sitter",
@@ -121,6 +147,22 @@
       "target_file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314"
     },
     {
+      "bindings": [
+        {
+          "imported": "Team",
+          "kind": "named",
+          "local": "Team",
+          "target_file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+          "target_symbol_id": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
+        },
+        {
+          "imported": "User",
+          "kind": "named",
+          "local": "User",
+          "target_file_id": "file:sha256:8483a3c97b77e48a21edec4465f475a837f29c12c90fc0c6365e9b13a1ae8043",
+          "target_symbol_id": "symbol:sha256:2542c8877ffaf3a83ebea4a0f492b11a61e57f1b4660462eaef15bc553170a29"
+        }
+      ],
       "dependency_id": "dep:sha256:64068dea76b3068521f73a6b860f228c3777a7e9d99c360c42d35499f2bc6efa",
       "evidence": {
         "method": "tree-sitter",
@@ -144,12 +186,13 @@
   ],
   "inventory": {
     "analyzed_file_count": 4,
+    "completeness": "partial",
     "file_count": 6,
     "import_count": 2,
     "language_ids": [
       "typescript"
     ],
-    "reference_count": 4,
+    "reference_count": 8,
     "symbol_count": 16
   },
   "languages": [
@@ -161,15 +204,15 @@
         },
         {
           "id": "syntax",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "symbols",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "imports",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "references",
@@ -208,7 +251,7 @@
     }
   ],
   "limitations": [
-    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
@@ -251,6 +294,27 @@
   },
   "profile": "default",
   "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:48bca1e37c7a5c7b245ec440b7545ab4baab1ca54d66dad1a427a67181d33071",
+      "from_symbol_id": "symbol:sha256:adde454e10eaa595f15672a48ffdc868668685a56592de4b027174d605ece306",
+      "name": "loadTeam",
+      "range": {
+        "end_byte": 99,
+        "end_column": 24,
+        "end_line": 4,
+        "start_byte": 91,
+        "start_column": 16,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:8edfa3713e3f08566bda32a26547a28338ec69278f27abf2b46ab8b61ac75af6",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2"
+    },
     {
       "evidence": {
         "method": "tree-sitter",
@@ -300,6 +364,69 @@
         "parser_version": "0.23.2"
       },
       "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "from_symbol_id": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "name": "Team",
+      "range": {
+        "end_byte": 84,
+        "end_column": 45,
+        "end_line": 3,
+        "start_byte": 80,
+        "start_column": 41,
+        "start_line": 3
+      },
+      "reference_id": "ref:sha256:94ea66d25e3a5f3412d992001ab0376d6fc141966369d39c5aade4f6bc80315f",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "from_symbol_id": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "name": "Team",
+      "range": {
+        "end_byte": 110,
+        "end_column": 24,
+        "end_line": 4,
+        "start_byte": 106,
+        "start_column": 20,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:79632b4be045a2c17a7a3f06c06485cfca128cac3c983e472e3a44caeae0209f",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
+      "from_symbol_id": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "name": "User",
+      "range": {
+        "end_byte": 136,
+        "end_column": 19,
+        "end_line": 5,
+        "start_byte": 132,
+        "start_column": 15,
+        "start_line": 5
+      },
+      "reference_id": "ref:sha256:a45e9839ad14c5bdbaba90f435b134b35c7df08de5cb1a40d7b6dcd25ee9f9ad",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:2542c8877ffaf3a83ebea4a0f492b11a61e57f1b4660462eaef15bc553170a29"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:12e05426611b0221b8d2334824000d65a6621389a6b470d5e5d5a05e6ffe5314",
       "from_symbol_id": "symbol:sha256:832d93b7255fe658f5dc3c5af0d44f3eebedff69df771abc164e5cac04f42da0",
       "name": "loadTeam",
       "range": {
@@ -337,13 +464,15 @@
     }
   ],
   "repository": {
+    "commit_sha": null,
     "dirty": null,
-    "revision": null,
+    "origin": null,
     "root_name": "typescript-basic",
+    "tree_hash": null,
     "vcs": "none"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:e1944a5f3e8f416761e2bcec5100667651374de054bc76e6a4ac5e9c799cee06",
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:24c16abb94453e2fc9c826a1c0c42477885f64fc620d656fc4900a39b458885b",
   "symbols": [
     {
       "evidence": {

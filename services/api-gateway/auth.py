@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
-from jose import JWTError, jwt
 from typing import Optional
 import os
+import jwt
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -40,5 +40,5 @@ def verify_token(token: str) -> Optional[int]:
         if user_id is None:
             return None
         return int(user_id)
-    except JWTError:
+    except jwt.PyJWTError:
         return None

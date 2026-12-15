@@ -4,10 +4,12 @@
 //! the CLI. The JSON field names and enum values are part of the published
 //! snapshot/graph contract and are validated by `pcara-export`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: &str = "0.1.0";
+pub const SCHEMA_VERSION: &str = "0.2.0";
 pub const PRODUCT: &str = "pcara";
 pub const PRODUCT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -52,12 +54,19 @@ impl SourceRange {
 
 /// Provenance for a fact. `method` names the extraction family, `parser` the
 /// concrete implementation and `parser_version` the grammar/tool version.
+/// Optional location/facts fields allow evidence to point at exact source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
     pub method: String,
     pub parser: String,
     pub parser_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<SourceRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<BTreeMap<String, String>>,
 }
 
 impl Evidence {
@@ -66,6 +75,9 @@ impl Evidence {
             method: "tree-sitter".to_string(),
             parser: parser.into(),
             parser_version: version.into(),
+            file_path: None,
+            range: None,
+            facts: None,
         }
     }
 
@@ -74,7 +86,21 @@ impl Evidence {
             method: "derived".to_string(),
             parser: "pcara".to_string(),
             parser_version: ENGINE_VERSION.to_string(),
+            file_path: None,
+            range: None,
+            facts: None,
         }
+    }
+
+    pub fn with_location(mut self, file_path: impl Into<String>, range: SourceRange) -> Self {
+        self.file_path = Some(file_path.into());
+        self.range = Some(range);
+        self
+    }
+
+    pub fn with_facts(mut self, facts: BTreeMap<String, String>) -> Self {
+        self.facts = Some(facts);
+        self
     }
 }
 
@@ -166,6 +192,94 @@ impl Resolution {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum BindingKind {
+    Named,
+    Default,
+    Namespace,
+    Module,
+    Wildcard,
+}
+
+impl BindingKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Named => "named",
+            Self::Default => "default",
+            Self::Namespace => "namespace",
+            Self::Module => "module",
+            Self::Wildcard => "wildcard",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeKind {
+    Http,
+    Grpc,
+    Ffi,
+    Message,
+    SharedSchema,
+    SharedConfig,
+    Generated,
+    Other,
+}
+
+impl BridgeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Grpc => "grpc",
+            Self::Ffi => "ffi",
+            Self::Message => "message",
+            Self::SharedSchema => "shared_schema",
+            Self::SharedConfig => "shared_config",
+            Self::Generated => "generated",
+            Self::Other => "other",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeState {
+    Confirmed,
+    Candidate,
+    Inferred,
+    Unresolved,
+}
+
+impl BridgeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::Candidate => "candidate",
+            Self::Inferred => "inferred",
+            Self::Unresolved => "unresolved",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Completeness {
+    Complete,
+    Partial,
+    Failed,
+}
+
+impl Completeness {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Partial => "partial",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Confidence {
     High,
     Medium,
@@ -244,6 +358,7 @@ pub enum NodeKind {
     File,
     Symbol,
     Module,
+    Route,
 }
 
 impl NodeKind {
@@ -252,6 +367,7 @@ impl NodeKind {
             Self::File => "file",
             Self::Symbol => "symbol",
             Self::Module => "module",
+            Self::Route => "route",
         }
     }
 }
@@ -262,6 +378,9 @@ pub enum EdgeKind {
     Contains,
     Imports,
     References,
+    DefinesRoute,
+    CallsRoute,
+    BridgesTo,
 }
 
 impl EdgeKind {
@@ -270,6 +389,9 @@ impl EdgeKind {
             Self::Contains => "contains",
             Self::Imports => "imports",
             Self::References => "references",
+            Self::DefinesRoute => "defines_route",
+            Self::CallsRoute => "calls_route",
+            Self::BridgesTo => "bridges_to",
         }
     }
 }
@@ -375,6 +497,28 @@ impl Symbol {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ImportBinding {
+    pub imported: String,
+    pub local: String,
+    pub kind: BindingKind,
+    pub target_file_id: Option<String>,
+    pub target_symbol_id: Option<String>,
+}
+
+impl ImportBinding {
+    pub fn new(imported: impl Into<String>, local: impl Into<String>, kind: BindingKind) -> Self {
+        Self {
+            imported: imported.into(),
+            local: local.into(),
+            kind,
+            target_file_id: None,
+            target_symbol_id: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Dependency {
     pub dependency_id: String,
     pub source_file_id: String,
@@ -383,6 +527,7 @@ pub struct Dependency {
     pub kind: DependencyKind,
     pub range: SourceRange,
     pub resolution: Resolution,
+    pub bindings: Vec<ImportBinding>,
     pub evidence: Evidence,
 }
 
@@ -422,7 +567,9 @@ impl Default for Producer {
 pub struct RepositoryIdentity {
     pub root_name: String,
     pub vcs: String,
-    pub revision: Option<String>,
+    pub origin: Option<String>,
+    pub commit_sha: Option<String>,
+    pub tree_hash: Option<String>,
     pub dirty: Option<bool>,
 }
 
@@ -472,6 +619,65 @@ pub struct Inventory {
     pub import_count: u64,
     pub reference_count: u64,
     pub language_ids: Vec<String>,
+    pub completeness: Completeness,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotArtifacts {
+    pub graph_sha256: String,
+    pub file_manifest_sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParserMetadata {
+    pub language_id: String,
+    pub parser: String,
+    pub parser_version: String,
+    pub grammar: String,
+    pub grammar_version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisMetadata {
+    pub engine_version: String,
+    pub parser_versions: Vec<ParserMetadata>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BridgeEndpoint {
+    pub file_id: String,
+    pub file_path: String,
+    pub symbol_id: Option<String>,
+    pub role: String,
+    pub method: Option<String>,
+    pub target: String,
+    pub range: SourceRange,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BridgeEvidence {
+    pub file_path: String,
+    pub range: SourceRange,
+    pub extractor: String,
+    pub extractor_version: String,
+    pub facts: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bridge {
+    pub bridge_id: String,
+    pub kind: BridgeKind,
+    pub state: BridgeState,
+    pub confidence: Confidence,
+    pub source: BridgeEndpoint,
+    pub target: BridgeEndpoint,
+    pub evidence: Vec<BridgeEvidence>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -485,10 +691,13 @@ pub struct Snapshot {
     pub policy: ScanPolicy,
     pub created_at: String,
     pub inventory: Inventory,
+    pub artifacts: SnapshotArtifacts,
+    pub analysis: AnalysisMetadata,
     pub files: Vec<FileRecord>,
     pub symbols: Vec<Symbol>,
     pub imports: Vec<Dependency>,
     pub references: Vec<Reference>,
+    pub bridges: Vec<Bridge>,
     pub languages: Vec<LanguageCapability>,
     pub diagnostics: Vec<Diagnostic>,
     pub exclusions: Vec<ExcludedRegion>,
@@ -551,26 +760,78 @@ pub fn stable_id(prefix: &str, parts: &[&str]) -> String {
 
 /// Content-derived snapshot identity.
 ///
-/// Inputs: schema version, engine version, profile, and every included file's
+/// Inputs: schema version, engine version, profile, scan policy (including
+/// exclusion policy), parser/grammar versions, and every included file's
 /// repository-relative path and content hash. Timestamps and host paths are
-/// deliberately excluded so identical inputs and tool versions reproduce the
-/// same ID.
-pub fn compute_snapshot_id(files: &[FileRecord], profile: &str) -> String {
-    let mut sorted: Vec<&FileRecord> = files.iter().collect();
-    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+/// deliberately excluded so identical inputs, policy and tool versions
+/// reproduce the same ID.
+pub fn compute_snapshot_id(
+    files: &[FileRecord],
+    profile: &str,
+    policy: &ScanPolicy,
+    languages: &[LanguageCapability],
+) -> String {
+    let mut sorted_files: Vec<&FileRecord> = files.iter().collect();
+    sorted_files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut excluded_names = policy.excluded_directory_names.clone();
+    excluded_names.sort();
+    let mut sorted_languages: Vec<&LanguageCapability> = languages.iter().collect();
+    sorted_languages.sort_by(|a, b| a.language_id.cmp(&b.language_id));
 
     let mut hasher = Sha256::new();
-    hasher.update(b"pcara-snapshot-v1\n");
+    hasher.update(b"pcara-snapshot-v2\n");
     hasher.update(format!(
         "schema={SCHEMA_VERSION}\nengine={ENGINE_VERSION}\nprofile={profile}\n"
     ));
-    for file in sorted {
+    hasher.update(format!(
+        "policy:profile={}\nexclusions={}\nmax_file_size={}\nfollow_symlinks={}\ninclude_hidden={}\n",
+        policy.profile_id,
+        policy.exclusions_sha256,
+        policy.max_file_size_bytes,
+        policy.follow_symlinks,
+        policy.include_hidden
+    ));
+    for name in &excluded_names {
+        hasher.update(b"excluded_dir=");
+        hasher.update(name.as_bytes());
+        hasher.update(b"\n");
+    }
+    for language in &sorted_languages {
+        hasher.update(format!(
+            "parser:language={}\nparser={}\nparser_version={}\ngrammar={}\ngrammar_version={}\n",
+            language.language_id,
+            language.grammar.name,
+            language.grammar.version,
+            language.grammar.name,
+            language.grammar.version
+        ));
+    }
+    for file in sorted_files {
         hasher.update(file.content_sha256.as_bytes());
         hasher.update(b"  ");
         hasher.update(file.path.as_bytes());
         hasher.update(b"\n");
     }
     format!("pcara:sha256:{}", hex::encode(hasher.finalize()))
+}
+
+/// SHA-256 of the sorted file manifest (path + content hash).
+pub fn compute_file_manifest_sha256(files: &[FileRecord]) -> String {
+    let mut sorted: Vec<&FileRecord> = files.iter().collect();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut hasher = Sha256::new();
+    for file in sorted {
+        hasher.update(file.content_sha256.as_bytes());
+        hasher.update(b"  ");
+        hasher.update(file.path.as_bytes());
+        hasher.update(b"\n");
+    }
+    hex::encode(hasher.finalize())
+}
+
+/// Content-addressed artifact digest with an explicit algorithm prefix.
+pub fn artifact_digest(bytes: &[u8]) -> String {
+    format!("sha256:{}", sha256_hex(bytes))
 }
 
 /// Hash of the applied exclusion policy, for snapshot metadata.
@@ -603,6 +864,25 @@ impl Inventory {
         references: &[Reference],
         languages: &[LanguageCapability],
     ) -> Self {
+        let parsed = files
+            .iter()
+            .filter(|file| file.parse_status == ParseStatus::Parsed)
+            .count();
+        let failed = files
+            .iter()
+            .filter(|file| file.parse_status == ParseStatus::Failed)
+            .count();
+        let partial = files
+            .iter()
+            .filter(|file| file.parse_status == ParseStatus::Partial)
+            .count();
+        let completeness = if failed > 0 && parsed == 0 {
+            Completeness::Failed
+        } else if failed > 0 || partial > 0 {
+            Completeness::Partial
+        } else {
+            Completeness::Complete
+        };
         Self {
             file_count: files.len() as u64,
             analyzed_file_count: files
@@ -616,6 +896,7 @@ impl Inventory {
                 .iter()
                 .map(|language| language.language_id.clone())
                 .collect(),
+            completeness,
         }
     }
 }
@@ -638,16 +919,67 @@ mod tests {
         }
     }
 
+    fn policy() -> ScanPolicy {
+        ScanPolicy {
+            profile_id: "default".to_string(),
+            exclusions_sha256: compute_exclusions_sha256(&[]),
+            max_file_size_bytes: 1024,
+            follow_symlinks: false,
+            include_hidden: false,
+            excluded_directory_names: vec!["target".to_string()],
+        }
+    }
+
+    fn language(version: &str) -> LanguageCapability {
+        LanguageCapability {
+            language_id: "python".to_string(),
+            display_name: "Python".to_string(),
+            file_count: 1,
+            extensions: vec![".py".to_string()],
+            grammar: GrammarInfo {
+                name: "tree-sitter-python".to_string(),
+                version: version.to_string(),
+            },
+            capabilities: Vec::new(),
+            limitations: Vec::new(),
+        }
+    }
+
     #[test]
     fn snapshot_id_is_order_independent_and_path_sensitive() {
         let a = file("a.py", "a");
         let b = file("b.py", "b");
-        let forward = compute_snapshot_id(&[a.clone(), b.clone()], "default");
-        let reverse = compute_snapshot_id(&[b, a], "default");
+        let policy = policy();
+        let languages = vec![language("0.25.0")];
+        let forward = compute_snapshot_id(&[a.clone(), b.clone()], "default", &policy, &languages);
+        let reverse = compute_snapshot_id(&[b, a], "default", &policy, &languages);
         assert_eq!(forward, reverse);
 
-        let changed = compute_snapshot_id(&[file("a.py", "different")], "default");
+        let changed =
+            compute_snapshot_id(&[file("a.py", "different")], "default", &policy, &languages);
         assert_ne!(forward, changed);
+    }
+
+    #[test]
+    fn snapshot_id_covers_policy_and_parser_versions() {
+        let files = vec![file("a.py", "a")];
+        let base_policy = policy();
+        let base_languages = vec![language("0.25.0")];
+        let base = compute_snapshot_id(&files, "default", &base_policy, &base_languages);
+
+        let mut larger_files = base_policy.clone();
+        larger_files.max_file_size_bytes += 1;
+        assert_ne!(
+            base,
+            compute_snapshot_id(&files, "default", &larger_files, &base_languages)
+        );
+
+        let mut different_parser = base_languages.clone();
+        different_parser[0].grammar.version = "0.26.0".to_string();
+        assert_ne!(
+            base,
+            compute_snapshot_id(&files, "default", &base_policy, &different_parser)
+        );
     }
 
     #[test]

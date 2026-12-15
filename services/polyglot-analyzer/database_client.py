@@ -1,7 +1,8 @@
 import os
 from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, ForeignKey, Boolean, JSON
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+
+from common.db_status import apply_job_status
+from sqlalchemy.orm import declarative_base, sessionmaker
 from datetime import datetime
 
 Base = declarative_base()
@@ -46,20 +47,11 @@ class DatabaseClient:
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
     
     def update_job_status(self, job_id: int, status: str, progress: int = None, results: dict = None, error_message: str = None):
-        """Update job status in database"""
+        """Update job status monotonically without overwriting terminal state."""
         db = self.SessionLocal()
         try:
             job = db.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
-            if job:
-                job.status = status
-                if progress is not None:
-                    job.progress = progress
-                if results is not None:
-                    job.results = results
-                if error_message is not None:
-                    job.error_message = error_message
-                if status == "completed":
-                    job.completed_at = datetime.utcnow()
+            if apply_job_status(job, status, progress, results, error_message):
                 db.commit()
         finally:
             db.close()

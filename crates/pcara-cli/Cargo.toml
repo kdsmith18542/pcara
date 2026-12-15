@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Command-line interface for the PCARA polyglot codebase analysis engine."
+keywords = ["static-analysis", "polyglot", "cli", "code-analysis"]
+categories = ["development-tools", "command-line-utilities"]
 
 [[bin]]
 name = "pcara"
@@ -13,10 +16,15 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+pcara-ai.workspace = true
+pcara-analyzers.workspace = true
 pcara-core.workspace = true
 pcara-export.workspace = true
+pcara-extension.workspace = true
+pcara-graph.workspace = true
 pcara-project.workspace = true
 pcara-semantic.workspace = true
+pcara-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

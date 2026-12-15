@@ -1,0 +1,20 @@
+{
+  "id": "gen-bad-schema",
+  "model": "vendor/model-a-2026-12",
+  "provider": "UpstreamProvider",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"summary\": 123}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 4,
+    "cost": 0.001
+  }
+}

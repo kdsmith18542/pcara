@@ -1,0 +1,53 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build release artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked -p pcara-cli
+
+      - name: Package binary with schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="dist/pcara-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
+          mkdir -p "$stage/schemas"
+          cp target/release/pcara "$stage/pcara"
+          cp schemas/project-snapshot.schema.json schemas/graph.schema.json "$stage/schemas/"
+          cp LICENSE NOTICE THIRD_PARTY.md sbom.cdx.json CHANGELOG.md "$stage/"
+          tar -czf "$stage.tar.gz" -C dist "$(basename "$stage")"
+          (cd dist && sha256sum "$(basename "$stage").tar.gz" > "$(basename "$stage").tar.gz.sha256")
+          ls -lh dist
+
+      - name: Publish draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/pcara-*.tar.gz
+            dist/pcara-*.tar.gz.sha256

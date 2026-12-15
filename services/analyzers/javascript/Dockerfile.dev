@@ -1,28 +1,23 @@
-FROM node:18-alpine
+FROM python:3.11.9-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apk add --no-cache \
+# The legacy JavaScript analyzer is regex-based and must not invoke npx/tsc
+# against cloned repositories. No Node toolchain is needed in the worker image.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
-    curl \
-    python3 \
-    py3-pip \
-    && rm -rf /var/cache/apk/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 appuser
 
-# Install Python dependencies for worker communication
-COPY requirements.txt .
-RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
+COPY common /app/common
+COPY analyzers/javascript/requirements.txt analyzers/javascript/requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-# Install Node.js dependencies for analysis
-COPY package*.json ./
-RUN npm install
+COPY analyzers/javascript/ .
+RUN mkdir -p /tmp/repos && chown -R appuser:appuser /app /tmp/repos
+USER appuser
 
-# Copy application code
-COPY . .
-
-# Create temp directory for repositories
-RUN mkdir -p /tmp/repos
-
-# Development command
-CMD ["python3", "worker.py"]
+CMD ["python", "worker.py"]

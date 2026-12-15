@@ -29,6 +29,18 @@ fn run_scan(fixture_name: &str, output: &Path, extra: &[&str]) -> Output {
 
 fn normalize_snapshot(mut value: serde_json::Value) -> serde_json::Value {
     value["created_at"] = serde_json::Value::String("1970-01-01T00:00:00Z".to_string());
+    // Fixtures live inside this Git repository; host VCS state is volatile
+    // and checked separately by unit tests.
+    if let Some(repository) = value.get_mut("repository").and_then(|v| v.as_object_mut()) {
+        repository.insert(
+            "vcs".to_string(),
+            serde_json::Value::String("none".to_string()),
+        );
+        repository.insert("origin".to_string(), serde_json::Value::Null);
+        repository.insert("commit_sha".to_string(), serde_json::Value::Null);
+        repository.insert("tree_hash".to_string(), serde_json::Value::Null);
+        repository.insert("dirty".to_string(), serde_json::Value::Null);
+    }
     value
 }
 
@@ -107,6 +119,30 @@ fn golden_malformed() {
     let (snapshot, graph) = scan_and_normalize("malformed", temp.path());
     assert_golden("malformed", "snapshot", &snapshot);
     assert_golden("malformed", "graph", &graph);
+}
+
+#[test]
+fn golden_http_openapi() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("http-openapi", temp.path());
+    assert_golden("http-openapi", "snapshot", &snapshot);
+    assert_golden("http-openapi", "graph", &graph);
+}
+
+#[test]
+fn golden_grpc_basic() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("grpc-basic", temp.path());
+    assert_golden("grpc-basic", "snapshot", &snapshot);
+    assert_golden("grpc-basic", "graph", &graph);
+}
+
+#[test]
+fn golden_ffi_c_basic() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let (snapshot, graph) = scan_and_normalize("ffi-c-basic", temp.path());
+    assert_golden("ffi-c-basic", "snapshot", &snapshot);
+    assert_golden("ffi-c-basic", "graph", &graph);
 }
 
 #[test]
@@ -277,13 +313,21 @@ fn languages_reports_capability_tiers() {
         .expect("python detected");
     assert_eq!(python["file_count"], 4);
     assert_eq!(python["grammar"]["name"], "tree-sitter-python");
-    let call_graph = python["capabilities"]
-        .as_array()
-        .expect("capabilities")
-        .iter()
-        .find(|capability| capability["id"] == "call-graph")
-        .expect("call-graph capability");
-    assert_eq!(call_graph["status"], "unsupported");
+    let capability = |id: &str| {
+        python["capabilities"]
+            .as_array()
+            .expect("capabilities")
+            .iter()
+            .find(|capability| capability["id"] == id)
+            .unwrap_or_else(|| panic!("{id} capability"))["status"]
+            .as_str()
+            .expect("status")
+    };
+    assert_eq!(capability("syntax"), "partial");
+    assert_eq!(capability("imports"), "partial");
+    assert_eq!(capability("references"), "heuristic");
+    assert_eq!(capability("call-graph"), "unsupported");
+    assert_eq!(capability("bridge-extraction"), "unsupported");
 }
 
 #[test]
@@ -495,4 +539,741 @@ fn deeply_nested_source_is_partial_not_a_crash() {
         "{}",
         String::from_utf8_lossy(&validate.stderr)
     );
+}
+
+#[test]
+fn validate_directory_pair_and_detect_cross_artifact_mismatch() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let output = temp.path().join("out");
+    scan_and_normalize("http-openapi", &output);
+
+    let valid = pcara()
+        .arg("validate")
+        .arg(&output)
+        .arg("--json")
+        .output()
+        .expect("validate directory");
+    assert!(
+        valid.status.success(),
+        "{}",
+        String::from_utf8_lossy(&valid.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&valid.stdout).expect("validate json");
+    assert_eq!(report["artifact"], "export-pair");
+    assert_eq!(report["valid"], true);
+
+    let mut graph = read_json(&output.join("graph.json"));
+    graph["snapshot_id"] = serde_json::Value::String(
+        "pcara:sha256:0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+    );
+    fs::write(
+        output.join("graph.json"),
+        serde_json::to_vec_pretty(&graph).expect("serialize graph"),
+    )
+    .expect("write graph");
+    let invalid = pcara()
+        .arg("validate")
+        .arg(&output)
+        .output()
+        .expect("validate mismatched pair");
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("snapshot_id"));
+}
+
+#[test]
+fn graph_and_export_formats_work_from_export_directory() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let output = temp.path().join("out");
+    scan_and_normalize("http-openapi", &output);
+
+    for format in ["json", "jsonl", "dot", "graphml"] {
+        let result = pcara()
+            .arg("graph")
+            .arg(&output)
+            .arg("--format")
+            .arg(format)
+            .output()
+            .expect("run graph export");
+        assert!(
+            result.status.success(),
+            "{format}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(!result.stdout.is_empty());
+    }
+    let dot = pcara()
+        .arg("graph")
+        .arg(&output)
+        .arg("--format")
+        .arg("dot")
+        .output()
+        .expect("dot");
+    let dot_text = String::from_utf8_lossy(&dot.stdout);
+    assert!(dot_text.contains("bridges_to"));
+    assert!(dot_text.contains("digraph pcara"));
+
+    let jsonl = pcara()
+        .arg("export")
+        .arg(&output)
+        .arg("--format")
+        .arg("jsonl")
+        .output()
+        .expect("export jsonl");
+    assert!(jsonl.status.success());
+    let jsonl_text = String::from_utf8_lossy(&jsonl.stdout);
+    assert!(jsonl_text
+        .lines()
+        .next()
+        .expect("header")
+        .contains("project-snapshot"));
+    assert!(jsonl_text
+        .lines()
+        .any(|line| line.contains("\"type\":\"bridge\"")));
+
+    let markdown = pcara()
+        .arg("export")
+        .arg(&output)
+        .arg("--format")
+        .arg("markdown")
+        .arg("--output")
+        .arg(temp.path().join("report.md"))
+        .output()
+        .expect("export markdown");
+    assert!(markdown.status.success());
+    let report = fs::read_to_string(temp.path().join("report.md")).expect("report");
+    assert!(report.contains("# PCARA Repository Analysis Report"));
+    assert!(report.contains("Cross-language bridges"));
+}
+
+#[test]
+fn compare_snapshots_reports_modified_file_and_symbol_changes() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("repo");
+    fs::write(repo.join("app.py"), "def first():\n    return 1\n").expect("source");
+    let out_a = temp.path().join("a");
+    let scan_a = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&out_a)
+        .output()
+        .expect("scan a");
+    assert!(scan_a.status.success());
+    fs::write(
+        repo.join("app.py"),
+        "def first():\n    return 2\n\ndef second():\n    return 3\n",
+    )
+    .expect("updated source");
+    let out_b = temp.path().join("b");
+    let scan_b = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&out_b)
+        .output()
+        .expect("scan b");
+    assert!(scan_b.status.success());
+
+    let compare = pcara()
+        .arg("compare")
+        .arg(out_a.join("snapshot.json"))
+        .arg(out_b.join("snapshot.json"))
+        .arg("--json")
+        .output()
+        .expect("compare");
+    assert!(
+        compare.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compare.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&compare.stdout).expect("compare json");
+    assert_eq!(report["changed"], true);
+    assert_eq!(report["files"]["modified"][0]["path"], "app.py");
+    assert!(report["symbols"]["added"]
+        .as_array()
+        .expect("added symbols")
+        .iter()
+        .any(|entry| entry["qualified_name"] == "app.second"));
+}
+
+#[test]
+fn workspace_scan_verify_backup_export_and_no_service_startup() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("repo");
+    fs::write(repo.join("app.py"), "def answer():\n    return 42\n").expect("source");
+    let out = temp.path().join("out");
+    let scan = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--workspace")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&out)
+        .arg("--json")
+        .output()
+        .expect("scan with workspace");
+    assert!(
+        scan.status.success(),
+        "{}",
+        String::from_utf8_lossy(&scan.stderr)
+    );
+    let summary: serde_json::Value = serde_json::from_slice(&scan.stdout).expect("scan summary");
+    let snapshot_id = summary["snapshot_id"]
+        .as_str()
+        .expect("snapshot id")
+        .to_string();
+    assert!(summary["workspace_db"]
+        .as_str()
+        .expect("workspace db")
+        .ends_with(".pcara/workspace.db"));
+    assert!(repo.join(".pcara/workspace.db").is_file());
+    assert_eq!(summary["cache_hits"], 0);
+    assert!(summary["cache_misses"].as_u64().expect("misses") >= 1);
+
+    let scan_again = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--workspace")
+        .arg(&repo)
+        .arg("--output")
+        .arg(temp.path().join("out-2"))
+        .arg("--json")
+        .output()
+        .expect("scan with warm cache");
+    assert!(
+        scan_again.status.success(),
+        "{}",
+        String::from_utf8_lossy(&scan_again.stderr)
+    );
+    let warm_summary: serde_json::Value =
+        serde_json::from_slice(&scan_again.stdout).expect("warm scan summary");
+    assert!(warm_summary["cache_hits"].as_u64().expect("hits") >= 1);
+    assert_eq!(warm_summary["cache_misses"], 0);
+    assert_eq!(warm_summary["snapshot_id"], summary["snapshot_id"]);
+
+    let no_cache = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--workspace")
+        .arg(&repo)
+        .arg("--no-cache")
+        .arg("--output")
+        .arg(temp.path().join("out-3"))
+        .arg("--json")
+        .output()
+        .expect("scan with --no-cache");
+    assert!(no_cache.status.success());
+    let no_cache_summary: serde_json::Value =
+        serde_json::from_slice(&no_cache.stdout).expect("no-cache summary");
+    assert_eq!(no_cache_summary["cache_hits"], 0);
+    assert!(no_cache_summary["cache_misses"].as_u64().expect("misses") >= 1);
+
+    let verify = pcara()
+        .arg("workspace")
+        .arg("verify")
+        .arg(&repo)
+        .arg("--json")
+        .output()
+        .expect("workspace verify");
+    assert!(
+        verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&verify.stdout).expect("verify json");
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["checked_snapshots"], 1);
+    assert_eq!(report["checked_artifacts"], 2);
+
+    let inspect = pcara()
+        .arg("workspace")
+        .arg("inspect")
+        .arg(&repo)
+        .arg("--json")
+        .output()
+        .expect("workspace inspect");
+    assert!(inspect.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&inspect.stdout).expect("inspect json");
+    assert_eq!(info["snapshot_count"], 1);
+
+    let backup_dir = temp.path().join("backup");
+    let backup = pcara()
+        .arg("workspace")
+        .arg("backup")
+        .arg(&repo)
+        .arg(&backup_dir)
+        .output()
+        .expect("workspace backup");
+    assert!(
+        backup.status.success(),
+        "{}",
+        String::from_utf8_lossy(&backup.stderr)
+    );
+    assert!(backup_dir.join("workspace.db").is_file());
+
+    let restore = temp.path().join("restored");
+    let export = pcara()
+        .arg("workspace")
+        .arg("export")
+        .arg(&backup_dir)
+        .arg(&snapshot_id)
+        .arg(&restore)
+        .output()
+        .expect("workspace export");
+    assert!(
+        export.status.success(),
+        "{}",
+        String::from_utf8_lossy(&export.stderr)
+    );
+    let validate = pcara()
+        .arg("validate")
+        .arg(&restore)
+        .output()
+        .expect("validate restored export");
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+}
+
+#[test]
+fn unicode_crlf_bom_nul_and_raw_byte_determinism() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(&repo).expect("repo");
+    fs::write(
+        repo.join("unicode.py"),
+        "x = \"😀\"; y = 1\r\ndef answer():\r\n    return y\r\n",
+    )
+    .expect("unicode crlf");
+    fs::write(repo.join("bom.py"), b"\xef\xbb\xbfvalue = 1\n").expect("bom");
+    fs::write(repo.join("binary.py"), b"before\x00after").expect("nul");
+    let out_a = temp.path().join("out-a");
+    let out_b = temp.path().join("out-b");
+    for output in [&out_a, &out_b] {
+        let result = pcara()
+            .arg("scan")
+            .arg(&repo)
+            .arg("--output")
+            .arg(output)
+            .arg("--allow-partial")
+            .output()
+            .expect("scan");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    let graph_a = fs::read(out_a.join("graph.json")).expect("graph a");
+    let graph_b = fs::read(out_b.join("graph.json")).expect("graph b");
+    assert_eq!(graph_a, graph_b, "graph bytes must be deterministic");
+    let snapshot_a = normalize_snapshot(read_json(&out_a.join("snapshot.json")));
+    let snapshot_b = normalize_snapshot(read_json(&out_b.join("snapshot.json")));
+    assert_eq!(snapshot_a, snapshot_b);
+    let snapshot_raw_a = fs::read_to_string(out_a.join("snapshot.json")).expect("raw a");
+    let snapshot_raw_b = fs::read_to_string(out_b.join("snapshot.json")).expect("raw b");
+    let stable = |text: &str| {
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("\"created_at\""))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(
+        stable(&snapshot_raw_a),
+        stable(&snapshot_raw_b),
+        "snapshot raw bytes must match except for the volatile created_at line"
+    );
+    let unicode_file = snapshot_a["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .find(|file| file["path"] == "unicode.py")
+        .expect("unicode file");
+    assert_ne!(unicode_file["parse_status"], "failed");
+    let y = snapshot_a["symbols"]
+        .as_array()
+        .expect("symbols")
+        .iter()
+        .find(|symbol| symbol["name"] == "y")
+        .expect("y symbol");
+    assert_eq!(y["range"]["start_column"], 10);
+    let binary = snapshot_a["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .find(|file| file["path"] == "binary.py")
+        .expect("binary");
+    assert_eq!(binary["parse_status"], "failed");
+}
+
+#[test]
+fn query_and_impact_commands_are_deterministic_and_read_only() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(repo.join("pkg")).expect("repo");
+    fs::write(
+        repo.join("pkg/a.py"),
+        "from .b import B\n\nclass A:\n    pass\n",
+    )
+    .expect("a");
+    fs::write(
+        repo.join("pkg/b.py"),
+        "from .c import C\n\nclass B:\n    pass\n",
+    )
+    .expect("b");
+    fs::write(
+        repo.join("pkg/c.py"),
+        "from .a import A\n\nclass C:\n    pass\n",
+    )
+    .expect("c");
+    let out = temp.path().join("out");
+    let scan = pcara()
+        .arg("scan")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .expect("scan");
+    assert!(
+        scan.status.success(),
+        "{}",
+        String::from_utf8_lossy(&scan.stderr)
+    );
+
+    let query = |expression: &str| -> serde_json::Value {
+        let output = pcara()
+            .arg("query")
+            .arg(&out)
+            .arg("--expression")
+            .arg(expression)
+            .arg("--json")
+            .output()
+            .expect("query");
+        assert!(
+            output.status.success(),
+            "{expression}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).expect("query json")
+    };
+    let cycles = query("cycles");
+    assert!(!cycles["cycles"].as_array().expect("cycles").is_empty());
+    let components = query("components");
+    assert!(!components["components"]
+        .as_array()
+        .expect("components")
+        .is_empty());
+    let nodes = query("nodes kind=file path=pkg");
+    assert_eq!(nodes["nodes"].as_array().expect("nodes").len(), 3);
+    let path = query("path from=pkg/a.py to=pkg/c.py");
+    let path_ids = path["path"].as_array().expect("path");
+    assert_eq!(path_ids.len(), 3);
+    let repeated = query("path from=pkg/a.py to=pkg/c.py");
+    assert_eq!(path, repeated);
+
+    let impact = pcara()
+        .arg("impact")
+        .arg(&out)
+        .arg("--changed")
+        .arg("pkg/c.py")
+        .arg("--depth")
+        .arg("2")
+        .arg("--json")
+        .output()
+        .expect("impact");
+    assert!(
+        impact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&impact.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&impact.stdout).expect("impact json");
+    let impacted = report["impacted"].as_array().expect("impacted");
+    assert!(impacted
+        .iter()
+        .any(|entry| { entry["node"]["path"] == "pkg/b.py" && entry["distance"] == 1 }));
+    assert!(impacted
+        .iter()
+        .any(|entry| { entry["node"]["path"] == "pkg/a.py" && entry["distance"] == 2 }));
+    let missing = pcara()
+        .arg("impact")
+        .arg(&out)
+        .arg("--changed")
+        .arg("does-not-exist.py")
+        .output()
+        .expect("missing impact");
+    assert_eq!(missing.status.code(), Some(1));
+}
+
+#[test]
+fn ai_status_is_offline_by_default_and_makes_no_provider_call() {
+    let output = pcara()
+        .arg("ai")
+        .arg("status")
+        .arg("--json")
+        .env_remove("OPENROUTER_API_KEY")
+        .env_remove("GEMINI_API_KEY")
+        .env_remove("PCARA_LOCAL_AI_URL")
+        .output()
+        .expect("ai status");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let status: serde_json::Value = serde_json::from_slice(&output.stdout).expect("status JSON");
+    assert_eq!(status["provider_configured"], false);
+    assert_eq!(status["offline_default"], true);
+    assert_eq!(status["no_network_calls_made"], true);
+    assert_eq!(status["providers"]["openrouter"], false);
+    assert_eq!(status["providers"]["gemini"], false);
+    assert_eq!(status["providers"]["local_openai"], false);
+    assert_eq!(status["policy_id"], "default");
+}
+
+#[test]
+fn sarif_import_and_export_commands_preserve_status_and_provenance() {
+    let snapshot_id = format!("pcara:sha256:{}", "a".repeat(64));
+    let import = pcara()
+        .arg("sarif")
+        .arg("import")
+        .arg(fixture("sarif-v2.1/import.valid.sarif.json"))
+        .arg("--snapshot-id")
+        .arg(&snapshot_id)
+        .arg("--json")
+        .output()
+        .expect("sarif import");
+    assert!(
+        import.status.success(),
+        "{}",
+        String::from_utf8_lossy(&import.stderr)
+    );
+    let imported: serde_json::Value = serde_json::from_slice(&import.stdout).expect("import JSON");
+    assert_eq!(imported["findings"].as_array().expect("findings").len(), 4);
+    assert_eq!(
+        imported["diagnostics"]
+            .as_array()
+            .expect("diagnostics")
+            .len(),
+        1
+    );
+    assert_eq!(imported["findings"][0]["status"], "validated");
+    assert_eq!(
+        imported["findings"][0]["evidence"][0]["tool"],
+        "demo-scanner"
+    );
+    assert_eq!(
+        imported["findings"][0]["evidence"][0]["tool_version"],
+        "2.3.4"
+    );
+    assert_eq!(imported["findings"][3]["status"], "custom:triaged");
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let exported_path = temp.path().join("exported.sarif.json");
+    let findings_fixture = fixture("sarif-v2.1/roundtrip.findings.json");
+    let expected: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&findings_fixture).expect("fixture"))
+            .expect("findings JSON");
+    let export = pcara()
+        .arg("sarif")
+        .arg("export")
+        .arg(&findings_fixture)
+        .arg("--output")
+        .arg(&exported_path)
+        .output()
+        .expect("sarif export");
+    assert!(
+        export.status.success(),
+        "{}",
+        String::from_utf8_lossy(&export.stderr)
+    );
+    let exported: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&exported_path).expect("exported SARIF"))
+            .expect("SARIF JSON");
+    assert_eq!(exported["version"], "2.1.0");
+    let roundtrip = pcara()
+        .arg("sarif")
+        .arg("import")
+        .arg(&exported_path)
+        .arg("--snapshot-id")
+        .arg(&snapshot_id)
+        .arg("--json")
+        .output()
+        .expect("sarif roundtrip import");
+    assert!(
+        roundtrip.status.success(),
+        "{}",
+        String::from_utf8_lossy(&roundtrip.stderr)
+    );
+    let roundtripped: serde_json::Value =
+        serde_json::from_slice(&roundtrip.stdout).expect("roundtrip JSON");
+    let findings = roundtripped["findings"].as_array().expect("findings");
+    assert_eq!(findings.len(), 2);
+    for (original, imported) in expected
+        .as_array()
+        .expect("expected")
+        .iter()
+        .zip(findings.iter())
+    {
+        assert_eq!(imported["finding_id"], original["finding_id"]);
+        assert_eq!(imported["status"], original["status"]);
+        assert_eq!(imported["severity"], original["severity"]);
+        assert_eq!(imported["confidence"], original["confidence"]);
+        assert_eq!(imported["locations"], original["locations"]);
+    }
+}
+
+#[test]
+fn analyze_v1_command_emits_normalized_findings_and_provenance() {
+    let output = pcara()
+        .arg("analyze-v1")
+        .arg(fixture("v1-python-parity"))
+        .arg("--json")
+        .output()
+        .expect("analyze-v1");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).expect("result JSON");
+    assert_eq!(result["files_analyzed"], 6);
+    assert_eq!(result["findings"].as_array().expect("findings").len(), 5);
+    assert_eq!(result["graph_edges"].as_array().expect("edges").len(), 12);
+    assert!(result["snapshot_id"]
+        .as_str()
+        .expect("snapshot id")
+        .starts_with("pcara:sha256:"));
+    assert!(result["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .all(|finding| {
+            finding["evidence"][0]["tool"] == "v1-python-analyzer"
+                && finding["evidence"][0]["tool_version"] == "1.0.0"
+                && finding["producer"]["product"] == "pcara"
+                && finding["snapshot_id"] == result["snapshot_id"]
+        }));
+    assert_eq!(
+        result["legacy_output"]["analysis_results"]["security_analysis"]["total_issues"],
+        4
+    );
+    assert_eq!(
+        result["legacy_output"]["analysis_results"]["complexity_analysis"]
+            ["high_complexity_functions"][0]["function"],
+        "complicated"
+    );
+}
+
+#[test]
+fn extension_validate_and_run_commands_preserve_protocol_and_provenance() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest_fixture = repo_root.join("fixtures/contracts-v1/extension-manifest.valid.json");
+    let request_fixture =
+        repo_root.join("fixtures/contracts-v1/extension-protocol-request.valid.json");
+    let manifest_text = fs::read_to_string(&manifest_fixture).expect("manifest fixture");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest_text).expect("manifest JSON");
+    let validate = pcara()
+        .arg("extension")
+        .arg("validate")
+        .arg(&manifest_fixture)
+        .arg("--json")
+        .output()
+        .expect("extension validate");
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    let validate_json: serde_json::Value =
+        serde_json::from_slice(&validate.stdout).expect("validate JSON");
+    assert_eq!(validate_json["ok"], true);
+    assert_eq!(validate_json["id"], manifest["id"]);
+
+    let mock = repo_root.join("crates/pcara-extension/tests/fixtures/mock_adapter.py");
+    let mut runnable_manifest = manifest;
+    runnable_manifest["entrypoint"] = serde_json::json!([
+        "python3",
+        mock.canonicalize().expect("mock adapter").to_string_lossy()
+    ]);
+    let manifest_path = temp.path().join("manifest.json");
+    fs::write(
+        &manifest_path,
+        serde_json::to_string_pretty(&runnable_manifest).expect("manifest JSON"),
+    )
+    .expect("write manifest");
+    let mut request_value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&request_fixture).expect("request fixture"))
+            .expect("request JSON");
+    request_value["input"]["configuration"] = serde_json::json!({"mode": "completed"});
+    let request_path = temp.path().join("request.json");
+    fs::write(
+        &request_path,
+        serde_json::to_string_pretty(&request_value).expect("request JSON"),
+    )
+    .expect("write request");
+    let run = pcara()
+        .arg("extension")
+        .arg("run")
+        .arg("--manifest")
+        .arg(&manifest_path)
+        .arg("--request")
+        .arg(&request_path)
+        .arg("--json")
+        .output()
+        .expect("extension run");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let response: serde_json::Value = serde_json::from_slice(&run.stdout).expect("response JSON");
+    assert_eq!(response["status"], "completed");
+    assert_eq!(response["extension"]["id"], manifest_fixture_id());
+    assert_eq!(response["findings"].as_array().expect("findings").len(), 1);
+    assert_eq!(
+        response["findings"][0]["evidence"][0]["tool"],
+        "fixture-adapter"
+    );
+}
+
+fn manifest_fixture_id() -> &'static str {
+    "org.pcara.fixture-analyzer"
+}
+
+#[test]
+fn schemas_command_writes_published_schema_files() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let output = pcara()
+        .arg("schemas")
+        .arg("--output")
+        .arg(temp.path())
+        .output()
+        .expect("schemas");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+    for name in [
+        "project-snapshot.schema.json",
+        "graph.schema.json",
+        "finding.schema.json",
+        "extension-manifest.schema.json",
+        "artifact.schema.json",
+        "event.schema.json",
+        "extension-protocol.schema.json",
+        "registry.json",
+    ] {
+        assert_eq!(
+            fs::read_to_string(temp.path().join(name)).expect("written schema"),
+            fs::read_to_string(repo.join(name)).expect("repo schema"),
+            "embedded schema drifted from schemas/{name}"
+        );
+    }
 }

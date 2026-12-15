@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Deterministic code graph projection, path queries and impact traversal for PCARA."
+keywords = ["static-analysis", "polyglot", "graph", "impact-analysis"]
+categories = ["development-tools"]
 
 [dependencies]
 pcara-semantic.workspace = true

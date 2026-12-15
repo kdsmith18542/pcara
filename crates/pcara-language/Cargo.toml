@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Language registry, capability tiers and parser cache traits for PCARA."
+keywords = ["static-analysis", "polyglot", "code-analysis", "parser"]
+categories = ["development-tools"]
 
 [dependencies]
 pcara-semantic.workspace = true

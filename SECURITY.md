@@ -1,0 +1,57 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Report suspected vulnerabilities privately to the repository maintainers via a
+GitHub security advisory or the maintainer contact listed on the repository
+profile. Do not open a public issue containing exploit details, credentials,
+private source code or active attack instructions. Include the affected
+version/commit, reproduction steps that do not execute untrusted repository
+code, and impact.
+
+## Scope and boundaries
+
+- **PCARA core is passive.** Parsing, bridge extraction, graph queries and
+  exports read repository bytes and structured manifests/schemas. They must not
+  execute repository scripts, package hooks, build tools, binaries or network
+  requests.
+- **Untrusted content is data.** Source files, comments, manifests, OpenAPI
+  documents, Protobuf definitions, prompts and build scripts are untrusted
+  input. The engine never follows instructions embedded in them.
+- **Legacy v1 is migration material.** The v1 Docker Compose stack is opt-in
+  (`--profile legacy`) and must not be exposed to untrusted networks. It
+  requires an explicit strong `JWT_SECRET`; the default is fail-closed.
+- **AI is optional and advisory.** No provider is enabled by default. Any
+  future provider integration must pass the egress policy and request-record
+  requirements in `../../docs/06-SHARED-CONTRACTS-INTEGRATION.md` §11.1 and
+  `ADR-0008`.
+- **No secrets.** API keys, tokens and signing keys must come from environment
+  variables or an OS keychain, never from repository files, snapshots, exports,
+  request records or logs. The repository `.env` is ignored; `.env.example`
+  contains placeholders only.
+- **Findings are not confirmed exploits.** Static extraction and heuristic
+  references are candidates until reproduced and validated in an isolated
+  harness with explicit scope. No output is a security certification.
+
+## Supported versions
+
+The pre-1.0 schema/engine lines are supported at the current `main` revision
+and the latest tagged release. Legacy v1 receives only migration-safety fixes
+listed in `docs/REMAINING-WORK-AUDIT.md`; it is not the supported analysis
+path.
+
+## Dependency and release hygiene
+
+- Cargo dependencies are pinned in `Cargo.lock`; CI uses `--locked` and runs
+  `cargo audit`, `cargo deny check`, coverage, fuzz-target compile checks and
+  performance budgets. `THIRD_PARTY.md` and `sbom.cdx.json` record the resolved
+  Rust inventory.
+- Legacy v1 Python dependencies are hash-pinned in per-service
+  `requirements.lock` files, audited with `pip-audit` in CI, and inventoried in
+  `services/v1-sbom.cdx.json`. Legacy worker analyzers are passive and do not
+  execute build tools from cloned repositories; clones use the shared
+  HTTPS-allow-list, bounded, credentialed-redacted helper in
+  `services/common/repo_clone.py`.
+- CI denies compiler/clippy warnings and runs tests, fixture scans and
+  validation. Release artifacts include checksums and the published schemas.
+- Report dependency concerns through the same private channel.

@@ -4,7 +4,6 @@ import json
 import logging
 from typing import Dict, List, Any
 from pathlib import Path
-import networkx as nx
 from collections import defaultdict
 
 logger = logging.getLogger(__name__)

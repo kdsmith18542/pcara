@@ -1,6 +1,6 @@
 # Phase 1 status — PCARA Rust vertical slice
 
-**Status:** Implemented and verified locally; G1 passed 2026-12-05; Phase 2 not started
+**Status:** Implemented and verified locally; G1 passed 2026-12-05; Phase 1 hardening completed and first Phase 2 HTTP/OpenAPI slice implemented 2026-12-14 (G2 open)
 **Date:** 2026-12-04 (hardening update 2026-12-05)
 **Scope:** `07-IMPLEMENTATION-ROADMAP.md` Phase 1 via `docs/PHASE-1-PLAN.md`  
 **Specification baseline:** pack 1.1 (`../../docs/`)  
@@ -8,6 +8,14 @@
 ADR-0001…ADR-0006. G0 product-owner ratification is still required; this
 document records engineering evidence, not a ratification decision.
 
+> **Update 2026-12-14.** Phase 1 hardening items P1-02…P1-10 were completed
+> alongside Phase 2 P2-01…P2-06 (HTTP/OpenAPI, Protobuf/gRPC and C-ABI FFI
+> bridges, graph queries/impact, incremental parse cache; schema `0.2.0`,
+> local SQLite workspace, export/compare commands, truthful capability tiers,
+> validator hardening). Evidence is in
+> [`P1-P2-EXECUTION-STATUS.md`](P1-P2-EXECUTION-STATUS.md) and
+> [`TEST-MATRIX.md`](TEST-MATRIX.md); G2 is still open.
+>
 > **Update 2026-12-05.** The workspace is now committed. The CI workflow is
 > committed but has not yet run on GitHub. P0 fixes applied since the original
 > evidence: optional `--output` defaulting to `./pcara-out`, canonical output
@@ -33,7 +41,7 @@ crates/
   pcara-export/       canonical JSON, writing, schema + internal validation
   pcara-core/         scan orchestration and doctor checks
   pcara-cli/          `pcara` binary: scan, languages, validate, doctor
-schemas/              project-snapshot and graph JSON Schemas (0.1.0)
+schemas/              project-snapshot and graph JSON Schemas (now 0.2.0)
 fixtures/             python-basic, typescript-basic, polyglot-basic, malformed
 .github/workflows/    format, clippy, tests, doctor, acceptance scan
 ```
@@ -65,7 +73,7 @@ The golden files under `crates/pcara-cli/tests/golden/` are reviewed contract
 fixtures. Re-run with `UPDATE_GOLDEN=1 cargo test -p pcara-cli --test golden`
 only when a contract change is intentional.
 
-## 3. Published contract (0.1.0)
+## 3. Published contract (0.1.0 originally; evolved to 0.2.0 — see `SNAPSHOT-0.2-MIGRATION.md`)
 
 `snapshot.json` contains:
 
@@ -164,8 +172,8 @@ about large repositories.
    snapshot/graph consistency is a Phase 2 addition.
 9. JSONL export and `pcara compare` were deferred (Phase 1 plan open questions
    1 and 2). Full-scan determinism is the Phase 1 comparison guarantee.
-10. The schema stays `0.1.0` until bridge fields are designed; publishing `1.0`
-    now would freeze the contract too early.
+10. The schema was bumped to `0.2.0` on 2026-12-14 for bridge fields and Phase 1
+    hardening; publishing `1.0` now would still freeze the contract before G2.
 
 ## 8. Next actions
 

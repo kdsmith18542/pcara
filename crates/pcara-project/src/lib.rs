@@ -13,7 +13,7 @@ use ignore::WalkBuilder;
 use pcara_language::{detect, LanguageDefinition};
 use pcara_semantic::{
     compute_snapshot_id, sha256_hex, Diagnostic, ExcludedKind, ExcludedRegion, FileRecord,
-    ParseStatus, RepositoryIdentity, Severity,
+    LanguageCapability, ParseStatus, RepositoryIdentity, ScanPolicy, Severity,
 };
 
 /// Default upper bound for a single file. Larger files are pruned and recorded.
@@ -123,8 +123,13 @@ impl DiscoveredProject {
             .collect()
     }
 
-    pub fn snapshot_id(&self, profile: &str) -> String {
-        compute_snapshot_id(&self.file_records(), profile)
+    pub fn snapshot_id(
+        &self,
+        profile: &str,
+        policy: &ScanPolicy,
+        languages: &[LanguageCapability],
+    ) -> String {
+        compute_snapshot_id(&self.file_records(), profile, policy, languages)
     }
 }
 
@@ -372,7 +377,7 @@ pub fn discover(
         files.push(DiscoveredFile {
             relative_path: relative,
             absolute_path,
-            content: language.map(|_| content),
+            content: Some(content),
             content_sha256,
             size_bytes,
             language,
@@ -481,47 +486,52 @@ fn is_vendored(filename: &str) -> bool {
 }
 
 fn repository_identity(root: &Path, root_name: String) -> RepositoryIdentity {
-    match git_revision(root) {
-        Some(revision) => RepositoryIdentity {
+    match git_identity(root) {
+        Some((origin, commit_sha, tree_hash)) => RepositoryIdentity {
             root_name,
             vcs: "git".to_string(),
-            revision: Some(revision),
+            origin,
+            commit_sha: Some(commit_sha),
+            tree_hash,
             dirty: None,
         },
         None => RepositoryIdentity {
             root_name,
             vcs: "none".to_string(),
-            revision: None,
+            origin: None,
+            commit_sha: None,
+            tree_hash: None,
             dirty: None,
         },
     }
 }
 
-/// Read a Git revision without invoking Git. Supports a normal `.git`
-/// directory, a `.git` file (worktree/submodule) and packed refs. Dirty state
-/// is intentionally unknown in Phase 1. Only the scan root is inspected so
-/// fixtures inside a larger repository keep deterministic snapshots.
-fn git_revision(root: &Path) -> Option<String> {
-    git_revision_at(root)
+fn find_git_dir(root: &Path) -> Option<PathBuf> {
+    for ancestor in root.ancestors() {
+        let dot_git = ancestor.join(".git");
+        if dot_git.is_dir() {
+            return Some(dot_git);
+        }
+        if dot_git.is_file() {
+            let contents = fs::read_to_string(&dot_git).ok()?;
+            let target = contents.trim().strip_prefix("gitdir:")?.trim();
+            let target = Path::new(target);
+            return Some(if target.is_absolute() {
+                target.to_path_buf()
+            } else {
+                ancestor.join(target)
+            });
+        }
+    }
+    None
 }
 
-fn git_revision_at(root: &Path) -> Option<String> {
-    let dot_git = root.join(".git");
-    let git_dir = if dot_git.is_dir() {
-        dot_git
-    } else if dot_git.is_file() {
-        let contents = fs::read_to_string(&dot_git).ok()?;
-        let target = contents.trim().strip_prefix("gitdir:")?.trim();
-        let target = Path::new(target);
-        if target.is_absolute() {
-            target.to_path_buf()
-        } else {
-            root.join(target)
-        }
-    } else {
-        return None;
-    };
-
+/// Read Git metadata without invoking Git. Supports normal `.git`
+/// directories, `.git` files (worktree/submodule), packed refs and loose
+/// commit objects, and walks ancestors so scans of subdirectories identify
+/// their repository. Dirty state remains unknown without executing Git.
+fn git_identity(root: &Path) -> Option<(Option<String>, String, Option<String>)> {
+    let git_dir = find_git_dir(root)?;
     let common_dir = fs::read_to_string(git_dir.join("commondir"))
         .ok()
         .map(|contents| {
@@ -533,12 +543,18 @@ fn git_revision_at(root: &Path) -> Option<String> {
             }
         })
         .unwrap_or_else(|| git_dir.clone());
+    let commit_sha = git_revision_in(&git_dir, &common_dir)?;
+    let tree_hash = git_tree_hash_in(&common_dir, &commit_sha);
+    let origin = git_origin_in(&common_dir);
+    Some((origin, commit_sha, tree_hash))
+}
 
+fn git_revision_in(git_dir: &Path, common_dir: &Path) -> Option<String> {
     let head = fs::read_to_string(git_dir.join("HEAD")).ok()?;
     let head = head.trim();
     if let Some(reference) = head.strip_prefix("ref:") {
         let reference = reference.trim();
-        for base in [&common_dir, &git_dir] {
+        for base in [common_dir, git_dir] {
             if let Ok(value) = fs::read_to_string(base.join(reference)) {
                 return Some(value.trim().to_string());
             }
@@ -561,6 +577,90 @@ fn git_revision_at(root: &Path) -> Option<String> {
     } else {
         None
     }
+}
+
+fn git_tree_hash_in(common_dir: &Path, commit_sha: &str) -> Option<String> {
+    use std::io::Read;
+    if commit_sha.len() < 40 {
+        return None;
+    }
+    let object_path = common_dir
+        .join("objects")
+        .join(&commit_sha[..2])
+        .join(&commit_sha[2..]);
+    let compressed = fs::read(object_path).ok()?;
+    let mut decoder = flate2::read::ZlibDecoder::new(compressed.as_slice());
+    let mut object = Vec::new();
+    decoder.read_to_end(&mut object).ok()?;
+    let text = String::from_utf8(object).ok()?;
+    let (_, body) = text.split_once('\0')?;
+    for line in body.lines() {
+        if let Some(tree) = line.strip_prefix("tree ") {
+            let tree = tree.trim();
+            if tree.len() == 40 && tree.chars().all(|character| character.is_ascii_hexdigit()) {
+                return Some(tree.to_string());
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn git_origin_in(common_dir: &Path) -> Option<String> {
+    let config = fs::read_to_string(common_dir.join("config")).ok()?;
+    let mut in_origin = false;
+    for line in config.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_origin = trimmed.eq_ignore_ascii_case("[remote \"origin\"]");
+            continue;
+        }
+        if in_origin {
+            if let Some((key, value)) = trimmed.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("url") {
+                    return sanitize_origin(value.trim());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn sanitize_origin(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(scheme_end) = trimmed.find("://") {
+        let scheme = &trimmed[..scheme_end];
+        let rest = &trimmed[scheme_end + 3..];
+        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let host = authority
+            .rsplit_once('@')
+            .map(|(_, host)| host)
+            .unwrap_or(authority);
+        if host.is_empty() {
+            return None;
+        }
+        if path.is_empty() {
+            return Some(format!("{scheme}://{host}"));
+        }
+        return Some(format!("{scheme}://{host}/{path}"));
+    }
+    if let Some((user_host, path)) = trimmed.split_once(':') {
+        if user_host.is_empty() || path.is_empty() {
+            return None;
+        }
+        let host = user_host
+            .rsplit_once('@')
+            .map(|(_, host)| host)
+            .unwrap_or(user_host);
+        if host.is_empty() {
+            return None;
+        }
+        return Some(format!("{host}:{path}"));
+    }
+    None
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -660,6 +760,65 @@ mod tests {
                 .iter()
                 .any(|exclusion| exclusion.path == "large.py"
                     && exclusion.reason.contains("max size"))
+        );
+    }
+
+    #[test]
+    fn sanitizes_remote_origin_credentials() {
+        assert_eq!(
+            sanitize_origin("https://user:secret@example.com/org/repo.git"),
+            Some("https://example.com/org/repo.git".to_string())
+        );
+        assert_eq!(
+            sanitize_origin("git@github.com:org/repo.git"),
+            Some("github.com:org/repo.git".to_string())
+        );
+        assert_eq!(sanitize_origin("not a url"), None);
+    }
+
+    #[test]
+    fn discovers_git_identity_from_a_subdirectory() {
+        use flate2::write::ZlibEncoder;
+        use flate2::Compression;
+        use std::io::Write as IoWrite;
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let repo = temp.path().join("repo");
+        let subdir = repo.join("src");
+        write(&subdir.join("app.py"), "x = 1\n");
+        let git = repo.join(".git");
+        fs::create_dir_all(git.join("refs/heads")).expect("git dirs");
+        fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("head");
+        let commit = "a".repeat(40);
+        let tree = "b".repeat(40);
+        fs::write(git.join("refs/heads/main"), format!("{commit}\n")).expect("ref");
+        fs::create_dir_all(git.join(format!("objects/{}", &commit[..2]))).expect("objects");
+        let body =
+            format!("commit 120\0tree {tree}\nauthor test <test@example.com> 0 +0000\n\nmessage\n");
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(body.as_bytes()).expect("compress");
+        let compressed = encoder.finish().expect("finish");
+        fs::write(
+            git.join(format!("objects/{}/{}", &commit[..2], &commit[2..])),
+            compressed,
+        )
+        .expect("object");
+        fs::write(
+            git.join("config"),
+            "[remote \"origin\"]\n\turl = https://user:secret@github.com/org/repo.git\n",
+        )
+        .expect("config");
+
+        let project = discover(&subdir, &DiscoveryConfig::default()).expect("discover");
+        assert_eq!(project.repository.vcs, "git");
+        assert_eq!(
+            project.repository.commit_sha.as_deref(),
+            Some(commit.as_str())
+        );
+        assert_eq!(project.repository.tree_hash.as_deref(), Some(tree.as_str()));
+        assert_eq!(
+            project.repository.origin.as_deref(),
+            Some("https://github.com/org/repo.git")
         );
     }
 

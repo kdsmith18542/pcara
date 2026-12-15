@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/event.schema.json",
+  "title": "PCARA Event Envelope",
+  "description": "Versioned event envelope for local or distributed PCARA/extension events.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_schema_version",
+    "event_id",
+    "event_type",
+    "producer",
+    "producer_version",
+    "occurred_at",
+    "correlation_id",
+    "subject",
+    "data"
+  ],
+  "properties": {
+    "event_schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "producer_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subject": {
+      "type": "object"
+    },
+    "data": {
+      "type": "object"
+    },
+    "schema_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

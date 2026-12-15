@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Tree-sitter Python and TypeScript/TSX parser adapters for PCARA."
+keywords = ["static-analysis", "polyglot", "tree-sitter", "python", "typescript"]
+categories = ["development-tools", "parser-implementations"]
 
 [dependencies]
 pcara-language.workspace = true

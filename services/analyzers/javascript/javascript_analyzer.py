@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import subprocess
 from typing import Dict, List, Any
 from pathlib import Path
 import re
@@ -77,33 +76,13 @@ class JavaScriptAnalyzer:
             return {"error": f"Unsupported analysis type: {analysis_type}"}
     
     def syntax_analysis(self, js_files: List[str], repo_path: str) -> Dict[str, Any]:
-        """Analyze syntax using ESLint and TypeScript compiler"""
+        """Passive regex-based syntax inventory (never invokes tsc/eslint on the repo)"""
         results = {
             "total_files": len(js_files),
             "valid_files": 0,
             "syntax_errors": [],
             "file_stats": {}
         }
-        
-        # Try to run TypeScript compiler if tsconfig.json exists
-        tsconfig_path = os.path.join(repo_path, 'tsconfig.json')
-        if os.path.exists(tsconfig_path):
-            try:
-                tsc_result = subprocess.run(
-                    ["npx", "tsc", "--noEmit", "--skipLibCheck"],
-                    cwd=repo_path,
-                    capture_output=True,
-                    text=True,
-                    timeout=60
-                )
-                
-                if tsc_result.returncode != 0:
-                    self.parse_typescript_errors(tsc_result.stderr, results)
-                    
-            except subprocess.TimeoutExpired:
-                results["syntax_errors"].append("TypeScript compilation timeout")
-            except Exception as e:
-                results["syntax_errors"].append(f"TypeScript compilation failed: {str(e)}")
         
         # Analyze individual files
         valid_count = 0

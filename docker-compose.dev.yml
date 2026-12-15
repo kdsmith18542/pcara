@@ -1,7 +1,7 @@
 services:
-  # PostgreSQL Database
+  # PostgreSQL Database (legacy profile only)
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15.8-alpine
     container_name: pcara-postgres-dev
     profiles: ["legacy"]
     environment:
@@ -12,27 +12,43 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database/init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pcara_user -d pcara_dev"]
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
 
-  # Redis for Job Queue and Caching
+  # Redis for Job Queue and Caching (password-authenticated)
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: pcara-redis-dev
     profiles: ["legacy"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-pcara_dev_redis_password}
     ports:
       - "127.0.0.1:6380:6379"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-pcara_dev_redis_password}"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
 
-  # ChromaDB Vector Database
+  # ChromaDB Vector Database (unused by the supported path; RAG is disabled)
   chromadb:
-    image: chromadb/chroma:latest
+    image: chromadb/chroma:0.5.23
     container_name: pcara-chromadb-dev
     profiles: ["legacy"]
     ports:
@@ -42,104 +58,176 @@ services:
     environment:
       CHROMA_SERVER_HOST: 0.0.0.0
       CHROMA_SERVER_HTTP_PORT: 8000
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   # API Gateway and Core Services
   api-gateway:
     build:
-      context: ./services/api-gateway
-      dockerfile: Dockerfile.dev
+      context: ./services
+      dockerfile: api-gateway/Dockerfile.dev
     container_name: pcara-api-gateway-dev
     profiles: ["legacy"]
     ports:
       - "127.0.0.1:8081:8080"
     environment:
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-pcara_dev_redis_password}@redis:6379
       CHROMA_URL: http://chromadb:8000
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
       JWT_SECRET: ${JWT_SECRET:-}
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       chromadb:
         condition: service_started
     volumes:
-      - ./services/api-gateway:/app
+      - ./services/common:/app/common:ro
+      - ./services/api-gateway:/app:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
 
   # Python Code Analyzer Worker
   python-analyzer:
     build:
-      context: ./services/analyzers/python
-      dockerfile: Dockerfile.dev
+      context: ./services
+      dockerfile: analyzers/python/Dockerfile.dev
     container_name: pcara-python-analyzer-dev
     profiles: ["legacy"]
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-pcara_dev_redis_password}@redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
-      - ./services/analyzers/python:/app
-      - ./data/repos:/tmp/repos
+      - ./services/common:/app/common:ro
+      - ./services/analyzers/python:/app:ro
+      - repo_clones:/tmp/repos
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
 
   # C# Code Analyzer Worker
   csharp-analyzer:
     build:
-      context: ./services/analyzers/csharp
-      dockerfile: Dockerfile.dev
+      context: ./services
+      dockerfile: analyzers/csharp/Dockerfile.dev
     container_name: pcara-csharp-analyzer-dev
     profiles: ["legacy"]
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-pcara_dev_redis_password}@redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
-      - ./services/analyzers/csharp:/app
-      - ./data/repos:/tmp/repos
+      - ./services/common:/app/common:ro
+      - ./services/analyzers/csharp:/app:ro
+      - repo_clones:/tmp/repos
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   # JavaScript/TypeScript Code Analyzer Worker
   javascript-analyzer:
     build:
-      context: ./services/analyzers/javascript
-      dockerfile: Dockerfile.dev
+      context: ./services
+      dockerfile: analyzers/javascript/Dockerfile.dev
     container_name: pcara-javascript-analyzer-dev
     profiles: ["legacy"]
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-pcara_dev_redis_password}@redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
-      - ./services/analyzers/javascript:/app
-      - ./data/repos:/tmp/repos
+      - ./services/common:/app/common:ro
+      - ./services/analyzers/javascript:/app:ro
+      - repo_clones:/tmp/repos
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
 
   # Polyglot Cross-Language Analyzer
   polyglot-analyzer:
     build:
-      context: ./services/polyglot-analyzer
-      dockerfile: Dockerfile.dev
+      context: ./services
+      dockerfile: polyglot-analyzer/Dockerfile.dev
     container_name: pcara-polyglot-analyzer-dev
     profiles: ["legacy"]
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-pcara_dev_redis_password}@redis:6379
       DATABASE_URL: postgresql://pcara_user:pcara_dev_password@postgres:5432/pcara_dev
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
-      - ./services/polyglot-analyzer:/app
-      - ./data/repos:/tmp/repos
+      - ./services/common:/app/common:ro
+      - ./services/polyglot-analyzer:/app:ro
+      - repo_clones:/tmp/repos
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
 
   # Frontend Development Server
   frontend:
@@ -151,13 +239,25 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
-      - ./frontend:/app
+      - ./frontend:/app:ro
       - /app/node_modules
     environment:
       REACT_APP_API_URL: http://localhost:8081
+      CI: "true"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
 volumes:
   postgres_data:
   redis_data:
   chromadb_data:
+  repo_clones:

@@ -1,0 +1,593 @@
+{
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-python",
+        "grammar_version": "0.25.0",
+        "language_id": "python",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "473f3f65248aff7f82bb42dcf514a65e86bd4c267ca051e1150355b6c7585ea0",
+    "graph_sha256": "sha256:4ec1fbff63d01d3cf4fa0b7d0d9ac0e30ee538045878905b4eb0271f4b8bbab0"
+  },
+  "bridges": [
+    {
+      "bridge_id": "bridge:sha256:2825fb9b3058498f076922d5236668874801723e61eb29172673dcf3a0b90cd7",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "c-header",
+          "extractor_version": "1",
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "extractor": "rust-extern-c",
+          "extractor_version": "1",
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "rust-extern-c",
+            "symbol": "pcara_add"
+          },
+          "file_path": "rust/consumer.rs",
+          "range": {
+            "end_byte": 53,
+            "end_column": 41,
+            "end_line": 2,
+            "start_byte": 13,
+            "start_column": 1,
+            "start_line": 2
+          }
+        }
+      ],
+      "kind": "ffi",
+      "source": {
+        "file_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+        "file_path": "native/math.h",
+        "method": null,
+        "range": {
+          "end_byte": 71,
+          "end_column": 29,
+          "end_line": 4,
+          "start_byte": 43,
+          "start_column": 1,
+          "start_line": 4
+        },
+        "role": "producer",
+        "symbol_id": null,
+        "target": "pcara_add"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+        "file_path": "rust/consumer.rs",
+        "method": null,
+        "range": {
+          "end_byte": 53,
+          "end_column": 41,
+          "end_line": 2,
+          "start_byte": 13,
+          "start_column": 1,
+          "start_line": 2
+        },
+        "role": "consumer",
+        "symbol_id": null,
+        "target": "pcara_add"
+      }
+    },
+    {
+      "bridge_id": "bridge:sha256:9e7b697c7e64dab5daa9cfef8a677b52996c81709d4294f47ccf27f419666f19",
+      "confidence": "high",
+      "evidence": [
+        {
+          "extractor": "c-header",
+          "extractor_version": "1",
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "c-header",
+            "symbol": "pcara_add"
+          },
+          "file_path": "native/math.h",
+          "range": {
+            "end_byte": 71,
+            "end_column": 29,
+            "end_line": 4,
+            "start_byte": 43,
+            "start_column": 1,
+            "start_line": 4
+          }
+        },
+        {
+          "extractor": "python-ctypes-cffi",
+          "extractor_version": "1",
+          "facts": {
+            "relation": "symbol_name_match",
+            "source": "python-ctypes-cffi",
+            "symbol": "pcara_add"
+          },
+          "file_path": "python/bindings.py",
+          "range": {
+            "end_byte": 103,
+            "end_column": 54,
+            "end_line": 4,
+            "start_byte": 50,
+            "start_column": 1,
+            "start_line": 4
+          }
+        }
+      ],
+      "kind": "ffi",
+      "source": {
+        "file_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+        "file_path": "native/math.h",
+        "method": null,
+        "range": {
+          "end_byte": 71,
+          "end_column": 29,
+          "end_line": 4,
+          "start_byte": 43,
+          "start_column": 1,
+          "start_line": 4
+        },
+        "role": "producer",
+        "symbol_id": null,
+        "target": "pcara_add"
+      },
+      "state": "confirmed",
+      "target": {
+        "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+        "file_path": "python/bindings.py",
+        "method": null,
+        "range": {
+          "end_byte": 103,
+          "end_column": 54,
+          "end_line": 4,
+          "start_byte": 50,
+          "start_column": 1,
+          "start_line": 4
+        },
+        "role": "consumer",
+        "symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+        "target": "pcara_add"
+      }
+    }
+  ],
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [],
+  "exclusions": [],
+  "files": [
+    {
+      "content_sha256": "def67e014230701c34f3971c23012e3d83062a0aa0dd359f261ddbedade452f1",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 271,
+      "vendored": false
+    },
+    {
+      "content_sha256": "aa8596b62f5e05aab1836e9daacf7ef07e8c38713da539b89377073fd6fe0b3d",
+      "file_id": "file:sha256:d44f5c3c489353536d0f99752e29ddf1bbed3bda233fd7a9f45792ebe629b4fd",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "native/math.h",
+      "size_bytes": 105,
+      "vendored": false
+    },
+    {
+      "content_sha256": "832ba849fd299badf5e300322316d46620801821c3a682db12c6f463cda80a06",
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "python/bindings.py",
+      "size_bytes": 206,
+      "vendored": false
+    },
+    {
+      "content_sha256": "57099d7cb1036fb2a2dff21f61076acb5eb888544182876b1483814e153c48fd",
+      "file_id": "file:sha256:c00144a57f374ef75be43dfd3cb38111c18f884f2520d9381eb525afb77962fe",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "rust/consumer.rs",
+      "size_bytes": 126,
+      "vendored": false
+    }
+  ],
+  "imports": [
+    {
+      "bindings": [
+        {
+          "imported": "ctypes",
+          "kind": "module",
+          "local": "ctypes",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:14c27eba000f6b7c47a6ee1f03a546e99718b695a8ecc007b3e68cb6d993d149",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 13,
+        "end_column": 14,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "target": "ctypes",
+      "target_file_id": null
+    }
+  ],
+  "inventory": {
+    "analyzed_file_count": 1,
+    "completeness": "complete",
+    "file_count": 4,
+    "import_count": 1,
+    "language_ids": [
+      "python"
+    ],
+    "reference_count": 7,
+    "symbol_count": 3
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Python",
+      "extensions": [
+        ".py"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-python",
+        "version": "0.25.0"
+      },
+      "language_id": "python",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type inference, call graph or data flow in Phase 1",
+        "dynamic imports and runtime-generated symbols are not extracted"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2; this snapshot makes no cross-language bridge claims",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1"
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "ctypes",
+      "range": {
+        "end_byte": 27,
+        "end_column": 13,
+        "end_line": 3,
+        "start_byte": 21,
+        "start_column": 7,
+        "start_line": 3
+      },
+      "reference_id": "ref:sha256:f8e8e16af71629ecde05edabbc471a35c4fc10f4d0dd22616674d50aa0381363",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "lib",
+      "range": {
+        "end_byte": 53,
+        "end_column": 4,
+        "end_line": 4,
+        "start_byte": 50,
+        "start_column": 1,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:f516da821bf0ade8a3820ffcdae867916efb64d608da05326367df802181d2ad",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "ctypes",
+      "range": {
+        "end_byte": 82,
+        "end_column": 33,
+        "end_line": 4,
+        "start_byte": 76,
+        "start_column": 27,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:9afbfe646a637ad4be22605894db3d7f52e2f43eed2655a55aff1ba8cdc45fba",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "ctypes",
+      "range": {
+        "end_byte": 96,
+        "end_column": 47,
+        "end_line": 4,
+        "start_byte": 90,
+        "start_column": 41,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:08cdba1cd6095e62f1b591a82d56a1ea56375b8a2ba1a3c2eb1010b69d8db967",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "lib",
+      "range": {
+        "end_byte": 107,
+        "end_column": 4,
+        "end_line": 5,
+        "start_byte": 104,
+        "start_column": 1,
+        "start_line": 5
+      },
+      "reference_id": "ref:sha256:79c4238b9d106c15ac2f0e167965f5966942b1ce67810d05b58806b59ca79ea9",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994",
+      "name": "ctypes",
+      "range": {
+        "end_byte": 134,
+        "end_column": 31,
+        "end_line": 5,
+        "start_byte": 128,
+        "start_column": 25,
+        "start_line": 5
+      },
+      "reference_id": "ref:sha256:8943ad9578bdf86d0b13ca677871bd9851de8e22b414273998453956269e5a4f",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "from_symbol_id": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f",
+      "name": "lib",
+      "range": {
+        "end_byte": 189,
+        "end_column": 15,
+        "end_line": 9,
+        "start_byte": 186,
+        "start_column": 12,
+        "start_line": 9
+      },
+      "reference_id": "ref:sha256:b64d43112fa1a57cd1ff2c52ef87f06dc883d17d6702a5b356bde0c5dded8cba",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    }
+  ],
+  "repository": {
+    "commit_sha": null,
+    "dirty": null,
+    "origin": null,
+    "root_name": "ffi-c-basic",
+    "tree_hash": null,
+    "vcs": "none"
+  },
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:25ec094223ffc76c65890dbf2cf45e3497a72b6f24dd5d1b0ced0a7b3d14d833",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "kind": "module",
+      "language": "python",
+      "name": "bindings",
+      "parent_symbol_id": null,
+      "qualified_name": "python.bindings",
+      "range": {
+        "end_byte": 206,
+        "end_column": 1,
+        "end_line": 10,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:eebb0560c532bf110caa3743f4ade36b97b271d26baaace862ef265950f08994"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "kind": "variable",
+      "language": "python",
+      "name": "lib",
+      "parent_symbol_id": null,
+      "qualified_name": "python.bindings.lib",
+      "range": {
+        "end_byte": 18,
+        "end_column": 4,
+        "end_line": 3,
+        "start_byte": 15,
+        "start_column": 1,
+        "start_line": 3
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:0b1fdc12aa11762063bb789e900dbcb6145fd8375f7e463335679eae21db26fc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:27bd940a48e3c7a0cf4128ad24dece13b05dd2be5e1f7a61c5506077d83912a2",
+      "kind": "function",
+      "language": "python",
+      "name": "add",
+      "parent_symbol_id": null,
+      "qualified_name": "python.bindings.add",
+      "range": {
+        "end_byte": 205,
+        "end_column": 31,
+        "end_line": 9,
+        "start_byte": 143,
+        "start_column": 1,
+        "start_line": 8
+      },
+      "signature": "def add(a: int, b: int) -> int:",
+      "symbol_id": "symbol:sha256:9b85027fcec120f6e26fcf327ff3b6132fd385c082189b046ff946a95c0c320f"
+    }
+  ]
+}

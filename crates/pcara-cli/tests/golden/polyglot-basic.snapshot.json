@@ -1,4 +1,28 @@
 {
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-python",
+        "grammar_version": "0.25.0",
+        "language_id": "python",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      {
+        "grammar": "tree-sitter-typescript",
+        "grammar_version": "0.23.2",
+        "language_id": "typescript",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "eb175ec6fd62189d175fc044ba807e794672a7cb5481105d50c979ccdbd1d09f",
+    "graph_sha256": "sha256:442bab3f8a6cdf90ef98c3c0f6f6911338753ef4d544e700185d09ea414874ba"
+  },
+  "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
   "diagnostics": [],
   "exclusions": [],
@@ -72,6 +96,15 @@
   ],
   "imports": [
     {
+      "bindings": [
+        {
+          "imported": "Order",
+          "kind": "named",
+          "local": "Order",
+          "target_file_id": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9",
+          "target_symbol_id": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a"
+        }
+      ],
       "dependency_id": "dep:sha256:9ce32ce1fe62474e0304ea55fe3070262584a5208eb520c6bdb2d17ee3a8e4fb",
       "evidence": {
         "method": "tree-sitter",
@@ -93,6 +126,15 @@
       "target_file_id": "file:sha256:ee58f8ac22cf7ae2004ade0717e9c62c6b7a7cf386c30a679be5b88b19f842d9"
     },
     {
+      "bindings": [
+        {
+          "imported": "Order",
+          "kind": "named",
+          "local": "Order",
+          "target_file_id": "file:sha256:ad475d46a407f4d87edc98c9be72f7f2a174215eb673b497d42736c06d5671c6",
+          "target_symbol_id": "symbol:sha256:70862c76a3495bd79aa945953eb3a91580483838ffdb9b663cff214fe45ed425"
+        }
+      ],
       "dependency_id": "dep:sha256:0a76c913c7e48c34b141e2cee0579f73cbf43bc5ddf5843820df739d88b97618",
       "evidence": {
         "method": "tree-sitter",
@@ -116,13 +158,14 @@
   ],
   "inventory": {
     "analyzed_file_count": 4,
+    "completeness": "complete",
     "file_count": 6,
     "import_count": 2,
     "language_ids": [
       "python",
       "typescript"
     ],
-    "reference_count": 0,
+    "reference_count": 3,
     "symbol_count": 9
   },
   "languages": [
@@ -232,7 +275,7 @@
     }
   ],
   "limitations": [
-    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
@@ -274,15 +317,81 @@
     "product_version": "0.1.0"
   },
   "profile": "default",
-  "references": [],
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+      "name": "Order",
+      "range": {
+        "end_byte": 68,
+        "end_column": 41,
+        "end_line": 4,
+        "start_byte": 63,
+        "start_column": 36,
+        "start_line": 4
+      },
+      "reference_id": "ref:sha256:025ccbf331fd641d46689df8f9b6c0cdcdbe6b0137da744f8c95bb914c94fffb",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:4f8adefe1e83e98241d9fc536c8f06963b6469fca35f1148f6a3fecf986cd8ad",
+      "from_symbol_id": "symbol:sha256:6c3ca16ac67db81bcc2a2b5bc1337740361fc4d4c94687d8afb446f1c3f6656c",
+      "name": "Order",
+      "range": {
+        "end_byte": 86,
+        "end_column": 17,
+        "end_line": 5,
+        "start_byte": 81,
+        "start_column": 12,
+        "start_line": 5
+      },
+      "reference_id": "ref:sha256:27696852ff412eb2a2482d596abdedaef59aa15488b14e01d02a62f9494f9a97",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:18dc842fd530703574b3320374d453cee8abb5596fd930437cb29e517f8a214a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "from_symbol_id": "symbol:sha256:fb253425fac9e212ce62b4a7f082e9679263716144385794fcae94f16f267932",
+      "name": "Order",
+      "range": {
+        "end_byte": 98,
+        "end_column": 65,
+        "end_line": 3,
+        "start_byte": 93,
+        "start_column": 60,
+        "start_line": 3
+      },
+      "reference_id": "ref:sha256:e4c06577b0cf01ea2c9afb85f1b545c76c3240d9c9e11b44fb744b1a1e596cce",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:70862c76a3495bd79aa945953eb3a91580483838ffdb9b663cff214fe45ed425"
+    }
+  ],
   "repository": {
+    "commit_sha": null,
     "dirty": null,
-    "revision": null,
+    "origin": null,
     "root_name": "polyglot-basic",
+    "tree_hash": null,
     "vcs": "none"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:58a2d04721d02c30464d434208a51436e6e9b470b9fdc498fec8321049f7a4be",
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:bf521f7713ec223258d6851d0ba329dc97b49a296201c4fb515febcc3a5070d5",
   "symbols": [
     {
       "evidence": {

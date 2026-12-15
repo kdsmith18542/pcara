@@ -1,7 +1,8 @@
 # PCARA Development Makefile
 
 .PHONY: help start stop test logs clean build db-shell status \
-	rust-build rust-test rust-fmt rust-clippy rust-doctor scan-demo
+	rust-build rust-test rust-fmt rust-clippy rust-doctor scan-demo \
+	rust-bridges-demo rust-workspace-demo
 
 # Default target
 help:
@@ -24,6 +25,8 @@ help:
 	@echo "  rust-clippy - Run clippy with warnings denied"
 	@echo "  rust-doctor - Check local engine readiness"
 	@echo "  scan-demo   - Scan fixtures/python-basic into target/demo-scan"
+	@echo "  rust-bridges-demo   - Scan fixtures/http-openapi and validate bridges"
+	@echo "  rust-workspace-demo - Store/verify a scan in target/demo-workspace"
 
 # Start development environment
 start:
@@ -90,3 +93,14 @@ rust-doctor:
 scan-demo:
 	cargo run --quiet --locked -p pcara-cli -- scan fixtures/python-basic \
 		--output target/demo-scan --allow-partial --force
+
+rust-bridges-demo:
+	cargo run --quiet --locked -p pcara-cli -- scan fixtures/http-openapi \
+		--output target/demo-http-scan --force
+	cargo run --quiet --locked -p pcara-cli -- validate target/demo-http-scan
+
+rust-workspace-demo:
+	rm -rf target/demo-workspace target/demo-workspace-out
+	cargo run --quiet --locked -p pcara-cli -- scan fixtures/http-openapi \
+		--output target/demo-workspace-out --workspace target/demo-workspace --force
+	cargo run --quiet --locked -p pcara-cli -- workspace verify target/demo-workspace

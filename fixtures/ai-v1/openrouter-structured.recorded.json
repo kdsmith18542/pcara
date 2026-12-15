@@ -1,0 +1,20 @@
+{
+  "id": "gen-json",
+  "model": "vendor/model-a-2026-12",
+  "provider": "UpstreamProvider",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"summary\": \"Evidence-bound explanation.\", \"confidence\": \"medium\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 10,
+    "cost": 0.002
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "demo-scanner",
+          "version": "2.3.4",
+          "rules": [
+            {
+              "id": "DEMO.BAD"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "DEMO.BAD",
+          "level": "error",
+          "message": {
+            "text": "Unsafe path result."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "../../etc/passwd"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "validated"
+          }
+        }
+      ]
+    }
+  ]
+}

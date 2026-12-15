@@ -211,6 +211,51 @@
       "target": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
     },
     {
+      "confidence": "high",
+      "edge_id": "edge:sha256:14ccdafc164290c59be6cf800ecf32f4d6ad5ad85bd77dedcbffc81f10c063d7",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "target": "symbol:sha256:2542c8877ffaf3a83ebea4a0f492b11a61e57f1b4660462eaef15bc553170a29"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:2262b75dfc3e9ad91df2bba34957b64f42e4e7e84070ee31d48260ef80b12865",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "target": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:bf29d17c7a1119e3e39672e151935848d98a3396871c366fe99994f0073a4264",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2",
+      "target": "symbol:sha256:e20237b0a632300c0b6834b33ba6c510e3db85897476c6e9f2e13b0afa5c6553"
+    },
+    {
       "confidence": "low",
       "edge_id": "edge:sha256:32ad6f2d06a19bdbd8e9671de3780782affeb84633e04f8684b4f52964bbb35d",
       "evidence": [
@@ -254,6 +299,21 @@
       "resolution": "heuristic",
       "source": "symbol:sha256:9a18b6401e3479446af0e4bb70ff7c44f483d13563485b0473e7b50439a11543",
       "target": "symbol:sha256:2542c8877ffaf3a83ebea4a0f492b11a61e57f1b4660462eaef15bc553170a29"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:0c5f502d51e9b0579b66ec3f330face8938cb2408f75bb9aca08b653ed4e0617",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:adde454e10eaa595f15672a48ffdc868668685a56592de4b027174d605ece306",
+      "target": "symbol:sha256:381fcffce3697f449e333054d5477061556659838dee6d5f27ace28c9ae402e2"
     },
     {
       "confidence": "low",
@@ -536,6 +596,6 @@
     "product": "pcara",
     "product_version": "0.1.0"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:e1944a5f3e8f416761e2bcec5100667651374de054bc76e6a4ac5e9c799cee06"
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:24c16abb94453e2fc9c826a1c0c42477885f64fc620d656fc4900a39b458885b"
 }

@@ -1,0 +1,134 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "finding_id": "finding:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "producer": {
+      "product": "pcara",
+      "version": "0.1.0",
+      "engine_version": "0.1.0"
+    },
+    "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rule_id": "SARIF.DEMO.ONE",
+    "title": "Demo validated issue",
+    "description": "A validated issue used for round-trip tests.",
+    "category": "security",
+    "severity": "high",
+    "confidence": "high",
+    "status": "validated",
+    "locations": [
+      {
+        "file_path": "src/app.py",
+        "range": {
+          "start_line": 10,
+          "start_column": 5,
+          "end_line": 10,
+          "end_column": 20
+        }
+      }
+    ],
+    "graph_entities": [],
+    "evidence": [
+      {
+        "producer": {
+          "product": "pcara",
+          "version": "0.1.0",
+          "engine_version": "0.1.0"
+        },
+        "tool": "demo-scanner",
+        "tool_version": "2.3.4",
+        "kind": "external-tool",
+        "location": {
+          "file_path": "src/app.py",
+          "range": {
+            "start_line": 10,
+            "start_column": 5,
+            "end_line": 10,
+            "end_column": 20
+          }
+        },
+        "description": "A validated issue used for round-trip tests.",
+        "facts": {
+          "rule_id": "SARIF.DEMO.ONE"
+        }
+      }
+    ],
+    "impact": "",
+    "preconditions": [],
+    "remediation": [],
+    "limitations": [
+      "Synthetic round-trip fixture."
+    ],
+    "unknowns": [],
+    "extensions": {
+      "sarif": {
+        "rule_id": "SARIF.DEMO.ONE"
+      }
+    }
+  },
+  {
+    "schema_version": "1.0.0",
+    "finding_id": "finding:sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "producer": {
+      "product": "pcara",
+      "version": "0.1.0",
+      "engine_version": "0.1.0"
+    },
+    "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rule_id": "SARIF.DEMO.TWO",
+    "title": "Demo candidate issue",
+    "description": "A candidate issue used for round-trip tests.",
+    "category": "quality",
+    "severity": "low",
+    "confidence": "low",
+    "status": "candidate",
+    "locations": [
+      {
+        "file_path": "src/util.py",
+        "range": {
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 8
+        }
+      }
+    ],
+    "graph_entities": [],
+    "evidence": [
+      {
+        "producer": {
+          "product": "pcara",
+          "version": "0.1.0",
+          "engine_version": "0.1.0"
+        },
+        "tool": "demo-scanner",
+        "tool_version": "2.3.4",
+        "kind": "external-tool",
+        "location": {
+          "file_path": "src/util.py",
+          "range": {
+            "start_line": 3,
+            "start_column": 1,
+            "end_line": 3,
+            "end_column": 8
+          }
+        },
+        "description": "A candidate issue used for round-trip tests.",
+        "facts": {
+          "rule_id": "SARIF.DEMO.TWO"
+        }
+      }
+    ],
+    "impact": "",
+    "preconditions": [],
+    "remediation": [],
+    "limitations": [
+      "Synthetic round-trip fixture."
+    ],
+    "unknowns": [],
+    "extensions": {
+      "sarif": {
+        "rule_id": "SARIF.DEMO.TWO"
+      }
+    }
+  }
+]

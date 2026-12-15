@@ -1,0 +1,946 @@
+{
+  "edges": [
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:1255019fe4d4538c29f0681801eedc29299333fa12c4196eb34820448e0a5596",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:e2a7e4f785f05c2ba59451d455d5280e8319bdd0557042b7f2ab46c1859276ba",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:1f3ee63bc93e69e531d14ed898a30782091c97a7fc3cb2b8e5444f842a6dd6c8",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 225,
+            "end_column": 45,
+            "end_line": 8,
+            "start_byte": 181,
+            "start_column": 1,
+            "start_line": 8
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 167,
+            "end_column": 55,
+            "end_line": 7,
+            "start_byte": 113,
+            "start_column": 1,
+            "start_line": 7
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "route:sha256:d70957e3efc77981045a62bbace7fb8654a7a35567ced97c4598b26b5c78cce1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:8e54fb27409ed17f3323bbcd5ec0143e02a921a42099087dbcfc82c273b03e12",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:67308456c465bb613d0ca283b4c5d60f8284748933f7a9ecada620d7635be159",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:fad46ddb372a9ef635bfd30abc5a3fc8a55a97fa5fc13576e8a304ac1f3c644b",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 225,
+            "end_column": 45,
+            "end_line": 8,
+            "start_byte": 181,
+            "start_column": 1,
+            "start_line": 8
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 167,
+            "end_column": 55,
+            "end_line": 7,
+            "start_byte": 113,
+            "start_column": 1,
+            "start_line": 7
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "target": "symbol:sha256:c2b6e8b4a8b9ceb422d0e2c37ac7364f55e7d82e3e3ffa827c11f36596a445ee"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:02d8d4bb6a37045e0849c89f6d15e8374b62c0bee6a926fcf05ab28362241b37",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "unresolved",
+      "source": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+      "target": "module:sha256:3f73753fdd4534bd13a3289a5e3299450df1e229666a941bfe5c27b94fd43d9c"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:21465edb7f41ec74e25bebde752b81cfcc23a2cc60d6dc5aa886a95be3b9fc67",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+      "target": "symbol:sha256:53d34090d37972dffd7aa5352a7fa4221a16255a99c1d76d92930d8603679b49"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:94f9439aedb6331b6c13c0a1066cf04c2fa91d1fd10fbc2836baabe3f3371ee1",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+      "target": "symbol:sha256:f32f55fe53e18f0ddbd3312b74272aa5c2ce56b45e67adc8624d4198dc44fc00"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:19eeb36fb6748e3b7342a26da8e1722a6c56cdc979c0b390da3eed59e8ce7fe7",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "symbol:sha256:1657a7e6b36b0c8f2fef851430a3d4b07b60533ba2d29100dd8601eab74a7f1b"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:f153f0e308af0ecf14f835753dd48e6a5545f1a829387af8cfbe836521e2435c",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:507935f55107e7fc661a35e7d95df4f154051a942d399aa3309f9216fe7cc9f5",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "target": "symbol:sha256:aef08ccdc7a5e6892f56a41b4d4e9a81437b339526d852f0848aeebff9171bf7"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:c67175f8665728ce441b99942a235244504fd0903e8de9e25031763988eb5430",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:53d34090d37972dffd7aa5352a7fa4221a16255a99c1d76d92930d8603679b49",
+      "target": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:e45d28aa0c48a048d04cb8038f18d0ea9f11d5830d9a5ef4564388af3f2c9753",
+      "evidence": [
+        {
+          "method": "derived",
+          "parser": "pcara",
+          "parser_version": "0.1.0"
+        }
+      ],
+      "kind": "contains",
+      "resolution": "resolved",
+      "source": "symbol:sha256:53d34090d37972dffd7aa5352a7fa4221a16255a99c1d76d92930d8603679b49",
+      "target": "symbol:sha256:c2b6e8b4a8b9ceb422d0e2c37ac7364f55e7d82e3e3ffa827c11f36596a445ee"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:c58d175ef6f7ba41652d13949af6141428d48c93f5037a8646fa4f851b2c7be3",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        }
+      ],
+      "kind": "calls_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:e5104cd827f74d99eaf9557d03ca74e3c51fd858d361aa50e25a07f9dda1aa92",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "calls_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "low",
+      "edge_id": "edge:sha256:ebda99e19af3ea0edeb691850995bb8b28cdca29e689d8eab6d76bb02ff5ebd2",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-typescript",
+          "parser_version": "0.23.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "heuristic",
+      "source": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+      "target": "symbol:sha256:1657a7e6b36b0c8f2fef851430a3d4b07b60533ba2d29100dd8601eab74a7f1b"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:6b5f9fb1a1bcde7023fdb40a918081104684a089cc526e7e573bfe0d613debbc",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:db26b4a3320c626eace18d18809bbe1ca81b4013390419dceaaa62ffba719506",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 112,
+            "end_column": 52,
+            "end_line": 6,
+            "start_byte": 61,
+            "start_column": 1,
+            "start_line": 6
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8",
+      "target": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:a5f40b94584ff4e5a507ce0308196baad7a2562929ab579400e0ae8870d06c3a",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "GetOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 145,
+            "end_column": 42,
+            "end_line": 5,
+            "start_byte": 104,
+            "start_column": 1,
+            "start_line": 5
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "getOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "getorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "typescript-grpc-client"
+          },
+          "file_path": "frontend/client.ts",
+          "method": "typescript-grpc-client",
+          "parser": "typescript-grpc-client",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 152,
+            "end_column": 34,
+            "end_line": 5,
+            "start_byte": 119,
+            "start_column": 1,
+            "start_line": 5
+          }
+        }
+      ],
+      "kind": "bridges_to",
+      "resolution": "resolved",
+      "source": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8",
+      "target": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:352a3cbe4f9826e7bda7216080574e5789ed95ada5c748f1921dae459bd67f9c",
+      "evidence": [
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "python-grpc-servicer"
+          },
+          "file_path": "backend/service.py",
+          "method": "python-grpc-servicer",
+          "parser": "python-grpc-servicer",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 225,
+            "end_column": 45,
+            "end_line": 8,
+            "start_byte": 181,
+            "start_column": 1,
+            "start_line": 8
+          }
+        },
+        {
+          "facts": {
+            "grpc_method": "CancelOrder",
+            "grpc_package": "shop.v1",
+            "grpc_service": "OrderService",
+            "normalized_method": "cancelorder",
+            "normalized_service": "orderservice",
+            "relation": "package_service_method_match",
+            "source": "protobuf-schema"
+          },
+          "file_path": "proto/shop/v1/orders.proto",
+          "method": "protobuf-schema",
+          "parser": "protobuf-schema",
+          "parser_version": "1",
+          "range": {
+            "end_byte": 167,
+            "end_column": 55,
+            "end_line": 7,
+            "start_byte": 113,
+            "start_column": 1,
+            "start_line": 7
+          }
+        }
+      ],
+      "kind": "defines_route",
+      "resolution": "resolved",
+      "source": "symbol:sha256:c2b6e8b4a8b9ceb422d0e2c37ac7364f55e7d82e3e3ffa827c11f36596a445ee",
+      "target": "route:sha256:d70957e3efc77981045a62bbace7fb8654a7a35567ced97c4598b26b5c78cce1"
+    }
+  ],
+  "nodes": [
+    {
+      "external": false,
+      "kind": "file",
+      "label": "README.md",
+      "language": null,
+      "node_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "path": "README.md",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "backend/service.py",
+      "language": "python",
+      "node_id": "file:sha256:62b2fd55bd5c6e9285b509b519e4b318481c10be97a87047c57f787196e9b548",
+      "path": "backend/service.py",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "frontend/client.ts",
+      "language": "typescript",
+      "node_id": "file:sha256:cbfe0fc0a7e7a98594005e2128c9b2ec8dd1b78ec3242c8b299842d306bf4af0",
+      "path": "frontend/client.ts",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "file",
+      "label": "proto/shop/v1/orders.proto",
+      "language": null,
+      "node_id": "file:sha256:11563c2d6f617ee70e217f04bf0b7bfc88cb6995c4e75f0c450040429f20d04e",
+      "path": "proto/shop/v1/orders.proto",
+      "symbol_kind": null
+    },
+    {
+      "external": true,
+      "kind": "module",
+      "label": "shop.v1",
+      "language": "python",
+      "node_id": "module:sha256:3f73753fdd4534bd13a3289a5e3299450df1e229666a941bfe5c27b94fd43d9c",
+      "path": null,
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "route",
+      "label": "* shop.v1.OrderService/CancelOrder",
+      "language": null,
+      "node_id": "route:sha256:d70957e3efc77981045a62bbace7fb8654a7a35567ced97c4598b26b5c78cce1",
+      "path": "proto/shop/v1/orders.proto",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "route",
+      "label": "* shop.v1.OrderService/GetOrder",
+      "language": null,
+      "node_id": "route:sha256:28bd59b07966566a6bd30b92e6936892e3efef237188b8431384b8f6440426d1",
+      "path": "proto/shop/v1/orders.proto",
+      "symbol_kind": null
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.service",
+      "language": "python",
+      "node_id": "symbol:sha256:f32f55fe53e18f0ddbd3312b74272aa5c2ce56b45e67adc8624d4198dc44fc00",
+      "path": "backend/service.py",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.service.OrderServiceServicer",
+      "language": "python",
+      "node_id": "symbol:sha256:53d34090d37972dffd7aa5352a7fa4221a16255a99c1d76d92930d8603679b49",
+      "path": "backend/service.py",
+      "symbol_kind": "class"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.service.OrderServiceServicer.CancelOrder",
+      "language": "python",
+      "node_id": "symbol:sha256:c2b6e8b4a8b9ceb422d0e2c37ac7364f55e7d82e3e3ffa827c11f36596a445ee",
+      "path": "backend/service.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "backend.service.OrderServiceServicer.GetOrder",
+      "language": "python",
+      "node_id": "symbol:sha256:8bfa090e64a651f5cc9ea0075daa680c0c3c2bb489bc6639592a402e7fea35e8",
+      "path": "backend/service.py",
+      "symbol_kind": "method"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.client",
+      "language": "typescript",
+      "node_id": "symbol:sha256:aef08ccdc7a5e6892f56a41b4d4e9a81437b339526d852f0848aeebff9171bf7",
+      "path": "frontend/client.ts",
+      "symbol_kind": "module"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.client.client",
+      "language": "typescript",
+      "node_id": "symbol:sha256:1657a7e6b36b0c8f2fef851430a3d4b07b60533ba2d29100dd8601eab74a7f1b",
+      "path": "frontend/client.ts",
+      "symbol_kind": "variable"
+    },
+    {
+      "external": false,
+      "kind": "symbol",
+      "label": "frontend.client.loadOrder",
+      "language": "typescript",
+      "node_id": "symbol:sha256:57bef80bde6f0c77b7b9c67df030cb7203fef69fb01004c431f36b126f7958d2",
+      "path": "frontend/client.ts",
+      "symbol_kind": "function"
+    }
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:615dd4d09df64a8a88f960c45071ea23926b5cdcd92cca0aa699c0f4474a34b2"
+}

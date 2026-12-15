@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "finding:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "producer": {
+    "product": "pcara",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "rule_id": "PCARA.SECRET.HARDCODED",
+  "title": "Hardcoded example credential",
+  "description": "A fixture finding used to prove the normalized finding contract.",
+  "category": "security",
+  "severity": "high",
+  "confidence": "medium",
+  "status": "candidate",
+  "locations": [
+    {
+      "file_path": "backend/app.py",
+      "symbol_id": "symbol:sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "range": {
+        "start_line": 3,
+        "start_column": 1,
+        "end_line": 3,
+        "end_column": 42
+      }
+    }
+  ],
+  "graph_entities": [],
+  "evidence": [
+    {
+      "producer": {
+        "product": "pcara",
+        "version": "0.1.0",
+        "engine_version": "0.1.0"
+      },
+      "tool": "pcara-extension-fixture",
+      "tool_version": "0.1.0",
+      "kind": "rule-match",
+      "location": {
+        "file_path": "backend/app.py"
+      },
+      "description": "Fixture evidence record"
+    }
+  ],
+  "impact": "Example impact statement.",
+  "preconditions": [
+    "Fixture precondition"
+  ],
+  "remediation": [
+    "Rotate the credential and load it from a secret manager."
+  ],
+  "limitations": [
+    "Synthetic fixture only."
+  ],
+  "unknowns": [],
+  "extensions": {
+    "pcara": {
+      "rule_family": "secrets"
+    }
+  }
+}

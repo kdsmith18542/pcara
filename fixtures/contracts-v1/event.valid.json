@@ -1,0 +1,16 @@
+{
+  "event_schema_version": "1.0.0",
+  "event_id": "evt-0001",
+  "event_type": "analysis.completed",
+  "producer": "pcara",
+  "producer_version": "0.1.0",
+  "occurred_at": "2026-12-15T00:00:00Z",
+  "correlation_id": "corr-0001",
+  "subject": {
+    "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "data": {
+    "files_analyzed": 5,
+    "status": "completed"
+  }
+}

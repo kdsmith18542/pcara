@@ -1,0 +1,24 @@
+# Contracts v1 compatibility fixtures
+
+These JSON documents are reviewed compatibility fixtures for the Phase 3
+published schemas (`schemas/`):
+
+| Fixture | Schema |
+|---|---|
+| `finding.valid.json` | `finding.schema.json` (`schema_version: 1.0.0`) |
+| `extension-manifest.valid.json` | `extension-manifest.schema.json` (`manifest_version: 1.0`) |
+| `artifact.valid.json` | `artifact.schema.json` (`schema_version: 1.0.0`) |
+| `event.valid.json` | `event.schema.json` (`event_schema_version: 1.0.0`) |
+| `extension-protocol-request.valid.json` | `extension-protocol.schema.json` request definition (`protocol_version: 1`) |
+| `extension-protocol-response.valid.json` | `extension-protocol.schema.json` response definition (`protocol_version: 1`) |
+
+Compatibility rules:
+
+- Additive optional fields are allowed in a minor release when schema
+  `additionalProperties` permits them; removing/renaming fields or changing
+  meaning requires a major version and a migration note.
+- Protocol major version `1` is the only accepted wire protocol in this
+  release; unsupported majors are rejected before process execution.
+- Fixture mutations are tested in `pcara-export` (schema rejection) and the
+  process conformance suite in `crates/pcara-extension/tests/conformance.rs`.
+- Fixtures are synthetic and contain no credentials or real repository data.

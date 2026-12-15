@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "demo-scanner",
+          "version": "2.3.4",
+          "informationUri": "https://example.invalid/demo-scanner",
+          "rules": [
+            {
+              "id": "DEMO.001",
+              "shortDescription": {
+                "text": "Demo validated issue"
+              },
+              "fullDescription": {
+                "text": "A validated issue used for import tests."
+              },
+              "helpUri": "https://example.invalid/rules/001",
+              "help": {
+                "text": "Fix the demo validated issue."
+              },
+              "properties": {
+                "category": "security",
+                "severity": "high"
+              }
+            },
+            {
+              "id": "DEMO.002",
+              "shortDescription": {
+                "text": "Demo candidate issue"
+              },
+              "properties": {
+                "category": "quality"
+              }
+            },
+            {
+              "id": "DEMO.003",
+              "shortDescription": {
+                "text": "Architecture layer issue"
+              },
+              "properties": {
+                "category": "architecture"
+              }
+            },
+            {
+              "id": "DEMO.004",
+              "shortDescription": {
+                "text": "Namespaced status issue"
+              }
+            },
+            {
+              "id": "DEMO.005",
+              "shortDescription": {
+                "text": "Locationless issue"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "DEMO.001",
+          "level": "error",
+          "message": {
+            "text": "A validated issue used for import tests."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 10,
+                  "startColumn": 5,
+                  "endLine": 10,
+                  "endColumn": 20
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "abc123"
+          },
+          "properties": {
+            "status": "validated",
+            "severity": "high",
+            "confidence": "high",
+            "category": "security"
+          }
+        },
+        {
+          "ruleId": "DEMO.002",
+          "level": "warning",
+          "message": {
+            "text": "Candidate finding message."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/util.py"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "candidate",
+            "confidence": "medium",
+            "title": "Custom shortened title"
+          }
+        },
+        {
+          "ruleId": "DEMO.003",
+          "level": "note",
+          "message": {
+            "text": "Architecture-level result."
+          },
+          "locations": [
+            {
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "pkg.arch.Layer"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "architecture",
+            "status": "candidate"
+          }
+        },
+        {
+          "ruleId": "DEMO.004",
+          "level": "warning",
+          "message": {
+            "text": "Namespaced triage state."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/extra.py"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 2,
+                  "endLine": 7,
+                  "endColumn": 9
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "custom:triaged",
+            "confidence": "certain"
+          }
+        },
+        {
+          "ruleId": "DEMO.005",
+          "level": "warning",
+          "message": {
+            "text": "No location and no logical location."
+          }
+        }
+      ]
+    }
+  ]
+}

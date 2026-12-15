@@ -1,0 +1,4 @@
+{
+  "service": "orders",
+  "default_method": "GET"
+}

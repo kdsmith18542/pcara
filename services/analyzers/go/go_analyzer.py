@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import subprocess
 from typing import Dict, List, Any
 from pathlib import Path
 import re
@@ -77,7 +76,7 @@ class GoAnalyzer:
             return {"error": f"Unsupported analysis type: {analysis_type}"}
     
     def syntax_analysis(self, go_files: List[str], repo_path: str) -> Dict[str, Any]:
-        """Analyze syntax using go build and go vet"""
+        """Passive regex-based syntax inventory (never invokes go build/vet on the repo)"""
         results = {
             "total_files": len(go_files),
             "valid_files": 0,
@@ -85,50 +84,16 @@ class GoAnalyzer:
             "file_stats": {}
         }
         
-        # Try to build the project
-        try:
-            build_result = subprocess.run(
-                ["go", "build", "./..."],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                timeout=60
-            )
-            
-            if build_result.returncode == 0:
-                results["valid_files"] = len(go_files)
-            else:
-                self.parse_go_errors(build_result.stderr, results)
-                
-        except subprocess.TimeoutExpired:
-            results["build_errors"].append("Build timeout - project too large or complex")
-        except Exception as e:
-            results["build_errors"].append(f"Build failed: {str(e)}")
-        
-        # Try go vet for additional checks
-        try:
-            vet_result = subprocess.run(
-                ["go", "vet", "./..."],
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
-            
-            if vet_result.returncode != 0:
-                self.parse_go_errors(vet_result.stderr, results, "vet")
-                
-        except Exception as e:
-            results["build_errors"].append(f"Go vet failed: {str(e)}")
-        
         # Analyze individual files
+        valid_count = 0
         for file_path in go_files:
             try:
                 stats = self.collect_file_stats(file_path)
                 results["file_stats"][file_path] = stats
+                valid_count += 1
             except Exception as e:
                 logger.warning(f"Failed to analyze file {file_path}: {e}")
-        
+        results["valid_files"] = valid_count
         return results
     
     def parse_go_errors(self, stderr: str, results: Dict[str, Any], tool: str = "build"):

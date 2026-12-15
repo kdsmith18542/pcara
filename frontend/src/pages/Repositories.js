@@ -24,7 +24,8 @@ import {
   MenuItem,
   Checkbox,
   ListItemText,
-  OutlinedInput
+  OutlinedInput,
+  Alert
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -36,6 +37,7 @@ import api from '../services/api';
 
 function Repositories() {
   const [repositories, setRepositories] = useState([]);
+  const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [newRepo, setNewRepo] = useState({
     name: '',
@@ -51,19 +53,15 @@ function Repositories() {
   const fetchRepositories = async () => {
     try {
       const response = await api.get('/repositories');
-      setRepositories(response.data);
-    } catch (error) {
-      console.error('Error fetching repositories:', error);
-      // Mock data for development
-      setRepositories([
-        {
-          id: 1,
-          name: 'my-python-project',
-          url: 'https://github.com/user/my-python-project',
-          description: 'A sample Python project',
-          created_at: '2025-07-10T10:00:00Z'
-        }
-      ]);
+      setRepositories(Array.isArray(response.data) ? response.data : []);
+      setError('');
+    } catch (err) {
+      console.error('Error fetching repositories:', err);
+      setRepositories([]);
+      setError(
+        err.response?.data?.detail ||
+          'Unable to load repositories. Check that the API gateway is running.'
+      );
     }
   };
 
@@ -73,8 +71,9 @@ function Repositories() {
       setOpen(false);
       setNewRepo({ name: '', url: '', description: '' });
       fetchRepositories();
-    } catch (error) {
-      console.error('Error adding repository:', error);
+    } catch (err) {
+      console.error('Error adding repository:', err);
+      setError(err.response?.data?.detail || 'Failed to add repository.');
     }
   };
 
@@ -85,13 +84,11 @@ function Repositories() {
     analysis_types: ['syntax_analysis', 'dependency_analysis', 'complexity_analysis']
   });
 
+  // Only languages with analyzers started by the legacy Compose stack.
   const availableLanguages = [
     { value: 'python', label: 'Python' },
     { value: 'javascript', label: 'JavaScript/TypeScript' },
-    { value: 'csharp', label: 'C#' },
-    { value: 'java', label: 'Java' },
-    { value: 'go', label: 'Go' },
-    { value: 'rust', label: 'Rust' }
+    { value: 'csharp', label: 'C#' }
   ];
 
   const availableAnalysisTypes = [
@@ -117,8 +114,10 @@ function Repositories() {
       
       setAnalysisDialog(false);
       navigate(`/analysis/${response.data.job_id}`);
-    } catch (error) {
-      console.error('Error starting analysis:', error);
+    } catch (err) {
+      console.error('Error starting analysis:', err);
+      setError(err.response?.data?.detail || 'Failed to start analysis.');
+      setAnalysisDialog(false);
     }
   };
 
@@ -137,6 +136,12 @@ function Repositories() {
         </Button>
       </Box>
 
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
+          {error}
+        </Alert>
+      )}
+
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -149,6 +154,13 @@ function Repositories() {
             </TableRow>
           </TableHead>
           <TableBody>
+            {repositories.length === 0 && !error && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  No repositories yet. Add one to get started.
+                </TableCell>
+              </TableRow>
+            )}
             {repositories.map((repo) => (
               <TableRow key={repo.id}>
                 <TableCell>{repo.name}</TableCell>
@@ -277,9 +289,9 @@ function Repositories() {
           {analysisConfig.languages.length > 1 && (
             <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
               <Typography variant="body2" color="info.dark">
-                🔍 Polyglot Analysis Enabled: Multiple languages detected. 
-                PCARA will perform cross-language dependency analysis to identify 
-                inter-language communication patterns and architectural insights.
+                Legacy v1 regex cross-language heuristics will run for multiple
+                selected languages. For evidence-backed HTTP/OpenAPI, gRPC or
+                C-ABI bridges use the Rust PCARA CLI.
               </Typography>
             </Box>
           )}

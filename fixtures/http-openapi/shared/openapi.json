@@ -1,0 +1,19 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Orders API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/orders/{order_id}": {
+      "get": {
+        "operationId": "getOrder"
+      }
+    },
+    "/orders": {
+      "post": {
+        "operationId": "createOrder"
+      }
+    }
+  }
+}

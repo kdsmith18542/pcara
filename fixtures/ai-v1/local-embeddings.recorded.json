@@ -1,0 +1,17 @@
+{
+  "model": "nomic-embed-text",
+  "data": [
+    {
+      "index": 0,
+      "embedding": [
+        0.7,
+        0.8,
+        0.9
+      ]
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4,
+    "total_tokens": 4
+  }
+}

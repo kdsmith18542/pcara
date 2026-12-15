@@ -1,4 +1,28 @@
 {
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-python",
+        "grammar_version": "0.25.0",
+        "language_id": "python",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      {
+        "grammar": "tree-sitter-typescript",
+        "grammar_version": "0.23.2",
+        "language_id": "typescript",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "081c005781e02f2c01a7a55525f36e9aa1c327a5a66b51ca6bab36ef98b5dcf9",
+    "graph_sha256": "sha256:1ff785fb02b626df902ec2e4eb228729b88ec9c6d82cb69f34bb87d46694679d"
+  },
+  "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
   "diagnostics": [
     {
@@ -123,6 +147,7 @@
   "imports": [],
   "inventory": {
     "analyzed_file_count": 4,
+    "completeness": "partial",
     "file_count": 5,
     "import_count": 0,
     "language_ids": [
@@ -141,19 +166,19 @@
         },
         {
           "id": "syntax",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "symbols",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "imports",
-          "status": "supported"
+          "status": "partial"
         },
         {
           "id": "references",
-          "status": "heuristic"
+          "status": "partial"
         },
         {
           "id": "call-graph",
@@ -192,19 +217,19 @@
         },
         {
           "id": "syntax",
-          "status": "supported"
+          "status": "unsupported"
         },
         {
           "id": "symbols",
-          "status": "supported"
+          "status": "unsupported"
         },
         {
           "id": "imports",
-          "status": "supported"
+          "status": "unsupported"
         },
         {
           "id": "references",
-          "status": "heuristic"
+          "status": "unsupported"
         },
         {
           "id": "call-graph",
@@ -239,7 +264,7 @@
     }
   ],
   "limitations": [
-    "reference-resolution: name-based within one file; unresolved cross-file references are not emitted",
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
     "call-graph: unsupported in Phase 1",
     "data-flow: unsupported in Phase 1",
     "type-inference: unsupported in Phase 1",
@@ -283,13 +308,15 @@
   "profile": "default",
   "references": [],
   "repository": {
+    "commit_sha": null,
     "dirty": null,
-    "revision": null,
+    "origin": null,
     "root_name": "malformed",
+    "tree_hash": null,
     "vcs": "none"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:7d69806af634d1a06ba9f1245fd6d3926141e8d0fb61df17c9c54bafc7b9ca47",
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:3b3e234b4b4b4461b5253b8ca217706a2906c92f17ad384e7b6d76792d4aab8f",
   "symbols": [
     {
       "evidence": {

@@ -56,3 +56,6 @@ data/
 **/*.rs.bk
 .pcara/
 /pcara-out/
+fuzz/target/
+fuzz/artifacts/
+fuzz/corpus/

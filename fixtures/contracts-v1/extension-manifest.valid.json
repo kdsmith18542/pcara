@@ -1,0 +1,37 @@
+{
+  "manifest_version": "1.0",
+  "id": "org.pcara.fixture-analyzer",
+  "name": "PCARA Fixture Analyzer",
+  "version": "0.1.0",
+  "publisher": "PCARA Maintainers",
+  "description": "Recorded-fixture external process extension used by conformance tests.",
+  "entrypoint": [
+    "python3",
+    "fixture_adapter.py"
+  ],
+  "category": "static-analyzer",
+  "protocol_versions": [
+    "1"
+  ],
+  "pcara_api_range": ">=0.1.0 <2.0.0",
+  "input_capabilities": [
+    "project-snapshot",
+    "graph-read"
+  ],
+  "output_capabilities": [
+    "finding",
+    "evidence",
+    "diagnostic"
+  ],
+  "permissions": {
+    "network": "none",
+    "filesystem": "input-artifacts-only",
+    "execute_repository_code": false,
+    "write_repository": false
+  },
+  "license": "Apache-2.0",
+  "source_url": "https://github.com/kdsmith18542/pcara",
+  "integrity": {
+    "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

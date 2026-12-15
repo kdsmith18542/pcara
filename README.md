@@ -4,22 +4,49 @@ PCARA (Polyglot Codebase Analyzer & Refactor Assistant) is the local analysis
 engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
 is Phase 3 work; the engine and repository retain the PCARA name.
 
-> **Status (2026-12-05): G0 and G1 passed; CI green; Phase 2 not started.**
-> The repository contains the v1 Python/Docker application **and** the Phase 1
-> Rust workspace (`crates/`). The Phase 0 audit is in
+> **Status (2026-12-15): G0, G1 and G2 passed; Phase 1 hardening and Phase 2
+> bridge graph complete (G2 real corpus 23 HTTP + 10 gRPC confirmed, P=R=1.000);
+> release/legacy hardening complete; Phase 3 started — versioned finding/
+> manifest/artifact/event/protocol schemas with compatibility fixtures, the
+> bounded external process adapter + conformance suite, and the ported v1
+> Python analyzer (`pcara-analyzers` + `pcara analyze-v1`) with live legacy
+> parity fixtures, the SARIF 2.1.0 importer/exporter (`pcara sarif
+> import/export`) with round-trip fixtures, and the optional AI provider/egress
+> layer (`pcara-ai`, offline by default, `pcara ai status`) are implemented.
+> P3-06 remains open.**
+> The repository contains the v1 Python/Docker application **and** the Rust
+> workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
 > [`CURRENT_STATE.md`](CURRENT_STATE.md); gates are recorded in
-> [`docs/G0-G1-REVIEW.md`](docs/G0-G1-REVIEW.md); remaining work is in
+> [`docs/G0-G1-REVIEW.md`](docs/G0-G1-REVIEW.md); G2 corpus evidence is in
+> [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md); Phase 3 contracts/protocol evidence
+> is in [`docs/CONTRACTS-V1.md`](docs/CONTRACTS-V1.md); execution evidence is in
+> [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md); quality
+> gates are in [`docs/BENCHMARK.md`](docs/BENCHMARK.md); remaining work is in
 > [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> The repository contains the v1 Python/Docker application **and** the Rust
+> workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
+> [`CURRENT_STATE.md`](CURRENT_STATE.md); gates are recorded in
+> [`docs/G0-G1-REVIEW.md`](docs/G0-G1-REVIEW.md); G2 corpus evidence is in
+> [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md); execution evidence is in
+> [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md); quality
+> gates are in [`docs/BENCHMARK.md`](docs/BENCHMARK.md); remaining work is in
+> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> Schema migration notes are in
+> [`docs/SNAPSHOT-0.2-MIGRATION.md`](docs/SNAPSHOT-0.2-MIGRATION.md).
 > The v1 stack is legacy migration material behind the `legacy` Compose profile.
 > Go and Java analyzer directories exist but are **not** started by Compose.
 
 A comprehensive platform for analyzing and understanding complex, multi-language codebases with AI-powered insights and refactoring guidance.
 
-## Phase 1 Rust engine (implemented)
+## PCARA Rust engine (Phases 1–2 slice)
 
-The local engine analyses Python and TypeScript/TSX with Tree-sitter. It needs
-no database, queue, vector store, Docker, network or AI, and it never executes
-repository code.
+The local engine analyses Python and TypeScript/TSX with Tree-sitter, resolves
+import bindings across files, and extracts evidence-backed HTTP/OpenAPI,
+Protobuf/gRPC and C-ABI FFI bridges. It supports read-only graph queries and
+reverse impact traversal, plus an optional incremental parse cache.
+It needs no database server, queue, vector store, Docker, network or AI, and it
+never executes repository code. An optional local SQLite workspace stores
+immutable exports and content-addressed artifacts.
 
 ```sh
 # Check local readiness and grammar linkage
@@ -35,16 +62,58 @@ cargo run --locked -p pcara-cli -- scan fixtures/python-basic --allow-partial
 cargo run -p pcara-cli -- validate /tmp/pcara-out/snapshot.json
 cargo run -p pcara-cli -- validate /tmp/pcara-out/graph.json
 
+# Validate a snapshot+graph pair (or an export directory)
+cargo run -p pcara-cli -- validate /tmp/pcara-out
+
+# Export graph formats, snapshot JSONL, or a Markdown report
+cargo run -p pcara-cli -- graph /tmp/pcara-out --format dot
+cargo run -p pcara-cli -- export /tmp/pcara-out --format markdown
+
+# Compare two snapshots (file + symbol identity diff)
+cargo run -p pcara-cli -- compare /tmp/old/snapshot.json /tmp/pcara-out/snapshot.json
+
+# Read-only graph queries and reverse impact traversal
+cargo run -p pcara-cli -- query /tmp/pcara-out --expression "nodes kind=route" --json
+cargo run -p pcara-cli -- impact /tmp/pcara-out --changed backend/app.py --depth 2 --json
+
+# Publish embedded schemas + registry for consumers/releases
+cargo run -p pcara-cli -- schemas --output /tmp/pcara-schemas
+
+# Validate an external extension manifest or run it over protocol v1
+cargo run -p pcara-cli -- extension validate fixtures/contracts-v1/extension-manifest.valid.json
+cargo run -p pcara-cli -- extension run --manifest <manifest.json> --request <request.json> --json
+
+# Run the ported v1 Python analyzer with normalized, provenance-preserving findings
+cargo run --locked -p pcara-cli -- analyze-v1 fixtures/v1-python-parity --json
+
+# Import SARIF 2.1.0 or export normalized findings back to SARIF
+cargo run --locked -p pcara-cli -- sarif import fixtures/sarif-v2.1/import.valid.sarif.json \
+  --snapshot-id pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json
+cargo run --locked -p pcara-cli -- sarif export fixtures/sarif-v2.1/roundtrip.findings.json
+
+# Optional AI layer is offline by default; check configuration without network calls
+cargo run --locked -p pcara-cli -- ai status --json
+
+# Optional local SQLite workspace (no services): store, verify, backup, export
+cargo run -p pcara-cli -- scan fixtures/http-openapi --output /tmp/pcara-out \
+  --workspace . --force
+cargo run -p pcara-cli -- workspace verify .
+cargo run -p pcara-cli -- workspace inspect . --json
+# Incremental parses reuse cached facts; --no-cache forces a full reparse
+
 # Run all unit, golden and determinism tests
-cargo test --workspace
+cargo test --workspace --locked
 ```
 
 Outputs:
 
-- `snapshot.json` — versioned file inventory, symbols, imports, references,
-  per-language capability tiers, diagnostics and exclusions.
+- `snapshot.json` — schema `0.2.0` file inventory, symbols, imports with
+  bindings, resolved/unresolved references, evidence-backed bridges,
+  scan-derived per-language capability tiers, completeness, artifacts,
+  diagnostics and exclusions.
 - `graph.json` — deterministic typed graph (`contains`, `imports`,
-  `references`) with evidence and explicit resolution state.
+  `references`, `defines_route`, `calls_route`, `bridges_to`) with evidence and
+  explicit resolution state.
 
 Scans exit `0` on success, `4` when a file was only partially analysed, `2` for
 invalid arguments/output state and `1` for execution errors. `--allow-partial`
@@ -53,10 +122,18 @@ output directory inside the repository is excluded from its own input;
 `--output` equal to the scan root is refused. `--output` defaults to
 `./pcara-out`.
 
-Phase 1 scope and limitations are deliberate: declaration-level symbols,
-import/dependency edges and name-based same-file references; no cross-file
-reference resolution, call graph, data flow, type inference or cross-language
-bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
+Scope and limitations are deliberate: declaration-level symbols,
+import/dependency edges, heuristic same-file references plus binding-based
+cross-file resolution, and evidence-backed HTTP/OpenAPI, Protobuf/gRPC and
+C-ABI FFI bridge extractors. FastAPI router prefixes/includes and generated
+`@hey-api/openapi-ts` SDK clients are resolved, and gRPC bridges use
+package+service+method identity including generated TypeScript package imports.
+There is no call graph, data flow, type inference, message-queue, shared-config
+or generated-code bridge yet; YAML OpenAPI is not parsed. G2 is passed on a
+two-repository corpus; FFI remains fixture-verified and corpus limits are listed
+in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md). See
+[`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md) and
+[`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md).
 
 ## Features
 
@@ -73,14 +150,14 @@ bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
 - **Syntax Analysis**: v1 syntax checks; the Rust engine reports parse status and diagnostics.
 
 ### Polyglot Intelligence (target, not current)
-- **Cross-Language API Detection**: planned for Phase 2; not implemented.
-- **Shared Resource Analysis**: planned for Phase 2; not implemented.
+- **Cross-Language API Detection**: HTTP/OpenAPI, Protobuf/gRPC and C-ABI FFI extractors implemented on fixtures; message-queue/shared-config/generated-code adapters remain planned.
+- **Shared Resource Analysis**: planned; not implemented.
 - **Architectural Insight Generation**: planned; not implemented.
 - **Hotspot Identification**: planned; not implemented.
 - **Migration Recommendations**: planned; not implemented.
 
 ### AI-Powered Features (v1 only; not on the supported path)
-- **RAG System**: v1 code exists but is not functional in the supported stack and is not enabled by default.
+- **RAG System**: disabled in the legacy v1 stack (endpoint returns 503); no request-path model load or source egress. Phase 3 adds the provider/egress layer.
 - **Code Interpreter**: not implemented.
 - **Automated Recommendations**: not implemented.
 
@@ -90,6 +167,13 @@ bridge claims. See [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md).
 
 Prerequisites: Rust 1.90 or newer (`rustup` recommended) and Git. No database,
 queue, Docker, network or AI provider is required.
+
+Install from a checkout with `cargo install --path crates/pcara-cli --locked`
+(or use `cargo run --locked -p pcara-cli -- ...`). Tagged releases
+(`v*`) are built by `.github/workflows/release.yml` and attach the `pcara`
+binary, published schemas, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
+`sbom.cdx.json`, and SHA-256 checksums; verify the checksum before installing
+and run `pcara doctor` after installation.
 
 ```sh
 git clone https://github.com/kdsmith18542/pcara.git
@@ -105,7 +189,10 @@ cargo run --locked -p pcara-cli -- validate pcara-out/graph.json
 
 The v1 Python/Docker application is retained as migration material only. It is
 **not** the v2 analysis path and is gated behind the `legacy` Compose profile.
-It now refuses to start without a strong `JWT_SECRET`.
+It refuses to start without a strong `JWT_SECRET`, runs non-root with read-only
+source mounts and resource limits, authenticates Redis, uses per-language job
+queues with aggregation/retry/DLQ, hardens clones, and owns its schema through
+Alembic migrations.
 
 ```sh
 cp .env.example .env
@@ -114,8 +201,13 @@ docker compose -f docker-compose.dev.yml --profile legacy up --build
 ```
 
 Access: frontend http://localhost:3001, API http://localhost:8081, ChromaDB
-http://localhost:8001. The v1 analysis fan-out has known defects; see
-[`CURRENT_STATE.md`](CURRENT_STATE.md).
+http://localhost:8001. Legacy RAG is disabled; v1 dependencies are locked with
+hashes, audited with `pip-audit` in CI, and recorded in
+[`services/v1-sbom.cdx.json`](services/v1-sbom.cdx.json). The v1 build-tool
+execution paths (`npx tsc`, `dotnet build`, `go build/vet`, Maven/Gradle) were
+removed so no analyzer executes cloned repository code. See
+[`CURRENT_STATE.md`](CURRENT_STATE.md), [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md)
+and `docs/REMAINING-WORK-AUDIT.md`.
 
 ### Services (legacy v1 only)
 
@@ -130,8 +222,8 @@ http://localhost:8001. The v1 analysis fan-out has known defects; see
 The supported engine is a local Rust workspace: Tree-sitter parsing, normalized
 snapshot and graph exports, and a CLI that never executes repository code. The
 retained v1 stack is a Docker microservice application (PostgreSQL, Redis,
-ChromaDB, Gemini RAG) kept for migration evidence and UI/auth reuse. Do not
-deploy the legacy stack as the supported product.
+ChromaDB retained but unused, RAG disabled) kept for migration evidence and
+UI/auth reuse. Do not deploy the legacy stack as the supported product.
 
 ## Development Workflow
 
@@ -139,7 +231,7 @@ deploy the legacy stack as the supported product.
 2. **Start Analysis**: Choose languages and analysis types
 3. **Monitor Progress**: Track analysis progress in real-time
 4. **View Results**: Explore detailed analysis results and visualizations
-5. **RAG Queries**: Ask questions about your codebase using natural language
+5. **RAG Queries**: disabled in legacy v1 (returns 503); see Phase 3 AI provider/egress work
 
 ## Contributing
 
@@ -148,6 +240,22 @@ deploy the legacy stack as the supported product.
 3. Make your changes
 4. Add tests if applicable
 5. Submit a pull request
+
+## Project and release documents
+
+- [CHANGELOG.md](CHANGELOG.md) — notable changes and schema versions
+- [SECURITY.md](SECURITY.md) — reporting and security boundaries
+- [CONTRIBUTING.md](CONTRIBUTING.md) — build/test/contract workflow
+- [NOTICE](NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md) — license and dependency inventory
+- [sbom.cdx.json](sbom.cdx.json) — CycloneDX SBOM generated from Cargo metadata
+- [services/v1-sbom.cdx.json](services/v1-sbom.cdx.json) — CycloneDX SBOM for legacy v1 lockfiles
+- [docs/G2-CORPUS.md](docs/G2-CORPUS.md) — real-repository G2 corpus, metrics and known misses
+- [docs/CONTRACTS-V1.md](docs/CONTRACTS-V1.md) — Phase 3 versioned schemas, compatibility fixtures and external process adapter
+- [docs/P3-ANALYZER-PARITY.md](docs/P3-ANALYZER-PARITY.md) — ported v1 Python analyzer, parity fixtures and provenance
+- [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures
+- [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
+- [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
+- [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
 
 ## License
 

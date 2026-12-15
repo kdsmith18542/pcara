@@ -5,13 +5,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use pcara_graph::build as build_graph;
-use pcara_language::{LanguageDefinition, Parser, SourceFile, LANGUAGES};
+use pcara_language::{ParseCache, ParseCacheKey, Parser, SourceFile, LANGUAGES};
 use pcara_project::{
     discover, DiscoveredProject, DiscoveryConfig, DiscoveryError, DEFAULT_MAX_FILE_SIZE_BYTES,
 };
 use pcara_semantic::{
-    compute_exclusions_sha256, compute_snapshot_id, Diagnostic, FileRecord, Graph, Inventory,
-    ParseStatus, Resolution, ScanPolicy, Severity, Snapshot, SCHEMA_VERSION,
+    artifact_digest, compute_exclusions_sha256, compute_file_manifest_sha256, compute_snapshot_id,
+    AnalysisMetadata, BridgeEndpoint, BridgeEvidence, CapabilityStatus, Diagnostic, FileRecord,
+    Graph, Inventory, ParseStatus, ParserMetadata, Resolution, ScanPolicy, Severity, Snapshot,
+    SnapshotArtifacts, Symbol, SymbolKind, SCHEMA_VERSION,
 };
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -60,6 +62,8 @@ pub struct ScanResult {
     /// True when at least one analysed file was partial or failed.
     pub partial: bool,
     pub partial_reasons: Vec<String>,
+    pub cache_hits: u64,
+    pub cache_misses: u64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -68,10 +72,24 @@ pub enum EngineError {
     Discovery(#[from] DiscoveryError),
     #[error("no parser is registered for language {0}")]
     MissingParser(String),
+    #[error("export error: {0}")]
+    Export(String),
 }
 
 /// Analyse a local directory and return an immutable snapshot plus graph.
 pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError> {
+    scan_with_cache(path, config, None)
+}
+
+/// Analyse a local directory using an optional incremental parse cache. The
+/// cache only skips parser work for an exact (path, content hash, language,
+/// parser version, engine version) key; snapshot/graph output is identical to
+/// a full scan for the same final tree.
+pub fn scan_with_cache(
+    path: &Path,
+    config: &ScanConfig,
+    mut cache: Option<&mut dyn ParseCache>,
+) -> Result<ScanResult, EngineError> {
     let project = discover(path, &config.discovery_config())?;
     let mut parsers: BTreeMap<&'static str, Box<dyn Parser>> = pcara_parser_ts::parsers()
         .into_iter()
@@ -90,6 +108,8 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
     let mut references = Vec::new();
     let mut diagnostics = project.diagnostics.clone();
     let mut partial_reasons = Vec::new();
+    let mut cache_hits = 0u64;
+    let mut cache_misses = 0u64;
 
     for record in &mut file_records {
         let Some(language) = discovered_by_path
@@ -131,11 +151,35 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
             continue;
         };
 
-        let mut output = parser.parse(&SourceFile {
-            path: &record.path,
-            language,
-            content,
-        });
+        let cache_key = ParseCacheKey {
+            path: record.path.clone(),
+            content_sha256: record.content_sha256.clone(),
+            language_id: language.id.to_string(),
+            parser_version: language.grammar_version.to_string(),
+            engine_version: pcara_semantic::ENGINE_VERSION.to_string(),
+        };
+        let mut output = if let Some(cache) = cache.as_deref_mut() {
+            if let Some(cached) = cache.get(&cache_key) {
+                cache_hits += 1;
+                cached
+            } else {
+                cache_misses += 1;
+                let parsed = parser.parse(&SourceFile {
+                    path: &record.path,
+                    language,
+                    content,
+                });
+                cache.put(cache_key, &parsed);
+                parsed
+            }
+        } else {
+            cache_misses += 1;
+            parser.parse(&SourceFile {
+                path: &record.path,
+                language,
+                content,
+            })
+        };
         let status = output.status.unwrap_or_else(|| {
             if output.fatal_error.is_some() {
                 ParseStatus::Failed
@@ -181,6 +225,8 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
     }
 
     resolve_imports(&file_records, &mut imports, &project);
+    resolve_bindings(&file_records, &mut imports, &symbols, &project);
+    resolve_references(&mut references, &imports, &symbols);
 
     let file_paths: BTreeMap<&str, &str> = file_records
         .iter()
@@ -252,35 +298,56 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
     });
     diagnostics.dedup_by(|a, b| a.diagnostic_id == b.diagnostic_id);
 
-    let languages = language_report(&file_records);
+    let languages = language_report(&file_records, &symbols, &imports, &references);
     let exclusions_sha256 = compute_exclusions_sha256(&project.exclusions);
-    let snapshot_id = compute_snapshot_id(&file_records, &config.profile);
+    let policy = ScanPolicy {
+        profile_id: config.profile.clone(),
+        exclusions_sha256,
+        max_file_size_bytes: config.max_file_size_bytes,
+        follow_symlinks: config.follow_symlinks,
+        include_hidden: config.include_hidden,
+        excluded_directory_names: config.excluded_directory_names.clone(),
+    };
+    let snapshot_id = compute_snapshot_id(&file_records, &config.profile, &policy, &languages);
     let created_at = OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_string());
+    let file_manifest_sha256 = compute_file_manifest_sha256(&file_records);
 
     let inventory = Inventory::compute(&file_records, &symbols, &imports, &references, &languages);
+    let bridges = extract_bridges(&project, &file_records, &symbols);
 
-    let snapshot = Snapshot {
+    let mut snapshot = Snapshot {
         schema_version: SCHEMA_VERSION.to_string(),
         snapshot_id,
         producer: pcara_semantic::Producer::default(),
         repository: project.repository.clone(),
         profile: config.profile.clone(),
-        policy: ScanPolicy {
-            profile_id: config.profile.clone(),
-            exclusions_sha256,
-            max_file_size_bytes: config.max_file_size_bytes,
-            follow_symlinks: config.follow_symlinks,
-            include_hidden: config.include_hidden,
-            excluded_directory_names: config.excluded_directory_names.clone(),
-        },
+        policy,
         created_at,
         inventory,
+        artifacts: SnapshotArtifacts {
+            graph_sha256: format!("sha256:{}", "0".repeat(64)),
+            file_manifest_sha256,
+        },
+        analysis: AnalysisMetadata {
+            engine_version: pcara_semantic::ENGINE_VERSION.to_string(),
+            parser_versions: languages
+                .iter()
+                .map(|language| ParserMetadata {
+                    language_id: language.language_id.clone(),
+                    parser: language.grammar.name.clone(),
+                    parser_version: language.grammar.version.clone(),
+                    grammar: language.grammar.name.clone(),
+                    grammar_version: language.grammar.version.clone(),
+                })
+                .collect(),
+        },
         files: file_records,
         symbols,
         imports,
         references,
+        bridges,
         languages,
         diagnostics,
         exclusions: project.exclusions.clone(),
@@ -288,6 +355,9 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
     };
 
     let graph = build_graph(&snapshot);
+    let graph_bytes = pcara_export::canonical_json_bytes(&graph)
+        .map_err(|error| EngineError::Export(error.to_string()))?;
+    snapshot.artifacts.graph_sha256 = artifact_digest(&graph_bytes);
     partial_reasons.sort();
     partial_reasons.dedup();
     let partial = !partial_reasons.is_empty();
@@ -297,53 +367,104 @@ pub fn scan(path: &Path, config: &ScanConfig) -> Result<ScanResult, EngineError>
         graph,
         partial,
         partial_reasons,
+        cache_hits,
+        cache_misses,
     })
 }
 
-/// Report detected languages and their achieved capability tiers without
-/// running a full export.
+/// Report detected languages and their scan-derived capability tiers.
 pub fn language_inventory(
     path: &Path,
     config: &ScanConfig,
-) -> Result<Vec<(LanguageDefinition, u64)>, EngineError> {
-    let project = discover(path, &config.discovery_config())?;
-    Ok(language_report_counts(&project))
+) -> Result<Vec<pcara_semantic::LanguageCapability>, EngineError> {
+    let result = scan(path, config)?;
+    Ok(result.snapshot.languages)
 }
 
-fn language_report_counts(project: &DiscoveredProject) -> Vec<(LanguageDefinition, u64)> {
+fn language_report(
+    files: &[FileRecord],
+    symbols: &[Symbol],
+    imports: &[pcara_semantic::Dependency],
+    references: &[pcara_semantic::Reference],
+) -> Vec<pcara_semantic::LanguageCapability> {
     LANGUAGES
         .iter()
         .filter_map(|language| {
-            let count = project
-                .files
-                .iter()
-                .filter(|file| {
-                    file.language
-                        .is_some_and(|file_language| file_language.id == language.id)
-                })
-                .count() as u64;
-            if count > 0 {
-                Some((*language, count))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
-fn language_report(files: &[FileRecord]) -> Vec<pcara_semantic::LanguageCapability> {
-    LANGUAGES
-        .iter()
-        .filter_map(|language| {
-            let count = files
+            let language_files: Vec<&FileRecord> = files
                 .iter()
                 .filter(|file| file.language.as_deref() == Some(language.id))
-                .count() as u64;
-            if count > 0 {
-                Some(language.capability_report(count))
-            } else {
-                None
+                .collect();
+            let count = language_files.len() as u64;
+            if count == 0 {
+                return None;
             }
+            let parsed = language_files
+                .iter()
+                .filter(|file| file.parse_status == ParseStatus::Parsed)
+                .count() as u64;
+            let partial_count = language_files
+                .iter()
+                .filter(|file| file.parse_status == ParseStatus::Partial)
+                .count() as u64;
+            let complete = parsed == count;
+            let any_parsed = parsed + partial_count > 0;
+            let has_symbols = symbols.iter().any(|symbol| symbol.language == language.id);
+            let _has_imports = imports.iter().any(|dependency| {
+                language_files
+                    .iter()
+                    .any(|file| file.file_id == dependency.source_file_id)
+            });
+            let has_references = references.iter().any(|reference| {
+                language_files
+                    .iter()
+                    .any(|file| file.file_id == reference.file_id)
+            });
+            let mut report = language.capability_report(count);
+            for capability in &mut report.capabilities {
+                capability.status = match capability.id.as_str() {
+                    "file-detection" => CapabilityStatus::Supported,
+                    "syntax" => {
+                        if complete {
+                            CapabilityStatus::Supported
+                        } else if any_parsed {
+                            CapabilityStatus::Partial
+                        } else {
+                            CapabilityStatus::Unsupported
+                        }
+                    }
+                    "symbols" => {
+                        if !any_parsed {
+                            CapabilityStatus::Unsupported
+                        } else if complete && has_symbols {
+                            CapabilityStatus::Supported
+                        } else if has_symbols || any_parsed {
+                            CapabilityStatus::Partial
+                        } else {
+                            CapabilityStatus::Unsupported
+                        }
+                    }
+                    "imports" => {
+                        if !any_parsed {
+                            CapabilityStatus::Unsupported
+                        } else if complete {
+                            CapabilityStatus::Supported
+                        } else {
+                            CapabilityStatus::Partial
+                        }
+                    }
+                    "references" => {
+                        if !any_parsed {
+                            CapabilityStatus::Unsupported
+                        } else if complete || has_references {
+                            CapabilityStatus::Heuristic
+                        } else {
+                            CapabilityStatus::Partial
+                        }
+                    }
+                    other => language.capability(other),
+                };
+            }
+            Some(report)
         })
         .collect()
 }
@@ -391,6 +512,278 @@ fn resolve_imports(
             }
         }
     }
+}
+
+fn resolve_bindings(
+    files: &[FileRecord],
+    imports: &mut [pcara_semantic::Dependency],
+    symbols: &[Symbol],
+    project: &DiscoveredProject,
+) {
+    let file_paths: BTreeMap<&str, &str> = files
+        .iter()
+        .map(|file| (file.file_id.as_str(), file.path.as_str()))
+        .collect();
+    let file_ids_by_path: BTreeMap<&str, &str> = files
+        .iter()
+        .map(|file| (file.path.as_str(), file.file_id.as_str()))
+        .collect();
+    let languages_by_file: BTreeMap<&str, &str> = project
+        .files
+        .iter()
+        .filter_map(|file| {
+            file.language
+                .map(|language| (file.relative_path.as_str(), language.id))
+        })
+        .collect();
+    let top_level_symbols: BTreeMap<&str, Vec<&Symbol>> = symbols
+        .iter()
+        .filter(|symbol| symbol.parent_symbol_id.is_none() && symbol.kind != SymbolKind::Module)
+        .fold(BTreeMap::new(), |mut acc, symbol| {
+            let Some(path) = file_paths.get(symbol.file_id.as_str()) else {
+                return acc;
+            };
+            acc.entry(*path).or_default().push(symbol);
+            acc
+        });
+    let module_symbols: BTreeMap<&str, &str> = symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Module)
+        .filter_map(|symbol| {
+            file_paths
+                .get(symbol.file_id.as_str())
+                .map(|path| (*path, symbol.symbol_id.as_str()))
+        })
+        .collect();
+
+    for dependency in imports {
+        let Some(source_path) = file_paths.get(dependency.source_file_id.as_str()).copied() else {
+            continue;
+        };
+        let Some(language) = languages_by_file.get(source_path).copied() else {
+            continue;
+        };
+        for binding in &mut dependency.bindings {
+            if binding.local == "*" && binding.kind == pcara_semantic::BindingKind::Wildcard {
+                continue;
+            }
+            let mut target_path = dependency.target_file_id.as_deref().and_then(|file_id| {
+                files
+                    .iter()
+                    .find(|file| file.file_id == file_id)
+                    .map(|file| file.path.as_str())
+            });
+            if language == "python"
+                && matches!(
+                    binding.kind,
+                    pcara_semantic::BindingKind::Module | pcara_semantic::BindingKind::Named
+                )
+            {
+                let combined = if dependency.target == "." {
+                    format!(".{}", binding.imported)
+                } else {
+                    format!("{}.{}", dependency.target, binding.imported)
+                };
+                if let Some(path) = resolve_python_import(source_path, &combined, &file_ids_by_path)
+                {
+                    let symbol_match = top_level_symbols
+                        .get(path.as_str())
+                        .and_then(|candidates| {
+                            candidates
+                                .iter()
+                                .find(|symbol| symbol.name == binding.imported)
+                        })
+                        .is_some();
+                    if !symbol_match || binding.kind == pcara_semantic::BindingKind::Module {
+                        if let Some(file_id) = file_ids_by_path.get(path.as_str()) {
+                            binding.target_file_id = Some((*file_id).to_string());
+                            if let Some(module_id) = module_symbols.get(path.as_str()) {
+                                binding.target_symbol_id = Some((*module_id).to_string());
+                            }
+                            if dependency.target_file_id.is_none() {
+                                dependency.target_file_id = Some((*file_id).to_string());
+                                dependency.resolution = Resolution::Resolved;
+                            }
+                            continue;
+                        }
+                    }
+                }
+            }
+            if target_path.is_none() {
+                if let Some(file_id) = &dependency.target_file_id {
+                    target_path = files
+                        .iter()
+                        .find(|file| file.file_id == *file_id)
+                        .map(|file| file.path.as_str());
+                }
+            }
+            let Some(target_path) = target_path else {
+                continue;
+            };
+            let Some(file_id) = file_ids_by_path.get(target_path) else {
+                continue;
+            };
+            binding.target_file_id = Some((*file_id).to_string());
+            let symbol_id = match binding.kind {
+                pcara_semantic::BindingKind::Namespace | pcara_semantic::BindingKind::Module => {
+                    module_symbols.get(target_path).map(|id| (*id).to_string())
+                }
+                pcara_semantic::BindingKind::Default => top_level_symbols
+                    .get(target_path)
+                    .and_then(|candidates| {
+                        candidates
+                            .iter()
+                            .find(|symbol| symbol.exported == Some(true))
+                            .or_else(|| candidates.first())
+                    })
+                    .map(|symbol| symbol.symbol_id.clone()),
+                pcara_semantic::BindingKind::Named => top_level_symbols
+                    .get(target_path)
+                    .and_then(|candidates| {
+                        candidates
+                            .iter()
+                            .find(|symbol| symbol.name == binding.imported)
+                    })
+                    .map(|symbol| symbol.symbol_id.clone()),
+                pcara_semantic::BindingKind::Wildcard => None,
+            };
+            binding.target_symbol_id = symbol_id;
+        }
+    }
+}
+
+type BindingMap<'a> = BTreeMap<(&'a str, &'a str), (Option<String>, Option<String>)>;
+
+fn resolve_references(
+    references: &mut [pcara_semantic::Reference],
+    imports: &[pcara_semantic::Dependency],
+    symbols: &[Symbol],
+) {
+    let mut bindings: BindingMap<'_> = BTreeMap::new();
+    for dependency in imports {
+        for binding in &dependency.bindings {
+            if binding.local == "*" {
+                continue;
+            }
+            bindings.insert(
+                (dependency.source_file_id.as_str(), binding.local.as_str()),
+                (
+                    binding.target_file_id.clone(),
+                    binding.target_symbol_id.clone(),
+                ),
+            );
+        }
+    }
+    let module_symbols: BTreeMap<&str, &str> = symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Module)
+        .map(|symbol| (symbol.file_id.as_str(), symbol.symbol_id.as_str()))
+        .collect();
+    for reference in references {
+        if reference.target_symbol_id.is_some() {
+            continue;
+        }
+        let Some((target_file, target_symbol)) =
+            bindings.get(&(reference.file_id.as_str(), reference.name.as_str()))
+        else {
+            continue;
+        };
+        let resolved_symbol = target_symbol.clone().or_else(|| {
+            target_file
+                .as_deref()
+                .and_then(|file_id| module_symbols.get(file_id))
+                .map(|symbol_id| (*symbol_id).to_string())
+        });
+        if let Some(symbol_id) = resolved_symbol {
+            reference.target_symbol_id = Some(symbol_id);
+            reference.resolution = Resolution::Resolved;
+        }
+    }
+}
+
+fn extract_bridges(
+    project: &DiscoveredProject,
+    file_records: &[FileRecord],
+    symbols: &[Symbol],
+) -> Vec<pcara_semantic::Bridge> {
+    let file_ids_by_path: BTreeMap<&str, &str> = file_records
+        .iter()
+        .map(|file| (file.path.as_str(), file.file_id.as_str()))
+        .collect();
+    let sources: Vec<pcara_bridges::SourceFile<'_>> = project
+        .files
+        .iter()
+        .filter_map(|file| {
+            file.content
+                .as_deref()
+                .map(|content| pcara_bridges::SourceFile {
+                    path: file.relative_path.as_str(),
+                    content,
+                })
+        })
+        .collect();
+    let symbol_inputs: Vec<pcara_bridges::SymbolLocation<'_>> = symbols
+        .iter()
+        .map(|symbol| {
+            let path = file_records
+                .iter()
+                .find(|file| file.file_id == symbol.file_id)
+                .map(|file| file.path.as_str())
+                .unwrap_or("");
+            pcara_bridges::SymbolLocation {
+                symbol_id: symbol.symbol_id.as_str(),
+                file_path: path,
+                name: symbol.name.as_str(),
+                range: symbol.range.clone(),
+            }
+        })
+        .collect();
+    pcara_bridges::extract_all_bridges(&sources, &symbol_inputs)
+        .into_iter()
+        .filter_map(|bridge| {
+            let source_file_id = file_ids_by_path
+                .get(bridge.source.file_path.as_str())?
+                .to_string();
+            let target_file_id = file_ids_by_path
+                .get(bridge.target.file_path.as_str())?
+                .to_string();
+            Some(pcara_semantic::Bridge {
+                bridge_id: bridge.bridge_id,
+                kind: bridge.kind,
+                state: bridge.state,
+                confidence: bridge.confidence,
+                source: BridgeEndpoint {
+                    file_id: source_file_id,
+                    file_path: bridge.source.file_path.clone(),
+                    symbol_id: bridge.source.symbol_id.clone(),
+                    role: bridge.source.role.clone(),
+                    method: bridge.source.method.clone(),
+                    target: bridge.source.target.clone(),
+                    range: bridge.source.range,
+                },
+                target: BridgeEndpoint {
+                    file_id: target_file_id,
+                    file_path: bridge.target.file_path.clone(),
+                    symbol_id: bridge.target.symbol_id.clone(),
+                    role: bridge.target.role.clone(),
+                    method: bridge.target.method.clone(),
+                    target: bridge.target.target.clone(),
+                    range: bridge.target.range,
+                },
+                evidence: bridge
+                    .evidence
+                    .into_iter()
+                    .map(|evidence| BridgeEvidence {
+                        file_path: evidence.file_path,
+                        range: evidence.range,
+                        extractor: evidence.extractor,
+                        extractor_version: evidence.extractor_version,
+                        facts: evidence.facts,
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 fn resolve_python_import(
@@ -507,7 +900,7 @@ fn zero_range() -> pcara_semantic::SourceRange {
 
 fn global_limitations() -> Vec<String> {
     vec![
-        "reference-resolution: name-based within one file; unresolved cross-file references are not emitted".to_string(),
+        "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved".to_string(),
         "call-graph: unsupported in Phase 1".to_string(),
         "data-flow: unsupported in Phase 1".to_string(),
         "type-inference: unsupported in Phase 1".to_string(),
@@ -646,6 +1039,32 @@ mod tests {
             .expect("import");
         assert_eq!(dependency.resolution, Resolution::Resolved);
         assert!(dependency.target_file_id.is_some());
+        let user_binding = dependency
+            .bindings
+            .iter()
+            .find(|binding| binding.local == "User")
+            .expect("User binding");
+        let target_symbol_id = user_binding
+            .target_symbol_id
+            .as_deref()
+            .expect("binding target symbol");
+        assert!(result
+            .snapshot
+            .symbols
+            .iter()
+            .any(|symbol| symbol.symbol_id == target_symbol_id
+                && symbol.qualified_name == "pkg.models.User"));
+        let user_reference = result
+            .snapshot
+            .references
+            .iter()
+            .find(|reference| reference.name == "User")
+            .expect("User reference");
+        assert_eq!(user_reference.resolution, Resolution::Resolved);
+        assert_eq!(
+            user_reference.target_symbol_id.as_deref(),
+            Some(target_symbol_id)
+        );
         assert_eq!(
             result
                 .snapshot
@@ -693,5 +1112,255 @@ mod tests {
         let result = scan(temp.path(), &ScanConfig::default()).expect("scan");
         assert!(result.partial);
         assert_eq!(result.snapshot.files[0].parse_status, ParseStatus::Partial);
+    }
+    #[test]
+    fn resolves_aliased_python_import_references_to_cross_file_symbol() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("pkg/models.py"), "class User:\n    pass\n");
+        write(
+            &root.join("pkg/service.py"),
+            "from .models import User as Person\n\ndef load():\n    return Person()\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let person = result
+            .snapshot
+            .references
+            .iter()
+            .find(|reference| reference.name == "Person")
+            .expect("Person reference");
+        assert_eq!(person.resolution, Resolution::Resolved);
+        let target = person
+            .target_symbol_id
+            .as_deref()
+            .expect("resolved target symbol");
+        assert!(result
+            .snapshot
+            .symbols
+            .iter()
+            .any(|symbol| symbol.symbol_id == target && symbol.name == "User"));
+    }
+
+    #[test]
+    fn preserves_unresolved_import_references_visibly() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("app.py"),
+            "import os as operating_system\n\ndef home():\n    return operating_system.getcwd()\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let dependency = &result.snapshot.imports[0];
+        assert_eq!(dependency.resolution, Resolution::Unresolved);
+        assert_eq!(dependency.bindings[0].local, "operating_system");
+        assert!(dependency.bindings[0].target_file_id.is_none());
+        let reference = result
+            .snapshot
+            .references
+            .iter()
+            .find(|reference| reference.name == "operating_system")
+            .expect("unresolved imported reference stays visible");
+        assert_eq!(reference.resolution, Resolution::Unresolved);
+        assert!(reference.target_symbol_id.is_none());
+    }
+
+    #[test]
+    fn resolves_typescript_named_default_and_namespace_bindings() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("src/models.ts"),
+            "export interface User { id: string }\nexport class Team {}\nexport default function boot(): void {}\n",
+        );
+        write(
+            &root.join("src/app.ts"),
+            "import boot, { User as Person } from './models';\nimport * as models from './models';\nexport function run(user: Person): void { boot(); models.Team; }\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let app = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.path == "src/app.ts")
+            .expect("app");
+        let imports: Vec<_> = result
+            .snapshot
+            .imports
+            .iter()
+            .filter(|dependency| dependency.source_file_id == app.file_id)
+            .collect();
+        let named = imports
+            .iter()
+            .flat_map(|dependency| dependency.bindings.iter())
+            .find(|binding| binding.local == "Person")
+            .expect("aliased binding");
+        let target = named.target_symbol_id.as_deref().expect("symbol");
+        assert!(result
+            .snapshot
+            .symbols
+            .iter()
+            .any(|symbol| symbol.symbol_id == target && symbol.name == "User"));
+        let default = imports
+            .iter()
+            .flat_map(|dependency| dependency.bindings.iter())
+            .find(|binding| binding.local == "boot")
+            .expect("default binding");
+        assert!(default.target_symbol_id.is_some());
+        let namespace = imports
+            .iter()
+            .flat_map(|dependency| dependency.bindings.iter())
+            .find(|binding| binding.local == "models")
+            .expect("namespace binding");
+        assert!(namespace.target_symbol_id.is_some());
+        let person_ref = result
+            .snapshot
+            .references
+            .iter()
+            .find(|reference| reference.name == "Person")
+            .expect("Person reference");
+        assert_eq!(person_ref.resolution, Resolution::Resolved);
+        assert_eq!(person_ref.target_symbol_id.as_deref(), Some(target));
+    }
+
+    #[test]
+    fn capability_tiers_reflect_partial_and_failed_parses() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("broken.py"), "def broken(:\n");
+        let partial = scan(root, &ScanConfig::default()).expect("scan");
+        let python = &partial.snapshot.languages[0];
+        let status = |id: &str| {
+            python
+                .capabilities
+                .iter()
+                .find(|capability| capability.id == id)
+                .map(|capability| capability.status)
+                .expect("capability")
+        };
+        assert_eq!(status("syntax"), CapabilityStatus::Partial);
+        assert_eq!(status("symbols"), CapabilityStatus::Partial);
+        assert_eq!(status("imports"), CapabilityStatus::Partial);
+        assert_eq!(status("references"), CapabilityStatus::Partial);
+        assert_eq!(status("call-graph"), CapabilityStatus::Unsupported);
+
+        let failed_root = tempfile::tempdir().expect("temp dir");
+        std::fs::write(failed_root.path().join("binary.py"), b"abc\0def").expect("write");
+        let failed = scan(failed_root.path(), &ScanConfig::default()).expect("scan");
+        let python = &failed.snapshot.languages[0];
+        assert_eq!(
+            python
+                .capabilities
+                .iter()
+                .find(|capability| capability.id == "syntax")
+                .map(|capability| capability.status),
+            Some(CapabilityStatus::Unsupported)
+        );
+    }
+
+    #[test]
+    fn extracts_http_bridges_and_removes_them_when_endpoint_disappears() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("backend/app.py"),
+            "@app.post('/orders')\ndef create_order():\n    pass\n",
+        );
+        write(
+            &root.join("frontend/client.ts"),
+            "export function create() { return axios.post('/orders', {}); }\n",
+        );
+        write(
+            &root.join("shared/openapi.json"),
+            "{\"openapi\":\"3.0.0\",\"paths\":{\"/orders\":{\"post\":{\"operationId\":\"createOrder\"}}}}\n",
+        );
+        let with_client = scan(root, &ScanConfig::default()).expect("scan");
+        assert!(with_client
+            .snapshot
+            .bridges
+            .iter()
+            .any(|bridge| bridge.state == pcara_semantic::BridgeState::Confirmed));
+        assert!(with_client
+            .graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == pcara_semantic::EdgeKind::BridgesTo));
+
+        std::fs::remove_file(root.join("frontend/client.ts")).expect("remove client");
+        let without_client = scan(root, &ScanConfig::default()).expect("scan");
+        assert!(without_client
+            .snapshot
+            .bridges
+            .iter()
+            .all(|bridge| bridge.target.role != "client"));
+    }
+    struct MemoryCache {
+        entries: std::collections::HashMap<ParseCacheKey, pcara_language::ParseOutput>,
+    }
+
+    impl MemoryCache {
+        fn new() -> Self {
+            Self {
+                entries: std::collections::HashMap::new(),
+            }
+        }
+    }
+
+    impl ParseCache for MemoryCache {
+        fn get(&mut self, key: &ParseCacheKey) -> Option<pcara_language::ParseOutput> {
+            self.entries.get(key).cloned()
+        }
+
+        fn put(&mut self, key: ParseCacheKey, output: &pcara_language::ParseOutput) {
+            self.entries.insert(key, output.clone());
+        }
+    }
+
+    #[test]
+    fn incremental_parse_cache_matches_full_scan_and_invalidates() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(&root.join("models.py"), "class User:\n    pass\n");
+        write(
+            &root.join("service.py"),
+            "from .models import User\n\ndef load():\n    return User()\n",
+        );
+        let mut cache = MemoryCache::new();
+        let first = scan_with_cache(root, &ScanConfig::default(), Some(&mut cache)).expect("scan");
+        assert_eq!(first.cache_hits, 0);
+        assert!(first.cache_misses >= 2);
+        let second = scan_with_cache(root, &ScanConfig::default(), Some(&mut cache)).expect("scan");
+        assert_eq!(second.cache_hits, first.cache_misses);
+        assert_eq!(second.cache_misses, 0);
+        let full = scan(root, &ScanConfig::default()).expect("full scan");
+        assert_eq!(first.snapshot.snapshot_id, second.snapshot.snapshot_id);
+        assert_eq!(first.snapshot.files, second.snapshot.files);
+        assert_eq!(first.snapshot.symbols, second.snapshot.symbols);
+        assert_eq!(first.snapshot.imports, second.snapshot.imports);
+        assert_eq!(first.snapshot.references, second.snapshot.references);
+        assert_eq!(first.snapshot.bridges, second.snapshot.bridges);
+        assert_eq!(first.graph, second.graph);
+        assert_eq!(full.snapshot.files, second.snapshot.files);
+
+        write(
+            &root.join("service.py"),
+            "from .models import User\n\ndef load():\n    return User()\n\nvalue = 1\n",
+        );
+        let mutated =
+            scan_with_cache(root, &ScanConfig::default(), Some(&mut cache)).expect("scan");
+        assert_eq!(mutated.cache_hits, 1);
+        assert_eq!(mutated.cache_misses, 1);
+        let full_mutated = scan(root, &ScanConfig::default()).expect("full");
+        assert_eq!(mutated.snapshot.files, full_mutated.snapshot.files);
+        assert_eq!(mutated.snapshot.symbols, full_mutated.snapshot.symbols);
+        assert_eq!(mutated.graph, full_mutated.graph);
+
+        std::fs::remove_file(root.join("service.py")).expect("remove file");
+        let deleted =
+            scan_with_cache(root, &ScanConfig::default(), Some(&mut cache)).expect("scan");
+        assert!(deleted
+            .snapshot
+            .files
+            .iter()
+            .all(|file| file.path != "service.py"));
     }
 }

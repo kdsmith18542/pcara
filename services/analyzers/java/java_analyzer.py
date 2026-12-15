@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import subprocess
 import xml.etree.ElementTree as ET
 from typing import Dict, List, Any
 from pathlib import Path
@@ -78,55 +77,13 @@ class JavaAnalyzer:
             return {"error": f"Unsupported analysis type: {analysis_type}"}
     
     def syntax_analysis(self, java_files: List[str], repo_path: str) -> Dict[str, Any]:
-        """Analyze syntax using javac or build tools"""
+        """Passive regex-based syntax inventory (never invokes Maven/Gradle on the repo)"""
         results = {
             "total_files": len(java_files),
             "valid_files": 0,
             "build_errors": [],
             "file_stats": {}
         }
-        
-        # Try Maven build first
-        if os.path.exists(os.path.join(repo_path, 'pom.xml')):
-            try:
-                build_result = subprocess.run(
-                    ["mvn", "compile", "-q"],
-                    cwd=repo_path,
-                    capture_output=True,
-                    text=True,
-                    timeout=120
-                )
-                
-                if build_result.returncode == 0:
-                    results["valid_files"] = len(java_files)
-                else:
-                    self.parse_maven_errors(build_result.stderr, results)
-                    
-            except subprocess.TimeoutExpired:
-                results["build_errors"].append("Maven build timeout")
-            except Exception as e:
-                results["build_errors"].append(f"Maven build failed: {str(e)}")
-        
-        # Try Gradle build
-        elif os.path.exists(os.path.join(repo_path, 'build.gradle')) or os.path.exists(os.path.join(repo_path, 'build.gradle.kts')):
-            try:
-                build_result = subprocess.run(
-                    ["gradle", "compileJava", "-q"],
-                    cwd=repo_path,
-                    capture_output=True,
-                    text=True,
-                    timeout=120
-                )
-                
-                if build_result.returncode == 0:
-                    results["valid_files"] = len(java_files)
-                else:
-                    self.parse_gradle_errors(build_result.stderr, results)
-                    
-            except subprocess.TimeoutExpired:
-                results["build_errors"].append("Gradle build timeout")
-            except Exception as e:
-                results["build_errors"].append(f"Gradle build failed: {str(e)}")
         
         # Analyze individual files
         valid_count = 0

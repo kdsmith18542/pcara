@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "Gemini explanation."
+          }
+        ]
+      },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 7,
+    "candidatesTokenCount": 5,
+    "totalTokenCount": 12
+  },
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "resp-1"
+}

@@ -1,10 +1,22 @@
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Boolean, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from passlib.context import CryptContext
+import bcrypt
 from database import Base
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def hash_password(password: str) -> str:
+    encoded = password.encode("utf-8")
+    if len(encoded) > 72:
+        raise ValueError("password exceeds 72 UTF-8 bytes")
+    return bcrypt.hashpw(encoded, bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 class User(Base):
     __tablename__ = "users"
@@ -23,10 +35,10 @@ class User(Base):
     def __init__(self, username, email, password):
         self.username = username
         self.email = email
-        self.hashed_password = pwd_context.hash(password)
+        self.hashed_password = hash_password(password)
     
     def verify_password(self, password):
-        return pwd_context.verify(password, self.hashed_password)
+        return verify_password(password, self.hashed_password)
 
 class Repository(Base):
     __tablename__ = "repositories"
@@ -35,7 +47,7 @@ class Repository(Base):
     name = Column(String, nullable=False)
     url = Column(String, nullable=False)
     description = Column(Text)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     
@@ -47,8 +59,8 @@ class AnalysisJob(Base):
     __tablename__ = "analysis_jobs"
     
     id = Column(Integer, primary_key=True, index=True)
-    repository_id = Column(Integer, ForeignKey("repositories.id"), nullable=False)
-    status = Column(String, default="pending")  # pending, running, completed, failed
+    repository_id = Column(Integer, ForeignKey("repositories.id"), nullable=False, index=True)
+    status = Column(String, default="pending", index=True)  # pending, running, completed, failed
     progress = Column(Integer, default=0)  # 0-100
     languages = Column(JSON)  # List of languages to analyze
     analysis_types = Column(JSON)  # List of analysis types requested
@@ -65,7 +77,7 @@ class AnalysisResult(Base):
     __tablename__ = "analysis_results"
     
     id = Column(Integer, primary_key=True, index=True)
-    job_id = Column(Integer, ForeignKey("analysis_jobs.id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("analysis_jobs.id"), nullable=False, index=True)
     file_path = Column(String, nullable=False)
     language = Column(String, nullable=False)
     analysis_type = Column(String, nullable=False)
@@ -76,7 +88,7 @@ class Dependency(Base):
     __tablename__ = "dependencies"
     
     id = Column(Integer, primary_key=True, index=True)
-    job_id = Column(Integer, ForeignKey("analysis_jobs.id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("analysis_jobs.id"), nullable=False, index=True)
     source_file = Column(String, nullable=False)
     source_language = Column(String, nullable=False)
     target_file = Column(String, nullable=False)

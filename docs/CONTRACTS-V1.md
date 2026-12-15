@@ -1,0 +1,117 @@
+# Phase 3 contracts v1 and external process adapter
+
+**Date:** 2026-12-15  
+**Scope:** P3-01 published versioned schemas + compatibility fixtures; P3-02 external process adapter + conformance suite  
+**Status:** Implemented and verified; remaining Phase 3 items (P3-03…P3-06) open  
+**Spec references:** `../../docs/03-PCARA-EXTENSION-SDK.md` §§4–12,
+`../../docs/06-SHARED-CONTRACTS-INTEGRATION.md` §§5–9,
+`../../docs/07-IMPLEMENTATION-ROADMAP.md` §5
+
+## 1. P3-01 — Schema registry and versioned contracts
+
+All schemas are Draft 2020-12 JSON Schemas, embedded in `pcara-export`, published
+by `pcara schemas --output <dir>`, and mirrored in
+`crates/pcara-export/schemas/` so the crate remains packageable. CI runs
+`diff -ru schemas target/ci-schemas` and
+`diff -ru crates/pcara-export/schemas target/ci-schemas` to prevent drift.
+
+| Schema file | Contract | Version | Notes |
+|---|---|---|---|
+| `project-snapshot.schema.json` | Project snapshot | `0.2.0` | Existing Phase 1/2 contract |
+| `graph.schema.json` | Graph export | `0.2.0` | Existing Phase 1/2 contract |
+| `finding.schema.json` | Normalized finding envelope | `1.0.0` | Severity/confidence distinct, producer/status preserved, locations or graph entities required, evidence required, namespaced extensions |
+| `extension-manifest.schema.json` | External extension manifest | `manifest_version: 1.0` | Entrypoint, category, protocol versions, capabilities, explicit permissions, source URL, SHA-256 integrity |
+| `artifact.schema.json` | Content-addressed artifact metadata | `1.0.0` | Digest, media type, size, producer, classification, retention, opaque locator, references |
+| `event.schema.json` | Event envelope | `1.0.0` | Producer/version, timestamp, correlation, subject, data |
+| `extension-protocol.schema.json` | Wire protocol v1 request/response | `1.0.0` | `oneOf` request/response; stdout JSON only; limits required |
+| `registry.json` | Schema registry index | `1.0.0` | Lists all seven schemas, versions, files and `$id`s |
+
+`pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
+`schemas_well_formed()` compiles every schema and checks that `registry.json`
+lists exactly the embedded set, and `pcara schemas` writes all eight files.
+
+Compatibility fixtures live in `fixtures/contracts-v1/` and are validated in
+`crates/pcara-export/src/lib.rs::contract_compatibility_fixtures_validate_and_mutations_are_rejected`:
+valid fixtures must pass, and version/permission mutations must be rejected.
+`fixtures/contracts-v1/README.md` records the compatibility rules.
+
+## 2. P3-02 — External process adapter
+
+New crate `crates/pcara-extension` implements Tier-B external process
+extensions per the SDK:
+
+- **Manifest validation** (`validate_manifest_value`, `load_manifest`):
+  JSON Schema validation plus policy checks — manifest version `1.0`, protocol
+  major `1`, `network = none`, `filesystem = input-artifacts-only`,
+  `execute_repository_code = false`, `write_repository = false`, non-empty
+  entrypoint. `ExtensionManifest::integrity_matches` supports SHA-256 manifest
+  integrity verification.
+- **Wire validation** (`validate_request_value`, `validate_response_value`):
+  schema validation, protocol major rejection, request ID matching, extension
+  ID/version matching, normalized finding validation against
+  `finding.schema.json`, and snapshot ID consistency for every finding.
+- **Bounded process runner** (`ProcessAdapter`):
+  spawns the manifest entrypoint directly without a shell; clears the
+  environment and injects only `PATH`, isolated `HOME`/`TMPDIR`, `LANG`/`LC_ALL`,
+  `PYTHONDONTWRITEBYTECODE` and `PCARA_PROTOCOL_VERSION`; runs in a fresh
+  temporary working directory; writes one request JSON to stdin; reads stdout
+  and stderr in threads with byte limits; polls for completion, timeout,
+  cancellation (`AtomicBool`) and output-limit violations; kills the child on
+  abort; validates the response; preserves `partial` responses but surfaces
+  `failed`/`unsupported`/`cancelled`/`timed_out` as `ReportedFailure` errors
+  (never as empty success).
+- **CLI**: `pcara extension validate <manifest> [--json]` and
+  `pcara extension run --manifest <manifest> --request <request.json> [--json]`.
+
+Error surface (`ExtensionError`): `InvalidManifest`, `ManifestPolicy`,
+`InvalidRequest`, `InvalidResponse`, `UnsupportedProtocolVersion`,
+`ExtensionIdMismatch`, `Spawn`, `Timeout`, `Cancelled`,
+`OutputLimitExceeded { stream, limit_bytes }`, `ProcessFailed { exit_code,
+stderr }`, `MalformedOutput`, `ReportedFailure { status, message }`, `Io`.
+
+### Conformance suite
+
+`crates/pcara-extension/tests/conformance.rs` runs against the recorded Python
+mock adapter `crates/pcara-extension/tests/fixtures/mock_adapter.py` (no live
+keys, no network, no repository execution). Eight tests cover:
+
+1. Valid manifest and mutations: bad integrity, unsupported protocol,
+   privileged permissions (`execute_repository_code`, `write_repository`,
+   network, filesystem).
+2. Valid request and rejection of protocol mismatch, absolute/traversal paths,
+   invalid artifact refs and zero limits.
+3. Valid response + normalized finding schema; invalid finding ID, snapshot
+   mismatch, protocol version, request ID and extension version.
+4. Python adapter completed run, provenance preservation, stderr diagnostics
+   isolation, and environment-secret non-leakage.
+5. Partial status preservation and failure propagation for `failed` /
+   `unsupported`.
+6. Malformed/empty stdout, response protocol mismatch, wrong request/extension,
+   and invalid finding/snapshot rejection.
+7. Timeout and cooperative cancellation (process terminated promptly).
+8. Stdout/stderr output limits, non-zero exit failure (even with valid stdout),
+   spawn failure, extension ID mismatch and request protocol rejection.
+
+Conformance command and observed result (2026-12-15):
+
+```sh
+flock -w 7200 /tmp/opencode/compile.lock cargo test --locked -p pcara-extension
+```
+
+Observed: 8/8 conformance tests pass (plus 16/16 `pcara-export` schema/validator
+tests and 30/30 CLI tests including `extension validate/run`).
+
+## 3. Security boundaries and non-claims
+
+- The adapter is Tier B: it does not execute repository code and does not
+  provide OS-level filesystem/network sandboxing. Manifest policy rejects
+  broader permission requests, and the environment is cleared, but a Tier-C
+  isolated worker profile is still required for tools that compile or execute
+  repository code.
+- Output is untrusted: JSON parsing, schema validation, finding validation,
+  request/extension identity matching and byte limits are all applied before
+  returning data.
+- Only protocol major version `1` is accepted; unknown optional fields are
+  rejected by the closed schemas in this v1 contract.
+- P3-03 (wrap/port a v1 analyzer), P3-04 (SARIF importer), P3-05 (AI
+  provider/egress layer) and P3-06 (UI parity) remain open.

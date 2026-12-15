@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_id": "artifact:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "media_type": "application/json",
+  "size_bytes": 128,
+  "producer": {
+    "product": "pcara",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "created_at": "2026-12-15T00:00:00Z",
+  "classification": "private",
+  "retention": {
+    "policy": "project-default",
+    "delete_after_days": 30
+  },
+  "storage": {
+    "locator": "artifact://sha256/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "api": "/v1/artifacts/artifact:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "references": {
+    "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "audit_run_id": "audit-1"
+  },
+  "redacted": true
+}

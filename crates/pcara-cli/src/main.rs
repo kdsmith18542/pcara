@@ -1,11 +1,22 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
-use pcara_core::{language_inventory, scan, EngineError, ScanConfig};
-use pcara_export::{read_json, validate_document, write_scan_output, ExportError};
+use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
+use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
+use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
+use pcara_export::{
+    compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
+    snapshot_report_markdown, snapshot_to_jsonl, validate_document, validate_export_pair,
+    write_bytes_file, write_scan_output, ArtifactKind, ExportError,
+};
+use pcara_extension::{
+    load_manifest, validate_request_value, AdapterConfig, ExtensionError, ProcessAdapter,
+};
 use pcara_project::DiscoveryError;
 use pcara_semantic::LanguageCapability;
+use pcara_store::{StoreError, Workspace};
 use serde::Serialize;
+use serde_json::Value;
 
 const EXIT_OK: i32 = 0;
 const EXIT_ERROR: i32 = 1;
@@ -16,8 +27,8 @@ const EXIT_PARTIAL: i32 = 4;
 #[command(
     name = "pcara",
     version,
-    about = "PCARA repository intelligence engine (Phase 1 vertical slice)",
-    long_about = "Deterministic, local repository analysis. No database, queue, vector store, network or AI is required."
+    about = "PCARA repository intelligence engine (Phase 2 HTTP bridge slice)",
+    long_about = "Deterministic, local repository analysis. No database server, queue, vector store, network or AI is required."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,8 +41,30 @@ enum Command {
     Scan(ScanArgs),
     /// Report detected languages and achieved capability tiers.
     Languages(LanguagesArgs),
-    /// Validate a snapshot or graph export against its published schema.
+    /// Validate a snapshot, graph, or an export directory pair.
     Validate(ValidateArgs),
+    /// Export a graph in JSON, JSONL, DOT or GraphML.
+    Graph(GraphArgs),
+    /// Export a snapshot or human report (JSONL, Markdown, DOT, GraphML).
+    Export(ExportArgs),
+    /// Write the embedded published JSON Schemas to a directory.
+    Schemas(SchemaArgs),
+    /// Validate an external extension manifest or run a bounded process adapter.
+    Extension(ExtensionArgs),
+    /// Run the ported legacy v1 Python analyzer and emit normalized findings.
+    AnalyzeV1(AnalyzeV1Args),
+    /// Import SARIF 2.1.0 results as normalized findings or export findings as SARIF.
+    Sarif(SarifArgs),
+    /// Inspect optional AI provider/egress status without making network calls.
+    Ai(AiArgs),
+    /// Compare two snapshots at file and symbol identity level.
+    Compare(CompareArgs),
+    /// Run a deterministic read-only graph query.
+    Query(QueryArgs),
+    /// Compute reverse blast-radius impact for a changed file or symbol.
+    Impact(ImpactArgs),
+    /// Inspect or operate a local SQLite/content-addressed workspace.
+    Workspace(WorkspaceArgs),
     /// Check local readiness: schemas, grammars, workspace and version.
     Doctor(DoctorArgs),
 }
@@ -45,6 +78,12 @@ struct ScanArgs {
     /// Defaults to `pcara-out` in the current working directory.
     #[arg(long, value_name = "DIR", default_value = "pcara-out")]
     output: PathBuf,
+    /// Also store the immutable snapshot/graph in `<workspace>/.pcara`.
+    #[arg(long, value_name = "DIR")]
+    workspace: Option<PathBuf>,
+    /// Disable incremental parse-cache reads/writes for this scan.
+    #[arg(long)]
+    no_cache: bool,
     /// Analysis profile name recorded in the snapshot.
     #[arg(
         long,
@@ -83,11 +122,214 @@ struct LanguagesArgs {
 
 #[derive(Debug, clap::Args)]
 struct ValidateArgs {
-    /// Path to snapshot.json or graph.json.
-    file: PathBuf,
+    /// Snapshot/graph files, or an export directory containing both.
+    #[arg(required = true, num_args = 1..=2)]
+    paths: Vec<PathBuf>,
     /// Print machine-readable JSON.
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct GraphArgs {
+    /// graph.json, an export directory, or a repository to scan.
+    path: PathBuf,
+    /// Output format: json, jsonl, dot or graphml.
+    #[arg(long, default_value = "json")]
+    format: String,
+    /// Write to a file instead of stdout.
+    #[arg(long)]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct ExportArgs {
+    /// snapshot.json, graph.json, or an export directory.
+    path: PathBuf,
+    /// Output format: jsonl, markdown, dot or graphml.
+    #[arg(long, default_value = "markdown")]
+    format: String,
+    /// Write to a file instead of stdout.
+    #[arg(long)]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct SchemaArgs {
+    /// Directory to write `project-snapshot.schema.json` and `graph.schema.json` into.
+    #[arg(long, default_value = ".")]
+    output: PathBuf,
+}
+
+#[derive(Debug, clap::Args)]
+struct AnalyzeV1Args {
+    /// Repository directory to analyze.
+    path: PathBuf,
+    /// Comma-separated analysis types (syntax, dependency, complexity, security, architecture).
+    #[arg(
+        long,
+        value_delimiter = ',',
+        default_value = "syntax_analysis,dependency_analysis,complexity_analysis,security_analysis,architecture_analysis"
+    )]
+    analysis_types: Vec<String>,
+    /// Print the full machine-readable result (legacy-shaped output, findings, edges, diagnostics).
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct AiArgs {
+    #[command(subcommand)]
+    command: AiCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum AiCommand {
+    /// Show configured provider adapters and the default restrictive egress policy.
+    Status {
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct SarifArgs {
+    #[command(subcommand)]
+    command: SarifCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum SarifCommand {
+    /// Import SARIF 2.1.0 results and map them to normalized findings.
+    Import {
+        /// Path to the SARIF JSON document.
+        path: PathBuf,
+        /// Snapshot ID (`pcara:sha256:...`) recorded on imported findings.
+        #[arg(long)]
+        snapshot_id: String,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export normalized findings (JSON array or object with `findings`) as SARIF 2.1.0.
+    Export {
+        /// Path to normalized findings JSON.
+        findings: PathBuf,
+        /// Write SARIF to a file instead of stdout.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct ExtensionArgs {
+    #[command(subcommand)]
+    command: ExtensionCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum ExtensionCommand {
+    /// Validate an extension manifest against the published schema and Tier-B policy.
+    Validate {
+        /// Path to the extension manifest JSON.
+        manifest: PathBuf,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a manifest entrypoint for one wire-protocol request.
+    Run {
+        /// Path to the extension manifest JSON.
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Path to the extension request JSON.
+        #[arg(long)]
+        request: PathBuf,
+        /// Print the normalized response JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct CompareArgs {
+    /// First snapshot.json.
+    snapshot_a: PathBuf,
+    /// Second snapshot.json.
+    snapshot_b: PathBuf,
+    /// Print machine-readable JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct QueryArgs {
+    /// graph.json, an export directory, or a repository to scan.
+    path: PathBuf,
+    /// Query expression: `nodes ...`, `edges ...`, `cycles`, `components`, or `path from=... to=...`.
+    #[arg(long)]
+    expression: String,
+    /// Print machine-readable JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ImpactArgs {
+    /// graph.json, an export directory, or a repository to scan.
+    path: PathBuf,
+    /// Changed file path, symbol qualified name, node id, or label.
+    #[arg(long)]
+    changed: String,
+    /// Maximum reverse dependency depth.
+    #[arg(long, default_value_t = 2)]
+    depth: usize,
+    /// Print machine-readable JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct WorkspaceArgs {
+    #[command(subcommand)]
+    command: WorkspaceCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum WorkspaceCommand {
+    /// Show workspace schema, artifacts and stored snapshots.
+    Inspect {
+        /// Repository root or `.pcara` directory.
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify schema, artifact digests and snapshot/graph consistency.
+    Verify {
+        /// Repository root or `.pcara` directory.
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Back up the database and content-addressed artifacts.
+    Backup {
+        /// Repository root or `.pcara` directory.
+        path: PathBuf,
+        /// Backup destination directory.
+        destination: PathBuf,
+    },
+    /// Export a stored snapshot and graph back to an export directory.
+    Export {
+        /// Repository root or `.pcara` directory.
+        path: PathBuf,
+        /// Snapshot ID to export.
+        snapshot_id: String,
+        /// Destination export directory.
+        output: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Debug, clap::Args)]
@@ -101,6 +343,11 @@ struct DoctorArgs {
 enum CliError {
     Engine(EngineError),
     Export(ExportError),
+    Store(StoreError),
+    Extension(ExtensionError),
+    Json(serde_json::Error),
+    Io(std::io::Error),
+    Query(String),
     Usage(String),
 }
 
@@ -122,6 +369,11 @@ impl std::fmt::Display for CliError {
         match self {
             Self::Engine(error) => write!(formatter, "{error}"),
             Self::Export(error) => write!(formatter, "{error}"),
+            Self::Store(error) => write!(formatter, "{error}"),
+            Self::Extension(error) => write!(formatter, "{error}"),
+            Self::Json(error) => write!(formatter, "{error}"),
+            Self::Io(error) => write!(formatter, "{error}"),
+            Self::Query(message) => write!(formatter, "{message}"),
             Self::Usage(message) => write!(formatter, "{message}"),
         }
     }
@@ -136,6 +388,30 @@ impl From<EngineError> for CliError {
 impl From<ExportError> for CliError {
     fn from(error: ExportError) -> Self {
         Self::Export(error)
+    }
+}
+
+impl From<StoreError> for CliError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<serde_json::Error> for CliError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+impl From<ExtensionError> for CliError {
+    fn from(error: ExtensionError) -> Self {
+        Self::Extension(error)
+    }
+}
+
+impl From<std::io::Error> for CliError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
     }
 }
 
@@ -155,6 +431,17 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::Scan(args) => run_scan(args),
         Command::Languages(args) => run_languages(args),
         Command::Validate(args) => run_validate(args),
+        Command::Graph(args) => run_graph(args),
+        Command::Export(args) => run_export(args),
+        Command::Schemas(args) => run_schemas(args),
+        Command::Extension(args) => run_extension(args),
+        Command::AnalyzeV1(args) => run_analyze_v1(args),
+        Command::Sarif(args) => run_sarif(args),
+        Command::Ai(args) => run_ai(args),
+        Command::Compare(args) => run_compare(args),
+        Command::Query(args) => run_query(args),
+        Command::Impact(args) => run_impact(args),
+        Command::Workspace(args) => run_workspace(args),
         Command::Doctor(args) => run_doctor(args),
     }
 }
@@ -170,9 +457,14 @@ struct ScanSummary {
     symbols: u64,
     imports: u64,
     references: u64,
+    bridges: u64,
     languages: Vec<String>,
     partial: bool,
     partial_reasons: Vec<String>,
+    cache_hits: u64,
+    cache_misses: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_db: Option<String>,
 }
 
 fn canonicalize_output(path: &Path) -> std::io::Result<PathBuf> {
@@ -235,21 +527,45 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
                 .to_string(),
         ));
     }
+    let mut excluded_absolute_paths = vec![output_absolute.clone()];
+    if let Some(workspace) = &args.workspace {
+        let workspace_absolute = normalize_lexically(&std::path::absolute(workspace)?);
+        excluded_absolute_paths.push(workspace_absolute.join(".pcara"));
+    }
     let config = ScanConfig {
         profile: args.profile,
         max_file_size_bytes: args.max_file_size,
         follow_symlinks: args.follow_symlinks,
         include_hidden: args.include_hidden,
-        excluded_absolute_paths: vec![output_absolute.clone()],
+        excluded_absolute_paths,
         ..ScanConfig::default()
     };
-    let result = scan(&args.path, &config)?;
+    let mut workspace_store = if let Some(workspace) = &args.workspace {
+        Some(Workspace::at_repo(workspace)?)
+    } else {
+        None
+    };
+    let result = if let Some(store) = workspace_store.as_mut() {
+        if args.no_cache {
+            scan(&args.path, &config)?
+        } else {
+            scan_with_cache(&args.path, &config, Some(store))?
+        }
+    } else {
+        scan(&args.path, &config)?
+    };
     let (snapshot_path, graph_path) = write_scan_output(
         &output_absolute,
         &result.snapshot,
         &result.graph,
         args.force,
     )?;
+    let workspace_db = if let Some(store) = workspace_store.as_mut() {
+        let record = store.store_scan(&result.snapshot, &result.graph)?;
+        Some(record.db_path)
+    } else {
+        None
+    };
 
     let summary = ScanSummary {
         snapshot_id: result.snapshot.snapshot_id.clone(),
@@ -261,9 +577,13 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
         symbols: result.snapshot.inventory.symbol_count,
         imports: result.snapshot.inventory.import_count,
         references: result.snapshot.inventory.reference_count,
+        bridges: result.snapshot.bridges.len() as u64,
         languages: result.snapshot.inventory.language_ids.clone(),
         partial: result.partial,
         partial_reasons: result.partial_reasons.clone(),
+        cache_hits: result.cache_hits,
+        cache_misses: result.cache_misses,
+        workspace_db,
     };
 
     if args.json {
@@ -273,14 +593,21 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
         );
     } else {
         eprintln!(
-            "pcara: scanned {} files ({} analysed), {} symbols, {} imports, {} references -> {}",
+            "pcara: scanned {} files ({} analysed), {} symbols, {} imports, {} references, {} bridges -> {}",
             summary.files,
             summary.analyzed_files,
             summary.symbols,
             summary.imports,
             summary.references,
+            summary.bridges,
             args.output.display()
         );
+        if let Some(db) = &summary.workspace_db {
+            eprintln!(
+                "pcara: stored immutable snapshot in {} (parse cache {} hit(s), {} miss(es))",
+                db, summary.cache_hits, summary.cache_misses
+            );
+        }
         if result.partial {
             eprintln!(
                 "pcara: analysis is partial in {} file(s); use --allow-partial to exit 0",
@@ -301,10 +628,7 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
 
 fn run_languages(args: LanguagesArgs) -> Result<i32, CliError> {
     let config = ScanConfig::default();
-    let languages: Vec<LanguageCapability> = language_inventory(&args.path, &config)?
-        .into_iter()
-        .map(|(language, count)| language.capability_report(count))
-        .collect();
+    let languages: Vec<LanguageCapability> = language_inventory(&args.path, &config)?;
 
     if args.json {
         println!(
@@ -320,19 +644,29 @@ fn run_languages(args: LanguagesArgs) -> Result<i32, CliError> {
     }
 
     println!(
-        "{:<14} {:>5}  {:<10} {:<9} {:<11} {:<11} {:<12}",
-        "LANGUAGE", "FILES", "SYNTAX", "SYMBOLS", "REFERENCES", "CALL GRAPH", "DATA FLOW"
+        "{:<14} {:>5}  {:<10} {:<9} {:<9} {:<11} {:<11} {:<12} {:<12}",
+        "LANGUAGE",
+        "FILES",
+        "SYNTAX",
+        "SYMBOLS",
+        "IMPORTS",
+        "REFERENCES",
+        "CALL GRAPH",
+        "DATA FLOW",
+        "BRIDGES"
     );
     for language in &languages {
         println!(
-            "{:<14} {:>5}  {:<10} {:<9} {:<11} {:<11} {:<12}",
+            "{:<14} {:>5}  {:<10} {:<9} {:<9} {:<11} {:<11} {:<12} {:<12}",
             language.language_id,
             language.file_count,
             status(language, "syntax"),
             status(language, "symbols"),
+            status(language, "imports"),
             status(language, "references"),
             status(language, "call-graph"),
             status(language, "data-flow"),
+            status(language, "bridge-extraction"),
         );
     }
     println!();
@@ -349,51 +683,751 @@ fn status(language: &LanguageCapability, capability: &str) -> String {
         .unwrap_or_else(|| "unsupported".to_string())
 }
 
-fn run_validate(args: ValidateArgs) -> Result<i32, CliError> {
-    let value = read_json(&args.file)?;
-    let report = validate_document(&value)?;
-    if report.is_valid() {
-        if args.json {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "artifact": report.artifact.as_str(),
-                    "valid": true,
-                    "errors": [],
-                })
-            );
-        } else {
-            println!(
-                "valid {}: {}",
-                report.artifact.as_str(),
-                args.file.display()
-            );
-        }
-        return Ok(EXIT_OK);
-    }
-
-    if args.json {
+fn report_errors(artifact: &str, path: &Path, errors: &[String], json: bool) {
+    if json {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
-                "artifact": report.artifact.as_str(),
+                "artifact": artifact,
+                "path": path.display().to_string(),
                 "valid": false,
-                "errors": report.errors,
+                "errors": errors,
             }))
             .expect("validation report is serializable")
         );
     } else {
         eprintln!(
             "invalid {}: {} ({} error(s))",
-            report.artifact.as_str(),
-            args.file.display(),
-            report.errors.len()
+            artifact,
+            path.display(),
+            errors.len()
         );
-        for error in &report.errors {
+        for error in errors {
+            eprintln!("  - {error}");
+        }
+    }
+}
+
+fn validate_single_file(path: &Path, json: bool) -> Result<i32, CliError> {
+    let value = read_json(path)?;
+    let report = validate_document(&value)?;
+    if report.is_valid() {
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "artifact": report.artifact.as_str(),
+                    "path": path.display().to_string(),
+                    "valid": true,
+                    "errors": [],
+                })
+            );
+        } else {
+            println!("valid {}: {}", report.artifact.as_str(), path.display());
+        }
+        return Ok(EXIT_OK);
+    }
+    report_errors(report.artifact.as_str(), path, &report.errors, json);
+    Ok(EXIT_ERROR)
+}
+
+fn validate_pair(snapshot_path: &Path, graph_path: &Path, json: bool) -> Result<i32, CliError> {
+    let snapshot_value = read_json(snapshot_path)?;
+    let graph_value = read_json(graph_path)?;
+    let report = validate_export_pair(&snapshot_value, &graph_value)?;
+    if report.is_valid() {
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "artifact": "export-pair",
+                    "snapshot": snapshot_path.display().to_string(),
+                    "graph": graph_path.display().to_string(),
+                    "valid": true,
+                    "errors": [],
+                }))
+                .expect("validation report is serializable")
+            );
+        } else {
+            println!(
+                "valid export pair: {} + {}",
+                snapshot_path.display(),
+                graph_path.display()
+            );
+        }
+        return Ok(EXIT_OK);
+    }
+    let errors = report.all_errors();
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "artifact": "export-pair",
+                "snapshot": snapshot_path.display().to_string(),
+                "graph": graph_path.display().to_string(),
+                "valid": false,
+                "errors": errors,
+            }))
+            .expect("validation report is serializable")
+        );
+    } else {
+        eprintln!(
+            "invalid export pair: {} + {} ({} error(s))",
+            snapshot_path.display(),
+            graph_path.display(),
+            errors.len()
+        );
+        for error in &errors {
             eprintln!("  - {error}");
         }
     }
     Ok(EXIT_ERROR)
+}
+
+fn run_validate(args: ValidateArgs) -> Result<i32, CliError> {
+    match args.paths.as_slice() {
+        [path] if path.is_dir() => {
+            let snapshot = path.join("snapshot.json");
+            let graph = path.join("graph.json");
+            if snapshot.is_file() && graph.is_file() {
+                validate_pair(&snapshot, &graph, args.json)
+            } else if snapshot.is_file() {
+                validate_single_file(&snapshot, args.json)
+            } else if graph.is_file() {
+                validate_single_file(&graph, args.json)
+            } else {
+                Err(CliError::Usage(format!(
+                    "{} contains neither snapshot.json nor graph.json",
+                    path.display()
+                )))
+            }
+        }
+        [path] => validate_single_file(path, args.json),
+        [first, second] => {
+            let first_value = read_json(first)?;
+            let second_value = read_json(second)?;
+            let first_kind = detect_artifact(&first_value);
+            let second_kind = detect_artifact(&second_value);
+            match (first_kind, second_kind) {
+                (Some(ArtifactKind::Snapshot), Some(ArtifactKind::Graph)) => {
+                    validate_pair(first, second, args.json)
+                }
+                (Some(ArtifactKind::Graph), Some(ArtifactKind::Snapshot)) => {
+                    validate_pair(second, first, args.json)
+                }
+                _ => Err(CliError::Usage(
+                    "validate with two files expects one snapshot and one graph".to_string(),
+                )),
+            }
+        }
+        _ => Err(CliError::Usage(
+            "validate accepts at most two paths".to_string(),
+        )),
+    }
+}
+
+fn load_graph_source(path: &Path) -> Result<(Value, String), CliError> {
+    if path.is_dir() {
+        let graph_path = path.join("graph.json");
+        if graph_path.is_file() {
+            return Ok((read_json(&graph_path)?, graph_path.display().to_string()));
+        }
+        let result = scan(path, &ScanConfig::default())?;
+        let value = serde_json::to_value(&result.graph)?;
+        return Ok((value, path.display().to_string()));
+    }
+    let value = read_json(path)?;
+    let report = validate_document(&value)?;
+    if report.artifact != ArtifactKind::Graph {
+        return Err(CliError::Usage(format!(
+            "{} is not a graph export",
+            path.display()
+        )));
+    }
+    if !report.is_valid() {
+        return Err(CliError::Usage(format!(
+            "{} is an invalid graph: {}",
+            path.display(),
+            report.errors.join("; ")
+        )));
+    }
+    Ok((value, path.display().to_string()))
+}
+
+fn run_graph(args: GraphArgs) -> Result<i32, CliError> {
+    let (graph, _) = load_graph_source(&args.path)?;
+    let text = match args.format.as_str() {
+        "json" => String::from_utf8(pcara_export::canonical_json_bytes(&graph)?)
+            .expect("canonical JSON is UTF-8"),
+        "jsonl" => graph_to_jsonl(&graph)?,
+        "dot" => graph_to_dot(&graph),
+        "graphml" => graph_to_graphml(&graph),
+        other => {
+            return Err(CliError::Usage(format!(
+                "unsupported graph format {other:?}; use json, jsonl, dot or graphml"
+            )));
+        }
+    };
+    if let Some(output) = args.output {
+        write_bytes_file(&output, text.as_bytes())?;
+    } else {
+        print!("{text}");
+    }
+    Ok(EXIT_OK)
+}
+
+fn load_graph_typed(path: &Path) -> Result<pcara_semantic::Graph, CliError> {
+    if path.is_dir() {
+        let graph_path = path.join("graph.json");
+        if graph_path.is_file() {
+            let value = read_json(&graph_path)?;
+            let report = validate_document(&value)?;
+            if report.artifact != ArtifactKind::Graph || !report.is_valid() {
+                return Err(CliError::Query(format!(
+                    "{} is not a valid graph: {}",
+                    graph_path.display(),
+                    report.errors.join("; ")
+                )));
+            }
+            return Ok(serde_json::from_value(value)?);
+        }
+        let result = scan(path, &ScanConfig::default())?;
+        return Ok(result.graph);
+    }
+    let value = read_json(path)?;
+    let report = validate_document(&value)?;
+    if report.artifact != ArtifactKind::Graph || !report.is_valid() {
+        return Err(CliError::Query(format!(
+            "{} is not a valid graph: {}",
+            path.display(),
+            report.errors.join("; ")
+        )));
+    }
+    Ok(serde_json::from_value(value)?)
+}
+
+fn run_query(args: QueryArgs) -> Result<i32, CliError> {
+    let graph = load_graph_typed(&args.path)?;
+    let result = pcara_graph::query(&graph, &args.expression).map_err(CliError::Query)?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).expect("query result is serializable")
+        );
+    } else {
+        println!("expression: {}", result.expression);
+        println!("nodes: {}", result.nodes.len());
+        println!("edges: {}", result.edges.len());
+        if let Some(path) = &result.path {
+            println!("path: {}", path.join(" -> "));
+        }
+        if let Some(cycles) = &result.cycles {
+            println!("cycles: {}", cycles.len());
+            for cycle in cycles {
+                println!("  {}", cycle.join(" -> "));
+            }
+        }
+        if let Some(components) = &result.components {
+            println!("components: {}", components.len());
+            for component in components {
+                println!("  [{}]", component.join(", "));
+            }
+        }
+        for node in &result.nodes {
+            println!(
+                "node {} {} {}",
+                node.kind.as_str(),
+                node.node_id,
+                node.label
+            );
+        }
+        for edge in &result.edges {
+            println!(
+                "edge {} {} -> {} ({})",
+                edge.kind.as_str(),
+                edge.source,
+                edge.target,
+                edge.edge_id
+            );
+        }
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_impact(args: ImpactArgs) -> Result<i32, CliError> {
+    let graph = load_graph_typed(&args.path)?;
+    let report = pcara_graph::impact(&graph, &args.changed, args.depth).map_err(CliError::Query)?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("impact report is serializable")
+        );
+    } else {
+        println!(
+            "changed: {} (max depth {})",
+            report.changed, report.max_depth
+        );
+        for entry in &report.impacted {
+            println!(
+                "{:>2} {} {} {}",
+                entry.distance,
+                entry.node.kind.as_str(),
+                entry.node.node_id,
+                entry.node.label
+            );
+        }
+    }
+    Ok(EXIT_OK)
+}
+
+fn load_export_pair(path: &Path) -> Result<(Option<Value>, Option<Value>), CliError> {
+    if path.is_dir() {
+        let snapshot_path = path.join("snapshot.json");
+        let graph_path = path.join("graph.json");
+        let snapshot = if snapshot_path.is_file() {
+            Some(read_json(&snapshot_path)?)
+        } else {
+            None
+        };
+        let graph = if graph_path.is_file() {
+            Some(read_json(&graph_path)?)
+        } else {
+            None
+        };
+        if snapshot.is_none() && graph.is_none() {
+            return Err(CliError::Usage(format!(
+                "{} contains neither snapshot.json nor graph.json",
+                path.display()
+            )));
+        }
+        return Ok((snapshot, graph));
+    }
+    let value = read_json(path)?;
+    let sibling_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    match detect_artifact(&value) {
+        Some(ArtifactKind::Snapshot) => {
+            let graph_path = sibling_dir.join("graph.json");
+            let graph = if graph_path.is_file() && graph_path != path {
+                Some(read_json(&graph_path)?)
+            } else {
+                None
+            };
+            Ok((Some(value), graph))
+        }
+        Some(ArtifactKind::Graph) => {
+            let snapshot_path = sibling_dir.join("snapshot.json");
+            let snapshot = if snapshot_path.is_file() && snapshot_path != path {
+                Some(read_json(&snapshot_path)?)
+            } else {
+                None
+            };
+            Ok((snapshot, Some(value)))
+        }
+        None => Err(CliError::Usage(format!(
+            "{} is neither a snapshot nor a graph export",
+            path.display()
+        ))),
+    }
+}
+
+fn run_export(args: ExportArgs) -> Result<i32, CliError> {
+    let (snapshot, graph) = load_export_pair(&args.path)?;
+    let text = match args.format.as_str() {
+        "jsonl" => {
+            let snapshot = snapshot.as_ref().ok_or_else(|| {
+                CliError::Usage("jsonl export currently requires a snapshot export".to_string())
+            })?;
+            let report = validate_document(snapshot)?;
+            if !report.is_valid() {
+                return Err(CliError::Usage(format!(
+                    "snapshot is invalid: {}",
+                    report.errors.join("; ")
+                )));
+            }
+            snapshot_to_jsonl(snapshot)?
+        }
+        "markdown" => {
+            let snapshot = snapshot.as_ref().ok_or_else(|| {
+                CliError::Usage("markdown report requires a snapshot export".to_string())
+            })?;
+            let report = validate_document(snapshot)?;
+            if !report.is_valid() {
+                return Err(CliError::Usage(format!(
+                    "snapshot is invalid: {}",
+                    report.errors.join("; ")
+                )));
+            }
+            snapshot_report_markdown(snapshot, graph.as_ref())
+        }
+        "dot" => {
+            let graph = graph
+                .as_ref()
+                .ok_or_else(|| CliError::Usage("dot export requires a graph export".to_string()))?;
+            graph_to_dot(graph)
+        }
+        "graphml" => {
+            let graph = graph.as_ref().ok_or_else(|| {
+                CliError::Usage("graphml export requires a graph export".to_string())
+            })?;
+            graph_to_graphml(graph)
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "unsupported export format {other:?}; use jsonl, markdown, dot or graphml"
+            )));
+        }
+    };
+    if let Some(output) = args.output {
+        write_bytes_file(&output, text.as_bytes())?;
+    } else {
+        print!("{text}");
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_schemas(args: SchemaArgs) -> Result<i32, CliError> {
+    let paths = pcara_export::write_schemas(&args.output)?;
+    for path in paths {
+        println!("wrote {}", path.display());
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_analyze_v1(args: AnalyzeV1Args) -> Result<i32, CliError> {
+    let scan_result = scan(&args.path, &ScanConfig::default())?;
+    let output = analyze_python_directory(
+        &scan_result.snapshot.snapshot_id,
+        &args.path,
+        &args.analysis_types,
+    )
+    .map_err(|error| CliError::Usage(error.to_string()))?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&output)?);
+    } else {
+        println!(
+            "v1 Python analyzer: {} files, {} findings, {} edges, {} diagnostics",
+            output.files_analyzed,
+            output.findings.len(),
+            output.graph_edges.len(),
+            output.diagnostics.len()
+        );
+        for finding in &output.findings {
+            println!(
+                "  {} [{}] {} -> {}",
+                finding["finding_id"].as_str().unwrap_or(""),
+                finding["severity"].as_str().unwrap_or(""),
+                finding["rule_id"].as_str().unwrap_or(""),
+                finding["locations"][0]["file_path"].as_str().unwrap_or("")
+            );
+        }
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_ai(args: AiArgs) -> Result<i32, CliError> {
+    match args.command {
+        AiCommand::Status { json } => {
+            let openrouter = OpenRouterProvider::from_env().is_some();
+            let gemini = GeminiProvider::from_env().is_some();
+            let local_openai = LocalOpenAiProvider::from_env().is_some();
+            let configured = openrouter || gemini || local_openai;
+            let policy = EgressPolicy::default();
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "provider_configured": configured,
+                        "offline_default": true,
+                        "no_network_calls_made": true,
+                        "providers": {
+                            "openrouter": openrouter,
+                            "gemini": gemini,
+                            "local_openai": local_openai,
+                        },
+                        "policy_id": policy.policy_id(),
+                        "data_classes": ["public", "metadata", "excerpt", "full-source", "sensitive"],
+                    }))?
+                );
+            } else if configured {
+                println!("AI providers configured by environment; no calls were made.");
+            } else {
+                println!(
+                    "No AI provider configured (offline default). Deterministic PCARA commands work without AI."
+                );
+            }
+            Ok(EXIT_OK)
+        }
+    }
+}
+
+fn run_sarif(args: SarifArgs) -> Result<i32, CliError> {
+    match args.command {
+        SarifCommand::Import {
+            path,
+            snapshot_id,
+            json,
+        } => {
+            let document = read_json(&path)?;
+            let result = import_sarif(&document, &snapshot_id)
+                .map_err(|error| CliError::Usage(error.to_string()))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "SARIF import: {} findings, {} diagnostics for {}",
+                    result.findings.len(),
+                    result.diagnostics.len(),
+                    result.snapshot_id
+                );
+                for finding in &result.findings {
+                    println!(
+                        "  {} [{} / {}] {} -> {}",
+                        finding["finding_id"].as_str().unwrap_or(""),
+                        finding["severity"].as_str().unwrap_or(""),
+                        finding["status"].as_str().unwrap_or(""),
+                        finding["rule_id"].as_str().unwrap_or(""),
+                        finding["locations"][0]["file_path"]
+                            .as_str()
+                            .unwrap_or("<graph entity>")
+                    );
+                }
+            }
+            Ok(EXIT_OK)
+        }
+        SarifCommand::Export { findings, output } => {
+            let value = read_json(&findings)?;
+            let array = if let Some(array) = value.as_array() {
+                array
+            } else if let Some(array) = value.get("findings").and_then(Value::as_array) {
+                array
+            } else {
+                return Err(CliError::Usage(
+                    "findings input must be a JSON array or an object with a findings array"
+                        .to_string(),
+                ));
+            };
+            let sarif = export_sarif(array).map_err(|error| CliError::Usage(error.to_string()))?;
+            let text = format!("{}\n", serde_json::to_string_pretty(&sarif)?);
+            if let Some(output) = output {
+                write_bytes_file(&output, text.as_bytes())?;
+            } else {
+                print!("{text}");
+            }
+            Ok(EXIT_OK)
+        }
+    }
+}
+
+fn run_extension(args: ExtensionArgs) -> Result<i32, CliError> {
+    match args.command {
+        ExtensionCommand::Validate { manifest, json } => {
+            let manifest = load_manifest(&manifest)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "ok": true,
+                        "id": manifest.id,
+                        "version": manifest.version,
+                        "category": manifest.category,
+                        "protocol_versions": manifest.protocol_versions,
+                        "entrypoint": manifest.entrypoint,
+                    }))?
+                );
+            } else {
+                println!(
+                    "valid extension manifest: {}@{} ({})",
+                    manifest.id, manifest.version, manifest.category
+                );
+            }
+            Ok(EXIT_OK)
+        }
+        ExtensionCommand::Run {
+            manifest,
+            request,
+            json,
+        } => {
+            let manifest = load_manifest(&manifest)?;
+            let request_value = read_json(&request)?;
+            let request = validate_request_value(&request_value)?;
+            let adapter = ProcessAdapter::new(manifest, AdapterConfig::default());
+            let output = adapter.run_detailed(&request, None)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::to_value(&output.response)?)?
+                );
+            } else {
+                println!(
+                    "extension {}@{} status={} findings={} facts={} complete={}",
+                    output.response.extension.id,
+                    output.response.extension.version,
+                    output.response.status,
+                    output.response.findings.len(),
+                    output.response.facts.len(),
+                    output.response.completeness.complete
+                );
+                if !output.stderr.is_empty() {
+                    eprintln!("extension stderr: {}", output.stderr);
+                }
+            }
+            Ok(EXIT_OK)
+        }
+    }
+}
+
+fn run_compare(args: CompareArgs) -> Result<i32, CliError> {
+    let snapshot_a = read_json(&args.snapshot_a)?;
+    let snapshot_b = read_json(&args.snapshot_b)?;
+    let report_a = validate_document(&snapshot_a)?;
+    let report_b = validate_document(&snapshot_b)?;
+    if !report_a.is_valid() || !report_b.is_valid() {
+        for (path, report) in [(&args.snapshot_a, &report_a), (&args.snapshot_b, &report_b)] {
+            if !report.is_valid() {
+                report_errors(report.artifact.as_str(), path, &report.errors, false);
+            }
+        }
+        return Ok(EXIT_ERROR);
+    }
+    let report = compare_snapshots(&snapshot_a, &snapshot_b)?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("compare report is serializable")
+        );
+    } else {
+        println!("snapshot A: {}", report.snapshot_a);
+        println!("snapshot B: {}", report.snapshot_b);
+        println!("changed: {}", if report.changed { "yes" } else { "no" });
+        println!(
+            "files: {} added, {} removed, {} modified, {} unchanged",
+            report.files.added.len(),
+            report.files.removed.len(),
+            report.files.modified.len(),
+            report.files.unchanged.len()
+        );
+        for entry in &report.files.added {
+            println!("  + {}", entry.path);
+        }
+        for entry in &report.files.removed {
+            println!("  - {}", entry.path);
+        }
+        for entry in &report.files.modified {
+            println!("  ~ {}", entry.path);
+        }
+        println!(
+            "symbols: {} added, {} removed, {} modified, {} unchanged",
+            report.symbols.added.len(),
+            report.symbols.removed.len(),
+            report.symbols.modified.len(),
+            report.symbols.unchanged
+        );
+    }
+    Ok(EXIT_OK)
+}
+
+fn open_existing_workspace(path: &Path) -> Result<Workspace, CliError> {
+    if path.join("workspace.db").is_file() {
+        return Ok(Workspace::open_dir(path)?);
+    }
+    let nested = path.join(".pcara");
+    if nested.join("workspace.db").is_file() {
+        return Ok(Workspace::open_dir(&nested)?);
+    }
+    Err(CliError::Usage(format!(
+        "no workspace found at {} or {}",
+        path.display(),
+        nested.display()
+    )))
+}
+
+fn run_workspace(args: WorkspaceArgs) -> Result<i32, CliError> {
+    match args.command {
+        WorkspaceCommand::Inspect { path, json } => {
+            let workspace = open_existing_workspace(&path)?;
+            let info = workspace.inspect()?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&info).expect("workspace info is serializable")
+                );
+            } else {
+                println!("workspace: {}", info.workspace_root);
+                println!("database: {}", info.database_path);
+                println!("artifacts: {}", info.artifacts_path);
+                println!("schema version: {}", info.schema_version);
+                println!(
+                    "snapshots: {}; artifacts: {} ({} bytes); parse cache entries: {}",
+                    info.snapshot_count,
+                    info.artifact_count,
+                    info.total_artifact_bytes,
+                    info.parse_cache_entries
+                );
+                for snapshot in &info.snapshots {
+                    println!(
+                        "  {} files={} symbols={} bridges={} completeness={} created={}",
+                        snapshot.snapshot_id,
+                        snapshot.file_count,
+                        snapshot.symbol_count,
+                        snapshot.bridge_count,
+                        snapshot.completeness,
+                        snapshot.created_at
+                    );
+                }
+            }
+            Ok(EXIT_OK)
+        }
+        WorkspaceCommand::Verify { path, json } => {
+            let workspace = open_existing_workspace(&path)?;
+            let report = workspace.verify()?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report)
+                        .expect("verification report is serializable")
+                );
+            } else {
+                for check in &report.checks {
+                    println!("ok   {check}");
+                }
+                for error in &report.errors {
+                    println!("FAIL {error}");
+                }
+                println!();
+                println!(
+                    "{}",
+                    if report.ok {
+                        "workspace verification passed."
+                    } else {
+                        "workspace verification failed."
+                    }
+                );
+            }
+            Ok(if report.ok { EXIT_OK } else { EXIT_ERROR })
+        }
+        WorkspaceCommand::Backup { path, destination } => {
+            let workspace = open_existing_workspace(&path)?;
+            workspace.backup(&destination)?;
+            println!(
+                "workspace backed up to {} (database + artifacts)",
+                destination.display()
+            );
+            Ok(EXIT_OK)
+        }
+        WorkspaceCommand::Export {
+            path,
+            snapshot_id,
+            output,
+            force,
+        } => {
+            let workspace = open_existing_workspace(&path)?;
+            let (snapshot_path, graph_path) =
+                workspace.export_snapshot(&snapshot_id, &output, force)?;
+            println!("exported snapshot to {}", snapshot_path.display());
+            println!("exported graph to {}", graph_path.display());
+            Ok(EXIT_OK)
+        }
+    }
 }
 
 fn run_doctor(args: DoctorArgs) -> Result<i32, CliError> {

@@ -212,6 +212,51 @@
     },
     {
       "confidence": "high",
+      "edge_id": "edge:sha256:4e7b4780f5fb41d260992db7ffe417e64c1f554d9eb533a17d3071823ec3b10e",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:188d6b8967683b562d62334205002897606f0f5e793dd549caa72e91a377e757",
+      "target": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:547a40d24708ec0c8e895a0804fbc7453f248b0e1cd58385c55b58078d2bacf9",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:188d6b8967683b562d62334205002897606f0f5e793dd549caa72e91a377e757",
+      "target": "symbol:sha256:2b54e2f9b17552f2cf822a94accc19982d4e0cf7ec4865725b826f21a860b0af"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:d2ff40bcd54a318c3df9324e1bdc2d9e7cfc26585944a84f1b3d75f95d6733ac",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-python",
+          "parser_version": "0.25.0"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:188d6b8967683b562d62334205002897606f0f5e793dd549caa72e91a377e757",
+      "target": "symbol:sha256:d687de6927c95f44f68797f2cfecff036b0f6cd8e963b8ace66b1c71c532079c"
+    },
+    {
+      "confidence": "high",
       "edge_id": "edge:sha256:26d9a166d3c6abeced86cb2c47a59ddbbcae71945d16eb1e4202c6bffa27d329",
       "evidence": [
         {
@@ -521,6 +566,6 @@
     "product": "pcara",
     "product_version": "0.1.0"
   },
-  "schema_version": "0.1.0",
-  "snapshot_id": "pcara:sha256:08093008ecf4ad416a0891ed53d448bb36f4887a4ff96d5f67819578184c1f62"
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:2e6f4df586798c1deef14fe92575675b1463b56566e0063ed99015a88ad7e297"
 }

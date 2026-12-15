@@ -6,7 +6,6 @@ from typing import Dict, List, Any, Set, Tuple
 from pathlib import Path
 import networkx as nx
 from collections import defaultdict
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 

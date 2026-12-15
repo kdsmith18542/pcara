@@ -3,7 +3,9 @@
 **Date:** 2026-12-05  
 **Baseline:** `main` at `5b41d2b` plus an uncommitted working tree  
 **Specification:** Polyglot.Guru / PCARA pack 1.1 (`../../docs/`)  
-**Status:** Audit complete; execution not started.  
+**Status:** Audit complete; P0/P1, Phase 2 P2-01…P2-07 (G2 **passed** 2026-12-15),
+R-01/R-02/R-03/R-04/R-05, and v1 backlog V1-01…V1-09 executed; Phase 3 not
+started. See §0c.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -29,21 +31,105 @@ P0 execution started after the audit. Current status:
 | P0-12 docs truth | Done | README, status, ADRs, Makefile, env example, branding updated |
 | P0-13 gate review | Done | G0 passed; G1 passed 2026-12-05; see `docs/G0-G1-REVIEW.md` |
 | P1-01 stable semantic IDs | Done | IDs use path/kind/qualified-name/ordinal; line-shift regression test added |
-| P1-04 validator hardening | Partial | dates, ranges, evidence and pre-write validation done; cross-artifact checks pending |
+| P1-04 validator hardening | Done (2026-12-14) | schema/internal/pair validation, policy and manifest hashes, cross-artifact digest; see §0a |
 | P1-05 generated detection | Done | repository-relative path test added |
-| P1-06 edge semantics | Partial | full-file NUL, uppercase module names and error wording fixed; byte columns/subdir VCS remain |
+| P1-06 edge semantics | Done (2026-12-14) | character columns, full-file NUL, uppercase module names, subdir VCS/tree/origin; see §0a |
 
 Local verification after the fixes: 51 tests pass, fmt/clippy clean, all four
 fixtures scan and validate, and `doctor` passes. Hosted CI run
 [47562189644](https://github.com/kdsmith18542/pcara/actions/runs/47562189644)
 is green; G1 is recorded as passed in `docs/G0-G1-REVIEW.md`.
 
+## 0a. Progress update — 2026-12-14
+
+Ten execution tasks completed with tests and docs; details and commands are in
+[`P1-P2-EXECUTION-STATUS.md`](P1-P2-EXECUTION-STATUS.md) and
+[`TEST-MATRIX.md`](TEST-MATRIX.md). Summary:
+
+| Item | Status | Evidence |
+|---|---|---|
+| P1-02 import bindings + cross-file resolver | Done | bindings on Python/TS dependencies; resolved aliases/namespaces; unresolved refs visible; parser + core tests |
+| P1-03 truthful capability tiers | Done | scan-derived tiers; `pcara languages` includes imports/bridges; partial/failed tests |
+| P1-04 validator hardening | Done | schema/internal/pair validation, policy/manifest hashes, cross-artifact digest; `validate <dir>` pair mode; 13 export tests + CLI test |
+| P1-06 edge semantics | Done | Unicode character columns, CRLF/BOM/NUL tests, subdirectory Git identity with redacted origin + commit/tree hash; project/parser/CLI tests |
+| P1-07 snapshot contract 0.2 | Done | schema 0.2.0 with origin/commit/tree_hash, completeness, artifacts, analysis metadata; snapshot_id includes policy + parser versions; migration note |
+| P1-08 exports + compare | Done | JSONL snapshot/graph, DOT, GraphML, Markdown report, `pcara compare`; export + CLI tests |
+| P1-09 SQLite/content-addressed store | Done | `pcara-store` crate (migrations, immutable snapshots, artifacts, verify/backup/export) + `pcara workspace` CLI; tests + CI step |
+| P1-10 test hardening + CI | Done | `TEST-MATRIX.md`; 93 workspace tests; CI scans/validates seven fixtures and verifies workspace |
+| P2-01 bridge identity/schema | Done | ADR-0007; Bridge records/states/evidence; graph route nodes and bridge edges; validator checks |
+| P2-02 HTTP/OpenAPI extractor | Done | `pcara-bridges` Python decorators + OpenAPI JSON + TS clients; confirmed/candidate; negative/mutation tests; `fixtures/http-openapi` golden |
+
+Still open after this first batch (see §0b for the second batch): P2-03/P2-04
+extractors, P2-05 graph queries, P2-06 incremental cache — all completed in
+§0b; remaining are P2-07 real-repository G2 corpus (G2 is **not** passed),
+Phase 3 items, and the remaining v1 legacy backlog.
+
+## 0b. Progress update — 2026-12-14 (second batch)
+
+Second batch completed 10 further audit tasks (plus release-workflow support):
+
+| Item | Status | Evidence |
+|---|---|---|
+| P2-03 Protobuf/gRPC extractor | Done | `pcara-bridges/src/grpc.rs`, package-version tests, `fixtures/grpc-basic` golden (4 confirmed bridges) |
+| P2-04 C-ABI FFI extractor | Done | `pcara-bridges/src/ffi.rs`, `fixtures/ffi-c-basic` golden (2 confirmed bridges) |
+| P2-05 graph queries/impact | Done | graph query/path/components/cycles/impact library tests; CLI `query`/`impact` deterministic test |
+| P2-06 incremental cache | Done | SQLite parse cache schema v2, core cache tests, workspace warm/`--no-cache` CLI test |
+| R-02 schema publishing/drift | Done | `pcara schemas`, drift/meta tests, CI diff, release workflow with schemas/checksums |
+| R-03 release docs/SBOM | Done | `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `NOTICE`, `THIRD_PARTY.md`, `sbom.cdx.json` |
+| V1-01 UI mocks/fake languages | Done | frontend mock fallbacks removed; languages limited; error states surfaced; policy test |
+| V1-04 legacy RAG disabled | Done | endpoint 503, no request-path model load/import, heavy deps removed; `test_rag_disabled.py` |
+| V1-06 smoke test polls completion | Done | `test-setup.py` polls job status and fails pending/failed jobs |
+| V1-09 port/config/docs defaults | Done | API default 8081 matches Compose; stale RAG claims/env removed; policy test |
+
+Still open after this second batch (completed in §0c): P2-07 real-repository
+G2 corpus, message queue/shared-config/generated-code adapters, R-01/R-04/R-05,
+Phase 3 items, and V1-02/V1-03/V1-05/V1-07/V1-08.
+
+## 0c. Progress update — 2026-12-15 (third batch)
+
+| Item | Status | Evidence |
+|---|---|---|
+| P2-07 real-repository G2 corpus | Done — G2 passed | `docs/G2-CORPUS.md`, `scripts/g2_corpus.py`; HTTP 23/23, gRPC 10/10, P=R=1.000, 22 candidates audited; extractor fixes covered by unit tests |
+| R-01 crate metadata/packageability | Done | all 10 crates package and verify; `crates/pcara-export/schemas/` local schema copies; Serde 1.0.230 |
+| R-04 audit/deny/coverage/fuzz/bench | Done | 0 audit vulns; `deny.toml` passes; 84.52% line coverage; 4 fuzz targets; small/medium/large benchmark budgets; `docs/BENCHMARK.md`; CI jobs |
+| R-05 install/distribution | Done (Linux artifact) | `cargo install` verified + doctor; release workflow packages binary/schemas/SBOM/SHA-256; CI install smoke |
+| V1-02 job lifecycle | Done | per-language fan-out + aggregation, idempotent/terminal-safe updates, retry/DLQ/recovery, Redis rollback/503; 10 unit tests |
+| V1-03 clone hardening | Done | HTTPS host allow-list, bounded git flags, timeout/size/file/symlink limits, unique workdir, credential redaction; 7 unit tests |
+| V1-05 dependency hygiene | Done | upgraded direct deps, hash-pinned lockfiles, `pip-audit` clean, removed GPL/plotting/unused/npm packages, `services/v1-sbom.cdx.json` |
+| V1-07 migrations/indexes | Done | Alembic baseline creates 6 tables + 8 indexes, no import/startup `create_all`, API runs `alembic upgrade head`, fresh SQLite upgrade verified |
+| V1-08 dev hardening | Done | Redis auth, loopback ports, non-root/read-only/limits/no-new-privileges, read-only source mounts, pinned tags, passive analyzer workers |
+| Security follow-up | Done | removed v1 `npx tsc`/`dotnet build`/`go build`/Maven/Gradle execution of cloned code |
+
+All tests/evidence are recorded in
+[`P1-P2-EXECUTION-STATUS.md`](P1-P2-EXECUTION-STATUS.md) §2b–§2c. Remaining
+work is Phase 3 (P3-03…P3-06 after P3-01/P3-02 below), additional Phase 2
+bridge families, and optional release ops (cross-platform binaries, container
+digest pinning, coverage gate).
+
+## 0d. Progress update — 2026-12-15 (Phase 3 start)
+
+| Item | Status | Evidence |
+|---|---|---|
+| P3-01 versioned schemas + compatibility fixtures | Done | `schemas/{finding,extension-manifest,artifact,event,extension-protocol}.schema.json`, `schemas/registry.json`; all published by `pcara schemas`; fixtures in `fixtures/contracts-v1/`; registry/drift tests; `docs/CONTRACTS-V1.md` |
+| P3-02 external process adapter + conformance suite | Done | new `pcara-extension` crate implementing manifest policy validation, wire schema/version/finding checks and bounded process runner (timeout, cancellation, output limits, cleared env, malformed/invalid output rejection, failure propagation); 8 recorded-fixture conformance tests; CLI `pcara extension validate/run`; `docs/CONTRACTS-V1.md` |
+
+| P3-03 v1 Python analyzer port | Done | new `pcara-analyzers` crate ports all five legacy analysis types onto Tree-sitter with findings/diagnostics/edges + tool/version provenance; `fixtures/v1-python-parity` compares live legacy vs Rust output; CLI `pcara analyze-v1`; `docs/P3-ANALYZER-PARITY.md` |
+
+| P3-04 SARIF 2.1.0 importer/exporter | Done | `pcara-analyzers/src/sarif.rs`: SARIF 2.1.0 import to schema-valid normalized findings with status/severity/confidence/provenance preservation, safe path/range/version validation, logical-location graph entities, skipped-no-location diagnostics, deterministic IDs, export round-trip; CLI `pcara sarif import/export`; fixtures `fixtures/sarif-v2.1/`; `docs/P3-SARIF.md` |
+
+| P3-05 AI provider/egress layer | Done | new `pcara-ai` crate: `ModelProvider`/`EmbeddingProvider`, OpenRouter/Gemini/local OpenAI adapters, restrictive default egress policy with data-class auth, secret redaction, per-call request records (denied/failed included), run token/cost budget caps, JSON-schema structured-output validation, 429/5xx retries; 8 recorded-fixture conformance tests via loopback mock server; offline `pcara ai status`; `docs/P3-AI.md` |
+
+Remaining Phase 3: P3-06 React UI parity matrix/migration. See
+[`CONTRACTS-V1.md`](CONTRACTS-V1.md),
+[`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md),
+[`P3-SARIF.md`](P3-SARIF.md) and [`P3-AI.md`](P3-AI.md).
+
 ## 1. Verdict
 | Area | State |
 |---|---|
 | Phase 0 audit | Content complete; G0 not signed |
 | Phase 1 Rust slice | Real and working locally; not committed or gate-ready |
-| Phase 2 bridge graph | Not started |
+| Phase 2 bridge graph | In progress: P2-01…P2-06 done; P2-07 real corpus open |
 | Phase 3 contracts/extensions/AI | Not started |
 | v1 Python stack | Still the default runtime; R1–R10 mostly open |
 | Phases 4–9 (PolyForge/CryptoSec) | No code; gated/exploratory by design |
@@ -116,7 +202,7 @@ Do not begin Phase 2 until the P0 items in §3 are complete.
 | P1-09 | Decide and, if in scope, implement SQLite/content-addressed local store (ADR-0005). | Architecture + Rust | Decision recorded; if implemented, backup/export and no-service startup tests pass. | L |
 | P1-10 | Strengthen tests: raw-byte determinism, `..`/symlink outputs, depth/fuzz, successful-scan-validates, dates/ranges/evidence, Unicode/CRLF/BOM/NUL, import bindings; run all fixtures in CI. | Rust | CI coverage report maps every P0/P1 fix to a test. | M |
 
-## 5. Phase 2 — bridge graph (not started)
+## 5. Phase 2 — bridge graph (P2-01…P2-07 done; G2 passed 2026-12-15)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
@@ -131,7 +217,7 @@ Do not begin Phase 2 until the P0 items in §3 are complete.
 Docs estimate Phase 2 at 40–65 engineer-days. Treat that as optimistic until
 P1-01/P1-02/P2-01 are done.
 
-## 6. Phase 3 — integration, extension protocol, AI (not started)
+## 6. Phase 3 — integration, extension protocol, AI (P3-01…P3-05 done; P3-06 open)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
@@ -144,7 +230,7 @@ P1-01/P1-02/P2-01 are done.
 
 Docs estimate Phase 3 at 45–75 engineer-days.
 
-## 7. v1 legacy backlog
+## 7. v1 legacy backlog (V1-01…V1-09 completed; see §0b–§0c for evidence)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
@@ -162,7 +248,7 @@ Freeze prerequisites: V1-01, V1-02 (or explicit unsupported-language restriction
 V1-03, V1-04, V1-05, P0-10, P0-11. Do not archive v1 until Phase 3 parity
 (ADR-0004).
 
-## 8. Release and engineering hygiene
+## 8. Release and engineering hygiene (R-01…R-05 completed; see §0b–§0c)
 
 | ID | Work | Owner | Acceptance | Est. |
 |---|---|---|---|---|
