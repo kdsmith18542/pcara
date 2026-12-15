@@ -4770,6 +4770,16 @@
     {
       "bom-ref": "pkg:docker/postgres@15.8-alpine",
       "name": "postgres",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:8b963ea3038c3b32182ee7f592ccde21242fa7c5fd9d1b72aa333c27f1bfc809"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "15.8-alpine"
+        }
+      ],
       "purl": "pkg:docker/postgres@15.8-alpine",
       "type": "container",
       "version": "15.8-alpine"
@@ -4777,6 +4787,16 @@
     {
       "bom-ref": "pkg:docker/redis@7.4-alpine",
       "name": "redis",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "7.4-alpine"
+        }
+      ],
       "purl": "pkg:docker/redis@7.4-alpine",
       "type": "container",
       "version": "7.4-alpine"
@@ -4784,6 +4804,16 @@
     {
       "bom-ref": "pkg:docker/chromadb/chroma@0.5.23",
       "name": "chromadb/chroma",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:18e67eecc172abbcd9413d751bde64983b3d167fe497c98f979083eb24c0c942"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "0.5.23"
+        }
+      ],
       "purl": "pkg:docker/chromadb/chroma@0.5.23",
       "type": "container",
       "version": "0.5.23"
@@ -4791,6 +4821,16 @@
     {
       "bom-ref": "pkg:docker/python@3.11.9-slim",
       "name": "python",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "3.11.9-slim"
+        }
+      ],
       "purl": "pkg:docker/python@3.11.9-slim",
       "type": "container",
       "version": "3.11.9-slim"
@@ -4798,6 +4838,16 @@
     {
       "bom-ref": "pkg:docker/node@18.20-alpine",
       "name": "node",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:8d6421d663b4c28fd3ebc498332f249011d118945588d0a35cb9bc4b8ca09d9e"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "18.20-alpine"
+        }
+      ],
       "purl": "pkg:docker/node@18.20-alpine",
       "type": "container",
       "version": "18.20-alpine"
@@ -4805,9 +4855,53 @@
     {
       "bom-ref": "pkg:docker/mcr.microsoft.com/dotnet/sdk@8.0.401",
       "name": "mcr.microsoft.com/dotnet/sdk",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:c9966505b18c198b7b5000b07ec3c7102bc257de580be270ce39ec278d549ef8"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "8.0.401"
+        }
+      ],
       "purl": "pkg:docker/mcr.microsoft.com/dotnet/sdk@8.0.401",
       "type": "container",
       "version": "8.0.401"
+    },
+    {
+      "bom-ref": "pkg:docker/golang@1.21-alpine",
+      "name": "golang",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:2414035b086e3c42b99654c8b26e6f5b1b1598080d65fd03c7f499552ff4dc94"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "1.21-alpine"
+        }
+      ],
+      "purl": "pkg:docker/golang@1.21-alpine",
+      "type": "container",
+      "version": "1.21-alpine"
+    },
+    {
+      "bom-ref": "pkg:docker/eclipse-temurin@17-jdk-jammy",
+      "name": "eclipse-temurin",
+      "properties": [
+        {
+          "name": "pcara:image_digest",
+          "value": "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3"
+        },
+        {
+          "name": "pcara:image_tag",
+          "value": "17-jdk-jammy"
+        }
+      ],
+      "purl": "pkg:docker/eclipse-temurin@17-jdk-jammy",
+      "type": "container",
+      "version": "17-jdk-jammy"
     }
   ],
   "metadata": {

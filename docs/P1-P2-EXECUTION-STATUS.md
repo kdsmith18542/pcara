@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15  
 **Baseline:** `main` at `4b67b99` (`docs: record gate status in README`) plus the execution changes described here  
-**Scope:** Phase 1 hardening (P1-02…P1-10), Phase 2 (P2-01…P2-13), remaining release/engineering items (R-01, R-04, R-05), and legacy v1 backlog (V1-02, V1-03, V1-05, V1-07, V1-08)  
+**Scope:** Phase 1 hardening (P1-02…P1-10), Phase 2 (P2-01…P2-13), remaining release/engineering items (R-01, R-04, R-05), release/ops follow-ups (cross-platform release binaries, digest-pinned images, coverage gate), and legacy v1 backlog (V1-02, V1-03, V1-05, V1-07, V1-08)
 **Gate status:** G0, G1 and **G2 are passed** (2026-12-15). Phase 3 P3-01…P3-06
 are implemented: versioned contracts + external process adapter
 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), v1 analyzer port
@@ -79,8 +79,8 @@ Observed on 2026-12-14:
 | **V1-09** | Frontend API default aligned to `http://localhost:8081`, stale RAG/Gemini feature claims removed from README/docs/env. | `frontend/src/services/api.js`, `test_v1_ui_policy.py`, `.env.example`, README |
 
 Release workflow also covers most R-05 distribution requirements (documented
-`cargo install`, tagged release artifacts with checksums); R-05 remains tracked
-separately for full cross-platform install verification.
+`cargo install`, tagged release artifacts with checksums); cross-platform
+release binaries were completed in §2f (2026-12-15).
 
 ## 2b. Completed tasks — third batch (9 + corpus fixes)
 
@@ -89,10 +89,10 @@ separately for full cross-platform install verification.
 | **P2-07 / G2** | Real-repository corpus on pinned `fastapi-template` `a79cf1c` (210 files) and `otel-demo` `59dae12` (563 files); HTTP 23/23 confirmed, gRPC 10/10 confirmed, precision/recall 1.000, 22 path-only candidates audited, known misses recorded. Calibration fixed FastAPI router-prefix/include composition, multi-line decorators, generated `@hey-api/openapi-ts` SDK calls, compact `rpc Name(Request)` syntax and generated TS `protobufPackage` imports. G2 passed. | `docs/G2-CORPUS.md`, `scripts/g2_corpus.py`, unit tests `resolves_fastapi_router_prefixes_and_generated_sdk_clients`, `resolves_compact_rpc_syntax_and_generated_typescript_package_imports`; scan outputs validate |
 | **R-01** | Crate metadata (descriptions, keywords, categories), versioned workspace path dependencies, package-local schema copies for `pcara-export`; `cargo package --workspace --allow-dirty` builds and verifies all 10 crates. Serde updated 1.0.229→1.0.230 (yanked warning removed). | `cargo package` log; CI schema drift check for `crates/pcara-export/schemas/` |
 | **R-04** | `cargo audit` clean (0 vulnerabilities), `deny.toml` and `cargo deny check` passing; `serde_json` 1.0.157 and `rusqlite` 0.44/`libsqlite3-sys` 0.41 security upgrades; coverage measured 84.52% lines / 82.40% regions; 4 fuzz targets in `fuzz/` (compile-checked in CI); deterministic small/medium/large benchmark with wall/RSS thresholds. | `docs/BENCHMARK.md`, `deny.toml`, `fuzz/`, `scripts/benchmark.py`, CI jobs `supply-chain`, `coverage`, `fuzz-check` |
-| **R-05** | Install/distribution verified: `cargo install --path crates/pcara-cli --locked --root <tmp>` builds and `pcara doctor --json` passes; CI install-smoke step added; release workflow packages binary, schemas, notices, SBOM and SHA-256 checksums for `v*` tags. Linux x86_64 artifact remains the only prebuilt target. | install command/evidence in §2c; README install section; `.github/workflows/release.yml` |
+| **R-05** | Install/distribution verified: `cargo install --path crates/pcara-cli --locked --root <tmp>` builds and `pcara doctor --json` passes; CI install-smoke step added; release workflow packages binary, schemas, notices, SBOM and SHA-256 checksums for `v*` tags; cross-platform targets added in §2f. | install command/evidence in §2c; README install section; `.github/workflows/release.yml` |
 | **V1-02** | Per-language Redis queues (`analysis_queue:<lang>`), fan-out dispatch with expected-component registry, fan-in aggregation, idempotent/monotonic terminal-safe DB updates, partial progress, retry with attempts, DLQ on exhaustion, processing-list recovery, Redis-unavailable DB rollback → HTTP 503. Shared `services/common/{job_coordination,worker_runtime,db_status}.py`; workers no longer drop jobs for other languages. | `services/api-gateway/test_v1_job_lifecycle.py` (10 tests), worker rewrites, `analysis.py`/`main.py` |
 | **V1-03** | Safe HTTPS clone helper: explicit host allow-list (github/gitlab/bitbucket or env override), no credentials/query/port/IP/localhost, depth 1/single-branch/no-tags, redirect/protocol restrictions, per-job unique work directory, timeout with process-group kill, size/file-count/symlink limits, credential redaction in errors/logs/queue, strict cleanup. Repository creation validates/normalizes URLs. | `services/common/repo_clone.py`, `services/api-gateway/test_v1_clone.py` (7 tests) |
-| **V1-05** | v1 direct dependencies upgraded (FastAPI 0.168.1, SQLAlchemy 2.1.10, Alembic 1.20.1, redis 8.2.1, PyJWT 2.15.1, bcrypt 5.1.0, python-multipart 0.0.34, python-dotenv 1.2.4); removed GPL/plotting/unused packages (pylint/astroid, matplotlib, plotly, pandas, lxml, GitPython, networkx from non-polyglot workers, celery, httpx, passlib, python-jose); hash-pinned `requirements.lock` per service, `pip-audit` clean on all lockfiles, removed unused JS package manifest; published `services/v1-sbom.cdx.json` (40 components). | lockfiles, `scripts/generate_v1_sbom.py`, CI `pip-audit` step, `test_v1_hardening.py` |
+| **V1-05** | v1 direct dependencies upgraded (FastAPI 0.168.1, SQLAlchemy 2.1.10, Alembic 1.20.1, redis 8.2.1, PyJWT 2.15.1, bcrypt 5.1.0, python-multipart 0.0.34, python-dotenv 1.2.4); removed GPL/plotting/unused packages (pylint/astroid, matplotlib, plotly, pandas, lxml, GitPython, networkx from non-polyglot workers, celery, httpx, passlib, python-jose); hash-pinned `requirements.lock` per service, `pip-audit` clean on all lockfiles, removed unused JS package manifest; published `services/v1-sbom.cdx.json` (42 components after image-digest properties; 40 initially). | lockfiles, `scripts/generate_v1_sbom.py`, CI `pip-audit` step, `test_v1_hardening.py` |
 | **V1-07** | Alembic baseline migration `0001_baseline` creates all six tables and eight indexes; removed import-time `init_database()`/`create_all`; API container runs `alembic upgrade head` before uvicorn; `init_db.py` only waits + migrates; worker/API DB clients share monotonic status helper. Verified upgrade on fresh SQLite DB and `main` import with locked dependencies. | `services/api-gateway/alembic.ini`, `migrations/`, models indexes, `test_v1_hardening.py`; migration command evidence in §2c |
 | **V1-08** | Compose hardening: Redis password auth/healthcheck, password in all service URLs, loopback-only ports, non-root users in all images, read-only root filesystems + `/tmp` tmpfs, read-only source bind mounts, `repo_clones` volume for clones, `no-new-privileges`, CPU/memory limits on all 9 services, exact image tags, legacy profile intact (0 default / 9 legacy services). | `docker-compose.dev.yml`, `test_v1_hardening.py`, `docker compose config` evidence |
 | **Security hardening** | Removed all build-tool execution from legacy analyzer workers (`npx tsc`, `dotnet build`, `go build/vet`, Maven/Gradle); JavaScript worker image no longer ships Node/npm installs. Legacy analyzers are now passive regex/AST inventory. | `test_v1_hardening.py::test_legacy_analyzers_are_passive_no_build_tool_execution` |
@@ -120,9 +120,46 @@ separately for full cross-platform install verification.
 - G2 extended corpus (`scripts/g2_corpus.py` exit 0): `fastapi-template` 23/23 confirmed (22 candidates, P=R=1.000); `otel-demo` 24 confirmed bridge records / 12 unique RPC identities (0 candidates, P=R=1.000; 6 generated-code bridges observed); `ctypesgen-demo` 1/1 confirmed (0 candidates, P=R=1.000). Snapshot IDs: fastapi `455132b2…`, otel-demo `7a756ae7…`, ctypesgen `8f07960f…`.
 - Legacy v1 test suites remain green.
 
+## 2f. Release/ops follow-ups verification (2026-12-15)
+
+- **Cross-platform release binaries:** `.github/workflows/release.yml` builds
+  `x86_64-unknown-linux-gnu` (ubuntu-latest), `aarch64-unknown-linux-gnu`
+  (ubuntu-24.04-arm), `x86_64-apple-darwin` (macos-15-intel),
+  `aarch64-apple-darwin` (macos-15) and `x86_64-pc-windows-msvc`
+  (windows-latest) after the workspace tests pass. `scripts/package_release.py`
+  creates deterministic `.tar.gz` (or `.zip` on Windows) archives containing the
+  binary, all published schemas/registry, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
+  `sbom.cdx.json`, `CHANGELOG.md` and `README.md`, plus per-archive `.sha256`
+  files; the release job publishes archives and a combined `SHA256SUMS`.
+  Local verification: packaged `target/release/pcara` for
+  `x86_64-unknown-linux-gnu`, `sha256sum -c` passed, extracted archive ran
+  `pcara doctor --json` with `ok: true`; simulated Windows zip layout and
+  invalid-input rejection tested. The macOS/Windows/arm64 binaries are built by
+  the tag workflow on native hosted runners rather than locally.
+- **Digest-pinned container images:** `docker-compose.dev.yml` pins
+  `postgres:15.8-alpine`, `redis:7.4-alpine` and `chromadb/chroma:0.5.23` with
+  `@sha256:` manifest digests; all eight Dockerfiles pin base images by digest
+  (`python:3.11.9-slim`, `node:18.20-alpine`,
+  `mcr.microsoft.com/dotnet/sdk:8.0.401`, `golang:1.21-alpine`, and
+  `eclipse-temurin:17-jdk-jammy` replacing the unavailable `openjdk:17-slim`
+  tag). `services/v1-sbom.cdx.json` regenerated with 42 components including
+  image digest properties. `test_v1_hardening.py` and
+  `scripts/test_release_ops.py` enforce tag+digest pinning.
+- **Coverage gate:** CI `coverage` job now enforces functions ≥ 80%, lines ≥ 80%
+  and regions ≥ 75% via `COVERAGE_MIN_FUNCTIONS`, `COVERAGE_MIN_LINES` and
+  `COVERAGE_MIN_REGIONS` with `cargo llvm-cov --fail-under-*`, and still
+  uploads `lcov.info`. Local run exit 0 with regions 18,208 total / 15,379
+  covered (84.46%), functions 1,749 / 1,479 (84.56%), lines 17,927 / 15,380
+  (85.79%).
+- **Policy tests:** `python3 scripts/test_release_ops.py` passes (compose/
+  Dockerfile/SBOM digest pins, workflow target matrix/checksum publishing,
+  coverage thresholds, release archive layout for tar.gz/zip, invalid input
+  rejection); `python3 services/api-gateway/test_v1_hardening.py` passes.
+
 ## 3. Remaining work
 
 - **Phase 3:** complete — P3-01/P3-02 ([`CONTRACTS-V1.md`](CONTRACTS-V1.md)), P3-03 ([`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md)), P3-04 ([`P3-SARIF.md`](P3-SARIF.md)), P3-05 ([`P3-AI.md`](P3-AI.md)) and P3-06 ([`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md), delegated sign-off).
 - **Phase 2:** complete — P2-01…P2-13 done; see [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md), [`G2-CORPUS.md`](G2-CORPUS.md) and [`TEST-MATRIX.md`](TEST-MATRIX.md).
-- **Release/ops follow-ups:** cross-platform release binaries (only Linux x86_64 artifact is built), digest-pinned container images, and coverage percentage gate if desired.
+- **Release/ops follow-ups:** complete — cross-platform release binaries, digest-pinned container images and coverage gate verified in §2f.
+- **Phases 4–9:** gated/exploratory by design; not started.
 - **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is three pinned repositories and does not claim general accuracy; bridge adapters remain pattern-based and leave uncertainty as candidates/omissions.

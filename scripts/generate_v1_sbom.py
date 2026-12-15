@@ -18,12 +18,46 @@ LOCKFILES = [
     "services/polyglot-analyzer/requirements.lock",
 ]
 IMAGES = [
-    ("postgres", "15.8-alpine"),
-    ("redis", "7.4-alpine"),
-    ("chromadb/chroma", "0.5.23"),
-    ("python", "3.11.9-slim"),
-    ("node", "18.20-alpine"),
-    ("mcr.microsoft.com/dotnet/sdk", "8.0.401"),
+    (
+        "postgres",
+        "15.8-alpine",
+        "sha256:8b963ea3038c3b32182ee7f592ccde21242fa7c5fd9d1b72aa333c27f1bfc809",
+    ),
+    (
+        "redis",
+        "7.4-alpine",
+        "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+    ),
+    (
+        "chromadb/chroma",
+        "0.5.23",
+        "sha256:18e67eecc172abbcd9413d751bde64983b3d167fe497c98f979083eb24c0c942",
+    ),
+    (
+        "python",
+        "3.11.9-slim",
+        "sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317",
+    ),
+    (
+        "node",
+        "18.20-alpine",
+        "sha256:8d6421d663b4c28fd3ebc498332f249011d118945588d0a35cb9bc4b8ca09d9e",
+    ),
+    (
+        "mcr.microsoft.com/dotnet/sdk",
+        "8.0.401",
+        "sha256:c9966505b18c198b7b5000b07ec3c7102bc257de580be270ce39ec278d549ef8",
+    ),
+    (
+        "golang",
+        "1.21-alpine",
+        "sha256:2414035b086e3c42b99654c8b26e6f5b1b1598080d65fd03c7f499552ff4dc94",
+    ),
+    (
+        "eclipse-temurin",
+        "17-jdk-jammy",
+        "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3",
+    ),
 ]
 PACKAGE_RE = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)")
 HASH_RE = re.compile(r"--hash=sha256:([0-9a-f]{64})")
@@ -61,11 +95,15 @@ def main() -> int:
                 "version": version,
             }
         )
-    for image, tag in IMAGES:
+    for image, tag, digest in IMAGES:
         components.append(
             {
                 "bom-ref": f"pkg:docker/{image}@{tag}",
                 "name": image,
+                "properties": [
+                    {"name": "pcara:image_digest", "value": digest},
+                    {"name": "pcara:image_tag", "value": tag},
+                ],
                 "purl": f"pkg:docker/{image}@{tag}",
                 "type": "container",
                 "version": tag,

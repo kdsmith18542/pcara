@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Release/ops follow-ups (2026-12-15)
+- Cross-platform release workflow builds Linux x86_64/arm64, macOS x86_64/arm64 and Windows x86_64 binaries on native hosted runners; `scripts/package_release.py` packages each with all published schemas/registry, notices, SBOM and changelog as `.tar.gz`/`.zip` plus `.sha256`, and the release job publishes archives with combined `SHA256SUMS`.
+- Pinned every legacy container base image and Compose service image by manifest digest (`postgres`, `redis`, `chromadb`, `python`, `node`, `dotnet/sdk`, `golang`, `eclipse-temurin` replacing the removed `openjdk:17-slim` tag); v1 SBOM records image digests.
+- CI coverage job now enforces thresholds (functions ≥ 80%, lines ≥ 80%, regions ≥ 75%) while continuing to upload LCOV; added `scripts/test_release_ops.py` for workflow, image-pin, coverage-gate and release archive policy.
+
 ### Added — Phase 2 completion (2026-12-15)
 - Added YAML OpenAPI/Swagger parsing (`openapi-yaml`), restored retained content for non-language bridge inputs (manifest/OpenAPI/config/proto/header/JS/Go/C#/C/C++), and restored expected HTTP/gRPC/FFI golden bridges.
 - Added `pcara-bridges` message-queue adapter (Kafka/RabbitMQ/Redis/NATS/SQS patterns; broker+topic confirmation, unknown-broker candidates, mismatch rejection), shared-config adapter (JSON/YAML/TOML/INI/properties/env keys with explicit lookups and conservative config-file guards), and generated-code provenance adapter (marker + schema path/unique proto package).

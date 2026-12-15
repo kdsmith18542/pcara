@@ -115,6 +115,10 @@ jobs:
     name: Coverage (cargo llvm-cov)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      COVERAGE_MIN_FUNCTIONS: "80"
+      COVERAGE_MIN_LINES: "80"
+      COVERAGE_MIN_REGIONS: "75"
     steps:
       - uses: actions/checkout@v5
 
@@ -129,14 +133,21 @@ jobs:
         with:
           tool: cargo-llvm-cov
 
-      - name: Collect LCOV coverage
-        run: cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
+      - name: Collect LCOV coverage and enforce thresholds
+        run: |
+          set -euo pipefail
+          cargo llvm-cov --workspace --locked --lcov --output-path lcov.info \
+            --fail-under-functions "$COVERAGE_MIN_FUNCTIONS" \
+            --fail-under-lines "$COVERAGE_MIN_LINES" \
+            --fail-under-regions "$COVERAGE_MIN_REGIONS"
 
       - name: Upload coverage report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-lcov
           path: lcov.info
+          if-no-files-found: ignore
 
   fuzz-check:
     name: Fuzz targets compile
@@ -170,6 +181,16 @@ jobs:
 
       - name: Test on MSRV
         run: cargo test --workspace --locked
+
+  release-policy:
+    name: Release packaging and image-pin policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Release packaging, image pins and coverage gate policy
+        run: python3 scripts/test_release_ops.py
 
   v1-config:
     name: Legacy v1 config and auth policy

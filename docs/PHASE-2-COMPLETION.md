@@ -89,6 +89,6 @@ Observed:
 
 ## 4. Remaining work outside Phase 2
 
-Phase 2 is complete. Remaining global follow-ups are release/ops items
-(cross-platform binaries, digest-pinned images, optional coverage gate) and
-gated Phases 4–9.
+Phase 2 is complete. The release/ops follow-ups (cross-platform release
+binaries, digest-pinned container images, coverage gate) were completed on
+2026-12-15; Phases 4–9 remain gated/exploratory.

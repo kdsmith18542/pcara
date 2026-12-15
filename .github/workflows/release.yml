@@ -6,13 +6,13 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: Build release artifacts
+  test:
+    name: Test before release
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -27,21 +27,91 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-      - name: Build release binary
-        run: cargo build --release --locked -p pcara-cli
+  build:
+    name: Build ${{ matrix.target }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            ext: ""
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            ext: ""
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            ext: ""
+          - target: aarch64-apple-darwin
+            os: macos-15
+            ext: ""
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v5
 
-      - name: Package binary with schemas
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} -p pcara-cli
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Package binary with schemas and checksum
         shell: bash
         run: |
           set -euo pipefail
-          stage="dist/pcara-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
-          mkdir -p "$stage/schemas"
-          cp target/release/pcara "$stage/pcara"
-          cp schemas/project-snapshot.schema.json schemas/graph.schema.json "$stage/schemas/"
-          cp LICENSE NOTICE THIRD_PARTY.md sbom.cdx.json CHANGELOG.md "$stage/"
-          tar -czf "$stage.tar.gz" -C dist "$(basename "$stage")"
-          (cd dist && sha256sum "$(basename "$stage").tar.gz" > "$(basename "$stage").tar.gz.sha256")
+          python scripts/package_release.py \
+            --binary "target/${{ matrix.target }}/release/pcara${{ matrix.ext }}" \
+            --target "${{ matrix.target }}" \
+            --tag "${GITHUB_REF_NAME}" \
+            --output-dir dist
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Assemble combined checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat dist/*.sha256 | sort -k2 > dist/SHA256SUMS
           ls -lh dist
+          cat dist/SHA256SUMS
 
       - name: Publish draft release
         uses: softprops/action-gh-release@v2
@@ -49,5 +119,7 @@ jobs:
           draft: true
           generate_release_notes: true
           files: |
-            dist/pcara-*.tar.gz
-            dist/pcara-*.tar.gz.sha256
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+            dist/SHA256SUMS

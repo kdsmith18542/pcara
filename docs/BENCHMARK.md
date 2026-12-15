@@ -52,22 +52,28 @@ repositories. The real-repository G2 scans are recorded in
 cargo llvm-cov --workspace --locked --summary-only
 ```
 
-Observed 2026-12-15 (workspace tests, 95 tests):
+Observed 2026-12-15 (workspace tests, 154 tests):
 
 | Metric | Covered / Total | Coverage |
 |---|---:|---:|
-| Regions | 8,380 / 10,170 | 82.40% |
-| Functions | 793 / 915 | 86.67% |
-| Lines | 8,450 / 9,998 | 84.52% |
+| Regions | 15,379 / 18,208 | 84.46% |
+| Functions | 1,479 / 1,749 | 84.56% |
+| Lines | 15,380 / 17,927 | 85.79% |
 
-Per-crate line highlights: `pcara-graph` 97.9% / query 85.6%,
-`pcara-parser-ts` 89.5–93.8%, `pcara-core` 90.6%,
-`pcara-bridges` 83.8–90.2%, `pcara-export` 83.0%,
-`pcara-store` 80.2%, `pcara-cli` 51.7% (most CLI subcommand output code is
-exercised through integration tests; uncovered lines are mostly formatting and
-error branches). CI runs `cargo llvm-cov --workspace --locked --lcov` and
-uploads the LCOV artifact; there is no hard percentage gate yet, so coverage
-is measured rather than gamed.
+Per-crate highlights: `pcara-graph` 98.3% regions / query 87.8%,
+`pcara-parser-ts` 88.0–96.4%, `pcara-core` 90.9–92.6%,
+`pcara-bridges` modules 78.9–94.0% regions, `pcara-analyzers` 86.3–92.3%,
+`pcara-project` 78.9% regions / 78.4% lines, `pcara-store` 80.3% lines,
+`pcara-cli` 52.8% lines (most CLI subcommand output code is exercised through
+integration tests; uncovered lines are mostly formatting and error branches).
+CI collects `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info`
+with `--fail-under-functions "$COVERAGE_MIN_FUNCTIONS"`,
+`--fail-under-lines "$COVERAGE_MIN_LINES"` and
+`--fail-under-regions "$COVERAGE_MIN_REGIONS"` (defaults 80% / 80% / 75%) and
+uploads the LCOV artifact. The gate fails CI if total coverage drops below
+those floors; thresholds are deliberately below the measured baseline rather
+than at it, to leave room for small test refactors without promoting
+coverage-only churn.
 
 ## 3. Supply-chain gates
 

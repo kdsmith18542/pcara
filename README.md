@@ -19,8 +19,9 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > layer, and the React UI contract migration with a signed FastAPI parity matrix
 > (delegated sign-off; see
 > [`docs/P3-UI-PARITY-MATRIX.md`](docs/P3-UI-PARITY-MATRIX.md)). Release/ops
-> follow-ups remain; see
-> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> follow-ups (cross-platform release binaries, digest-pinned container images,
+> coverage gate) are complete; Phases 4–9 remain gated/exploratory by design.
+> See [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 >
 > The repository contains the v1 Python/Docker application **and** the Rust
 > workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
@@ -176,11 +177,15 @@ Prerequisites: Rust 1.90 or newer (`rustup` recommended) and Git. No database,
 queue, Docker, network or AI provider is required.
 
 Install from a checkout with `cargo install --path crates/pcara-cli --locked`
-(or use `cargo run --locked -p pcara-cli -- ...`). Tagged releases
-(`v*`) are built by `.github/workflows/release.yml` and attach the `pcara`
-binary, published schemas, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
-`sbom.cdx.json`, and SHA-256 checksums; verify the checksum before installing
-and run `pcara doctor` after installation.
+(or use `cargo run --locked -p pcara-cli -- ...`). Tagged releases (`v*`) are
+built by `.github/workflows/release.yml` for `x86_64-unknown-linux-gnu`,
+`aarch64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin`
+and `x86_64-pc-windows-msvc`. Each archive (`.tar.gz`, or `.zip` on Windows)
+contains the `pcara` binary, all published schemas and registry, `LICENSE`,
+`NOTICE`, `THIRD_PARTY.md`, `sbom.cdx.json`, `CHANGELOG.md` and `README.md`;
+per-archive `.sha256` files and a combined `SHA256SUMS` are attached. Verify
+the checksum (`sha256sum -c` or `shasum -a 256 -c`) before installing and run
+`pcara doctor` after installation.
 
 ```sh
 git clone https://github.com/kdsmith18542/pcara.git

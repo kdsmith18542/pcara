@@ -5,8 +5,10 @@
 **Specification:** Polyglot.Guru / PCARA pack 1.1 (`../../docs/`)  
 **Status:** Audit complete; P0/P1, Phase 2 P2-01…P2-13 (G2 **passed** 2026-12-15;
 completion documented in [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md)),
-R-01/R-02/R-03/R-04/R-05, v1 backlog V1-01…V1-09, and Phase 3 P3-01…P3-06
-executed. Only release/ops follow-ups and gated Phases 4–9 remain. See §0d–§0e.
+R-01/R-02/R-03/R-04/R-05, v1 backlog V1-01…V1-09, Phase 3 P3-01…P3-06, and
+the release/ops follow-ups (cross-platform release binaries, digest-pinned
+container images, coverage gate) executed. Only gated Phases 4–9 remain. See
+§0d–§0f.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -126,8 +128,8 @@ Phase 3 is complete (P3-01…P3-06). See
 [`P3-ANALYZER-PARITY.md`](P3-ANALYZER-PARITY.md),
 [`P3-SARIF.md`](P3-SARIF.md), [`P3-AI.md`](P3-AI.md) and
 [`P3-UI-PARITY-MATRIX.md`](P3-UI-PARITY-MATRIX.md).
-Remaining work after Phase 3 is release/ops follow-ups. The formerly optional
-Phase 2 bridge families were completed in §0e.
+The formerly optional Phase 2 bridge families were completed in §0e and the
+release/ops follow-ups in §0f.
 
 ## 0e. Progress update — 2026-12-15 (Phase 2 completion)
 
@@ -144,6 +146,14 @@ Phase 2 is complete (P2-01…P2-13). See
 [`G2-CORPUS.md`](G2-CORPUS.md) and
 [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md).
 
+## 0f. Progress update — 2026-12-15 (release/ops follow-ups)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Cross-platform release binaries | Done | `.github/workflows/release.yml` builds `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin` and `x86_64-pc-windows-msvc` on native hosted runners; `scripts/package_release.py` packages the binary with all published schemas, license/notices, SBOM and changelog as `.tar.gz`/`.zip` plus `.sha256`; release job publishes archives and combined `SHA256SUMS`; packaging and workflow policy covered by `scripts/test_release_ops.py`; local verification packaged the Linux release binary (`sha256sum -c` and `pcara doctor --json` passed) and simulated the Windows zip layout |
+| Digest-pinned container images | Done | `docker-compose.dev.yml` pins `postgres:15.8-alpine`, `redis:7.4-alpine` and `chromadb/chroma:0.5.23` by manifest digest; every Dockerfile pins its base image by digest (`python:3.11.9-slim`, `node:18.20-alpine`, `mcr.microsoft.com/dotnet/sdk:8.0.401`, `golang:1.21-alpine`, and `eclipse-temurin:17-jdk-jammy` replacing the removed `openjdk:17-slim` tag); `test_v1_hardening.py` and `test_release_ops.py` enforce digest pins; `services/v1-sbom.cdx.json` records the digests |
+| Coverage gate | Done | CI `coverage` job enforces `--fail-under-functions 80`, `--fail-under-lines 80`, `--fail-under-regions 75` (`COVERAGE_MIN_*` env), still uploads `lcov.info`; local `cargo llvm-cov --workspace --locked --summary-only --fail-under-functions 80 --fail-under-lines 80 --fail-under-regions 75` exit 0: regions 84.46%, functions 84.56%, lines 85.79% |
+
 ## 1. Verdict
 | Area | State |
 |---|---|
@@ -152,10 +162,10 @@ Phase 2 is complete (P2-01…P2-13). See
 | Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md` |
 | v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
 | Phases 4–9 (PolyForge/CryptoSec) | No code; gated/exploratory by design |
-| Remaining backlog | Release/ops follow-ups (cross-platform binaries, digest-pinned images, optional coverage gate) |
+| Remaining backlog | All actionable roadmap work through Phase 3 and release/ops follow-ups is complete; Phases 4–9 are gated/exploratory by design |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0e.
+current execution status is recorded in §0a–§0f.
 
 ## 2. Verified current state
 
@@ -282,6 +292,9 @@ V1-03, V1-04, V1-05, P0-10, P0-11. Do not archive v1 until Phase 3 parity
 | R-03 | Add CHANGELOG, SECURITY, CONTRIBUTING, NOTICE/third-party inventory, SBOM. | Release | Files exist and are linked from README; licence inventory reviewed. | S/M |
 | R-04 | Add `cargo audit`/`cargo deny`, coverage, fuzz targets, and a benchmark corpus with thresholds. | Release | CI runs scanners; benchmark records small/medium/large results. | M/L |
 | R-05 | Define install/distribution path (`cargo install`, release binaries) and a release workflow. | Release | Documented install on a clean machine; tagged release produces binaries + checksums. | M |
+
+Release/ops follow-ups — cross-platform binaries, digest-pinned container
+images and the coverage gate — are complete; see §0f.
 
 ## 9. Decisions register
 

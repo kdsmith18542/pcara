@@ -29,6 +29,13 @@ WORKER_DOCKERFILES = (
 )
 
 
+def tag_and_digest_pinned(image):
+    return bool(
+        re.match(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$", image)
+        and ":latest@" not in image
+    )
+
+
 def test_compose_legacy_profile_loopback_and_no_socket():
     text = COMPOSE.read_text(encoding="utf-8")
     assert "docker.sock" not in text
@@ -39,6 +46,10 @@ def test_compose_legacy_profile_loopback_and_no_socket():
         assert service.get("profiles") == ["legacy"], name
         for port in service.get("ports", []):
             assert str(port).startswith("127.0.0.1:"), f"{name} port {port} is not loopback-only"
+    for name, service in services.items():
+        image = service.get("image")
+        if image:
+            assert tag_and_digest_pinned(image), f"{name} image is not digest-pinned: {image}"
     limits = {
         name: service.get("deploy", {}).get("resources", {}).get("limits", {})
         for name, service in services.items()
@@ -93,13 +104,19 @@ def test_dockerfiles_pin_images_run_nonroot_and_mount_common():
         from_lines = [line for line in lines if line.startswith("FROM ")]
         assert len(from_lines) == 1, relative
         image = from_lines[0].split()[1]
-        assert not image.endswith(":latest") and ":" in image, f"{relative} image not pinned: {image}"
+        assert tag_and_digest_pinned(image), f"{relative} image not digest-pinned: {image}"
         assert re.search(r"python:3\.11\.\d+-slim|dotnet/sdk:8\.0\.\d+", image), image
         assert "USER appuser" in lines, relative
         assert "COPY common /app/common" in lines, relative
         assert "useradd" in text, relative
     frontend = (ROOT / "frontend" / "Dockerfile.dev").read_text(encoding="utf-8")
-    assert "FROM node:18.20-alpine" in frontend
+    frontend_image = next(
+        line.split()[1]
+        for line in frontend.splitlines()
+        if line.strip().startswith("FROM ")
+    )
+    assert frontend_image.startswith("node:18.20-alpine@sha256:")
+    assert tag_and_digest_pinned(frontend_image)
     assert "USER node" in frontend
 
 

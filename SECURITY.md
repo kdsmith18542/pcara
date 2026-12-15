@@ -52,6 +52,9 @@ path.
   execute build tools from cloned repositories; clones use the shared
   HTTPS-allow-list, bounded, credentialed-redacted helper in
   `services/common/repo_clone.py`.
-- CI denies compiler/clippy warnings and runs tests, fixture scans and
-  validation. Release artifacts include checksums and the published schemas.
+- CI denies compiler/clippy warnings and runs tests, fixture scans,
+  validation, a coverage floor (lines/functions ≥ 80%, regions ≥ 75%) and
+  supply-chain checks. Release artifacts include checksums and the published
+  schemas for Linux, macOS and Windows targets; container base images in the
+  legacy stack are pinned by manifest digest.
 - Report dependency concerns through the same private channel.
