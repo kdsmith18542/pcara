@@ -539,7 +539,7 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     out
 }
 
-fn html_escape(value: &str) -> String {
+pub(crate) fn html_escape(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for character in value.chars() {
         match character {

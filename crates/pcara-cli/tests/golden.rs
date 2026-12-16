@@ -1,6 +1,9 @@
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::Duration;
 
 fn pcara() -> Command {
     Command::new(env!("CARGO_BIN_EXE_pcara"))
@@ -1987,6 +1990,215 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
         .expect("verify tampered bundle");
     assert_eq!(tampered.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&tampered.stderr).contains("invalid report bundle"));
+}
+
+struct KillChildOnDrop(Child);
+
+impl Drop for KillChildOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn local_http_request(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> (u16, String, String) {
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .expect("connect local review server");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("read timeout");
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\n");
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if method == "POST" {
+        request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    request.push_str("Connection: close\r\n\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .expect("write request head");
+    stream.write_all(body).expect("write request body");
+    stream.flush().expect("flush request");
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).expect("read response");
+    let split = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("response header terminator");
+    let head = String::from_utf8(raw[..split].to_vec()).expect("response head UTF-8");
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok())
+        .expect("response status");
+    let body = String::from_utf8(raw[split + 4..].to_vec()).expect("response body UTF-8");
+    (status, head.to_ascii_lowercase(), body)
+}
+
+#[test]
+fn cryptosec_review_command_serves_local_ui_and_persists_triage_decisions() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run cryptosec audit");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&audit.stdout).expect("manifest json");
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let finding_id = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+
+    let non_loopback = pcara()
+        .arg("cryptosec")
+        .arg("review")
+        .arg(&audit_dir)
+        .arg("--bind")
+        .arg("0.0.0.0")
+        .arg("--port")
+        .arg("0")
+        .output()
+        .expect("run review non-loopback");
+    assert_eq!(non_loopback.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&non_loopback.stderr).contains("loopback"));
+
+    let mut child = pcara()
+        .arg("cryptosec")
+        .arg("review")
+        .arg(&audit_dir)
+        .arg("--bind")
+        .arg("127.0.0.1")
+        .arg("--port")
+        .arg("0")
+        .arg("--json")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn review server");
+    let stdout = child.stdout.take().expect("review stdout");
+    let mut reader = BufReader::new(stdout);
+    let mut ready_line = String::new();
+    reader
+        .read_line(&mut ready_line)
+        .expect("read review readiness line");
+    let _child_guard = KillChildOnDrop(child);
+    assert!(
+        !ready_line.trim().is_empty(),
+        "review server exited without readiness output"
+    );
+    let ready: serde_json::Value =
+        serde_json::from_str(ready_line.trim()).expect("review readiness JSON");
+    assert_eq!(ready["ok"], true);
+    assert_eq!(ready["bind"], "127.0.0.1");
+    assert_eq!(ready["audit_id"], manifest["audit_id"]);
+    let url = ready["url"].as_str().expect("review url");
+    let rest = url.strip_prefix("http://").expect("http review url");
+    let (addr_text, path) = rest.split_once('/').expect("url path");
+    let addr: SocketAddr = addr_text.parse().expect("review socket address");
+    assert_eq!(ready["port"], addr.port());
+    assert!(path.starts_with("review/"));
+    let base = format!("/{path}");
+    let token = base
+        .strip_prefix("/review/")
+        .expect("review prefix")
+        .trim_end_matches('/')
+        .to_string();
+    assert_eq!(token.len(), 64);
+    assert!(ready["audit_dir"]
+        .as_str()
+        .expect("audit dir")
+        .ends_with("audit"));
+
+    let (status, head, page) = local_http_request(addr, "GET", &base, &[], &[]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-security-policy:"));
+    assert!(head.contains("x-content-type-options: nosniff"));
+    assert!(page.starts_with("<!DOCTYPE html>"));
+    assert!(page.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
+    assert!(page.contains("class=\"review-form\""));
+    assert!(page.contains("name=\"reviewer\""));
+    assert!(page.contains("Static-analysis warning:"));
+
+    let decision_body = serde_json::to_vec(&serde_json::json!({
+        "decisions": [{
+            "finding_id": finding_id,
+            "status": "needs-review",
+            "reviewer": "cli-reviewer",
+            "rationale": "Confirm call ordering with the local regression test.",
+            "evidence_refs": ["tests/Vault.reentrancy.t.sol"]
+        }]
+    }))
+    .expect("decision body");
+    let headers = [
+        ("Content-Type", "application/json"),
+        ("X-CryptoSec-Token", token.as_str()),
+    ];
+    let (status, _, body) = local_http_request(
+        addr,
+        "POST",
+        &format!("{base}api/decisions"),
+        &headers,
+        &decision_body,
+    );
+    assert_eq!(status, 200, "review POST failed: {body}");
+    let response: serde_json::Value = serde_json::from_str(&body).expect("decision response");
+    assert_eq!(response["ok"], true);
+    assert_eq!(response["applied"], 1);
+    assert_eq!(response["audit_id"], manifest["audit_id"]);
+
+    let updated_findings = read_json(&audit_dir.join("findings.json"));
+    let updated = updated_findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["finding_id"] == finding_id.as_str())
+        .expect("updated finding");
+    assert_eq!(updated["status"], "needs-review");
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["reviewer"],
+        "cli-reviewer"
+    );
+    let (status, _, refreshed) = local_http_request(addr, "GET", &base, &[], &[]);
+    assert_eq!(status, 200);
+    assert!(refreshed.contains("cli-reviewer"));
+    assert!(refreshed.contains("Confirm call ordering with the local regression test."));
+
+    let (status, head, report) =
+        local_http_request(addr, "GET", &format!("{base}report"), &[], &[]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-disposition: attachment"));
+    assert!(report.contains("cli-reviewer"));
 }
 
 #[test]

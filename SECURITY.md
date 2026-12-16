@@ -45,8 +45,12 @@ code, and impact.
   path traversal/duplicates, digest/`bundle_id` recomputation); Ed25519 private
   keys are generated as mode `0600` files on Unix, never logged, and must be
   kept secret and distributed only via trusted channels. Bundle signatures
-  authenticate bytes/signer keys, not vulnerability truth. Slither/AGPL code is
-  not bundled or linked.
+  authenticate bytes/signer keys, not vulnerability truth. The optional local
+  review server (`pcara cryptosec review`) binds only to loopback addresses,
+  requires a random per-session token path plus request header on mutations,
+  validates Host/Origin, bounds headers/bodies, serves no external assets, and
+  reuses the manual-review triage path; it has no user accounts/TLS and is not
+  a remote or multi-tenant service. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

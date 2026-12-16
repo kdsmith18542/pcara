@@ -1,12 +1,13 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-15  
-**Status:** First vertical slice plus threat model, triage, offline reports and signed report bundles implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles and a local review server implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--json]`
+**Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0` and `cryptosec-bundle.schema.json` `1.0.0`
 **Fixture:** `fixtures/cryptosec-evm-basic/`
 
@@ -117,6 +118,28 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    - Identical audit inputs and signing key produce byte-identical bundles
      (sorted tar entries, mode `0644`, uid/gid `0`, mtime `0`, gzip mtime `0`
      and neutral OS byte).
+9. **Serves a local interactive review UI** (ADR-0015):
+   - `cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]`
+     binds only to loopback addresses and prints a ready URL. `--port 0`
+     requests an ephemeral port; `--json` prints one ready JSON line
+     (`ok`, `url`, `bind`, `port`, `audit_id`, `audit_dir`).
+   - Each server instance generates a random 256-bit token URL
+     (`/review/<token>/`) and requires `X-CryptoSec-Token` on mutation POSTs;
+     `Host` must match the bound socket address and any `Origin` must be the
+     same local origin. Header/body sizes and connection timeouts are bounded;
+     `Transfer-Encoding`/`Expect` and cross-origin requests are refused.
+   - The self-contained HTML/CSS/JS page has no external assets or network
+     calls, strict CSP, filters/search, locations, evidence and full review
+     history, and HTML-escapes all manifest/finding/evidence text. It posts the
+     existing strict `{decisions:[...]}` contract to
+     `/review/<token>/api/decisions`; decisions reuse `apply_triage` (append
+     `manual-review` evidence, preserve history/static `audit_id`, rebuild
+     deterministic artifacts in place). `/review/<token>/api/state` returns
+     current manifest/findings JSON and `/review/<token>/report` downloads the
+     current self-contained HTML report.
+   - The server never executes repository/analyzer code and is not a hosted
+     multi-user service; run one writer per audit directory and use an
+     authenticated deployment for remote access.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -197,6 +220,19 @@ the embedded signature but warns that signer identity is not authenticated.
 The bundle manifest and verification JSON are contract-validated/deterministic;
 the archive is bounded and never extracted to disk by `verify-bundle`.
 
+Start the local interactive review server for an audit directory (loopback
+only; open the printed token URL in a local browser; Ctrl-C to stop):
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec review cryptosec-out \
+  --bind 127.0.0.1 --port 8765
+```
+
+Review decisions made in the local UI are saved as `manual-review` evidence in
+the audit directory, preserving prior review history and the static `audit_id`.
+Use `--json` for a single machine-readable readiness line with the URL and
+actual port.
+
 SARIF alternative:
 
 ```sh
@@ -215,9 +251,11 @@ cargo run --locked -p pcara-cli -- cryptosec audit . --output cryptosec-out --fo
 ## 4. Honest status and non-claims
 
 The offline HTML report is a static review view (no server, no accounts, no
-network calls); it does not mutate findings. Triage changes are still applied
-through `pcara cryptosec triage`, keeping audit artifacts deterministic and
-reviewable. A signed report bundle authenticates the bundle bytes and signer key
+network calls); it does not mutate findings. Triage changes are applied through
+`pcara cryptosec triage` or the loopback-only `pcara cryptosec review` local
+server, keeping audit artifacts deterministic and reviewable. The local review
+server has no user accounts, TLS or remote exposure; it is not the Phase 9
+hosted multi-user service. A signed report bundle authenticates the bundle bytes and signer key
 over the report contents; it does **not** convert static candidates into
 validated findings, certify an audit, establish key trust, or replace
 independent verification. Unsigned bundles provide consistency checks only.
@@ -248,9 +286,10 @@ This slice does **not**:
 - auto-promote a finding to `validated` or claim exploitability;
 - bundle or link Slither (AGPL-3.0) or any other static analyzer; it only reads
   recorded SARIF/Slither JSON data;
-- replace the planned human triage UI/report review workflow;
 - make a bundle signature a legal/security certification or key-management
-  service (operators must protect and distribute trusted public keys).
+  service (operators must protect and distribute trusted public keys);
+- provide authenticated remote/hosted multi-user review, TLS termination or
+  multi-tenant access control (the local review server is loopback-only).
 
 ## 5. Fixture and verification
 
@@ -270,7 +309,13 @@ and `slither.sarif` inputs.
   metadata/content checks, verification with/without expected key, tamper/wrong
   key/unsafe path/non-regular/duplicate/oversized archive rejection and keygen
   path/format/permission checks.
-- `crates/pcara-cli/tests/golden.rs` (4 CryptoSec end-to-end tests): audit
+- `crates/pcara-cryptosec/tests/review.rs` (1 test): loopback-only bind refusal,
+  tokenized ready URL, redirect, CSP/security headers and fully escaped review
+  page, state JSON, report download attachment, Host/Origin/token/content-type
+  rejection, body-size limit, successful decision persistence/idempotency, two
+  reviewer history entries via shared triage evidence, schema validity and
+  clean shutdown.
+- `crates/pcara-cli/tests/golden.rs` (5 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -279,14 +324,16 @@ and `slither.sarif` inputs.
   checks keygen (secret-file permissions/no secret in output/force), signed and
   unsigned bundle creation/force refusal, deterministic re-creation,
   `verify-bundle --json`/text, expected-key enforcement, wrong-key and tamper
-  rejection.
+  rejection; review command test spawns the local server, checks loopback
+  enforcement/ready JSON/CSP review page, posts a decision through the local
+  HTTP API, verifies persisted artifacts and reads back the updated page/report.
 - `crates/pcara-export` compatibility fixtures
   `fixtures/contracts-v1/cryptosec-audit.valid.json` and
   `fixtures/contracts-v1/cryptosec-bundle.valid.json` validate the published
   audit and bundle schemas and mutation rejection.
-- Workspace verification after adding signed bundles: `cargo fmt --all --
-  --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (171 passed, 0 failed), coverage gate
+- Workspace verification after adding the local review server: `cargo fmt --all
+  -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked` (173 passed, 0 failed), coverage gate
   (`cargo llvm-cov` thresholds pass), `cargo audit` (clean), `cargo deny check`
   (advisories/bans/licenses/sources ok, including BSD-3-Clause for
   `ed25519-dalek`), fuzz check locked, and `cargo package --workspace
@@ -303,10 +350,11 @@ and `slither.sarif` inputs.
 ## 6. Follow-up work
 
 The module now includes project-supplied threat models, a file-based human
-triage/human-review workflow, a self-contained offline HTML/Markdown report
-with filters/search, and deterministic optionally Ed25519-signed report bundles
-with offline verification. Remaining product work includes an interactive/
-multi-user review UI, Foundry/test metadata collection in an explicit isolated
+triage/human-review workflow, a loopback-only local interactive review server,
+a self-contained offline HTML/Markdown report with filters/search, and
+deterministic optionally Ed25519-signed report bundles with offline
+verification. Remaining product work includes authenticated remote/hosted
+multi-user review, Foundry/test metadata collection in an explicit isolated
 worker profile, optional sandboxed analyzer execution, trusted-key distribution/
 key-management UX and monetization/licensing packaging. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)

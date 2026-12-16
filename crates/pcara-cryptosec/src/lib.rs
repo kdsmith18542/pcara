@@ -9,6 +9,7 @@
 mod bundle;
 mod project;
 mod report;
+mod review;
 mod slither;
 mod types;
 
@@ -34,6 +35,7 @@ pub use bundle::{
 };
 pub use ed25519_dalek::{SigningKey, VerifyingKey};
 pub use report::{render_html, render_markdown};
+pub use review::ReviewServer;
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
     CoverageInfo, FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, ScopeFile, ScopeInfo,
@@ -118,6 +120,8 @@ pub enum CryptoSecError {
     InvalidBundle(String),
     #[error("invalid bundle signature: {0}")]
     InvalidSignature(String),
+    #[error("review server error: {0}")]
+    Review(String),
     #[error("I/O error for {path}: {message}")]
     Io { path: String, message: String },
     #[error("audit output exists and is not empty: {0} (use --force to overwrite)")]

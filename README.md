@@ -23,8 +23,9 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > coverage gate) are complete. The optional first-party CryptoSec EVM
 > static-audit module (`crates/pcara-cryptosec`, `pcara cryptosec`) is
 > implemented around the core with schema-validated audit manifests, SARIF/Slither
-> JSON import, offline HTML/Markdown reports and deterministic optionally
-> Ed25519-signed report bundles with honest static-candidate reporting; see
+> JSON import, offline HTML/Markdown reports, a loopback-only local review
+> server and deterministic optionally Ed25519-signed report bundles with honest
+> static-candidate reporting; see
 > [`docs/CRYPTOSEC-EVM.md`](docs/CRYPTOSEC-EVM.md). Phase 4 and the remaining
 > CryptoSec laboratory/hosted phases (6–9) remain gated or exploratory by design.
 > See [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
@@ -107,6 +108,10 @@ cargo run --locked -p pcara-cli -- cryptosec bundle /tmp/cryptosec-out \
   --signing-key /tmp/cryptosec-signing.key --output /tmp/cryptosec-report.tar.gz
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle /tmp/cryptosec-report.tar.gz \
   --public-key /tmp/cryptosec-signing.pub --json
+
+# Start the loopback-only local review UI (Ctrl-C to stop)
+cargo run --locked -p pcara-cli -- cryptosec review /tmp/cryptosec-out \
+  --bind 127.0.0.1 --port 8765
 
 # Run the ported v1 Python analyzer with normalized, provenance-preserving findings
 cargo run --locked -p pcara-cli -- analyze-v1 fixtures/v1-python-parity --json
@@ -192,7 +197,7 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 
 ### Optional CryptoSec EVM module (first vertical slice)
 - Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
-- Supports project-specific threat model files (`--threat-model`), human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), and deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|bundle|verify-bundle`) with offline signature/integrity verification.
+- Supports project-specific threat model files (`--threat-model`), human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), and deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|bundle|verify-bundle`) with offline signature/integrity verification.
 - Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 
 ## Quick Start

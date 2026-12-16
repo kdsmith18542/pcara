@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
@@ -8,7 +9,7 @@ use pcara_cryptosec::{
     apply_triage, build_audit_with_options, build_bundle, generate_keypair_files,
     load_audit_directory, parse_public_key_bytes, parse_signing_key_bytes, parse_threat_model,
     parse_triage_decisions, render_html, render_markdown, verify_bundle_file, write_audit,
-    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, ReviewServer,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -251,6 +252,8 @@ enum CryptoSecCommand {
     Bundle(CryptoSecBundleArgs),
     /// Verify a CryptoSec report bundle manifest, file digests and signature.
     VerifyBundle(CryptoSecVerifyBundleArgs),
+    /// Start a loopback-only interactive review server for an audit directory.
+    Review(CryptoSecReviewArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -349,6 +352,21 @@ struct CryptoSecVerifyBundleArgs {
     #[arg(long, value_name = "FILE")]
     public_key: Option<PathBuf>,
     /// Print verification result JSON to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecReviewArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Loopback IP address to bind (non-loopback addresses are refused).
+    #[arg(long, default_value = "127.0.0.1")]
+    bind: IpAddr,
+    /// TCP port to bind (0 chooses an ephemeral port).
+    #[arg(long, default_value_t = 8765)]
+    port: u16,
+    /// Print the ready server URL as JSON to stdout.
     #[arg(long)]
     json: bool,
 }
@@ -1376,6 +1394,7 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Keygen(args) => run_cryptosec_keygen(args),
         CryptoSecCommand::Bundle(args) => run_cryptosec_bundle(args),
         CryptoSecCommand::VerifyBundle(args) => run_cryptosec_verify_bundle(args),
+        CryptoSecCommand::Review(args) => run_cryptosec_review(args),
     }
 }
 
@@ -1733,6 +1752,53 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
             eprintln!("  warning: {warning}");
         }
     }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_review(args: CryptoSecReviewArgs) -> Result<i32, CliError> {
+    if !args.bind.is_loopback() {
+        return Err(CliError::Usage(
+            "--bind must be a loopback address (127.0.0.1 or ::1); the local review server refuses non-loopback network exposure"
+                .to_string(),
+        ));
+    }
+    let audit_dir = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let server = ReviewServer::bind(&audit_dir, args.bind, args.port)?;
+    let url = server.url();
+    let address = server.local_addr();
+    let audit_id = server.audit_id().to_string();
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "ok": true,
+                "url": url,
+                "bind": address.ip().to_string(),
+                "port": address.port(),
+                "audit_id": audit_id,
+                "audit_dir": audit_dir.display().to_string(),
+            }))?
+        );
+        std::io::Write::flush(&mut std::io::stdout())?;
+    } else {
+        eprintln!("pcara cryptosec review: local review server ready");
+        eprintln!("  audit: {audit_id}");
+        eprintln!("  open: {url}");
+        eprintln!("  security: loopback-only binding, per-session token URL + request header, no external assets; Ctrl-C to stop");
+        eprintln!("pcara cryptosec: triage decisions are manual-review annotations, not proof of exploitability or a completed professional audit");
+    }
+    server.serve()?;
     Ok(EXIT_OK)
 }
 
