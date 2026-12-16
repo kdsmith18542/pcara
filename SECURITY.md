@@ -36,8 +36,10 @@ code, and impact.
   and recorded SARIF/Slither JSON data only; it statically parses Foundry/Hardhat
   configuration and never executes project config, build scripts, tests or
   analyzers. Static analyzer outputs in the repository are data only and are
-  schema-validated; findings remain candidates unless a source supplied another
-  valid status. Slither/AGPL code is not bundled or linked.
+  schema-validated; findings remain candidates unless a source or explicit
+  human triage decision supplied another valid status. Human triage decisions
+  are recorded as manual-review annotations, not proof of exploitability or a
+  completed audit. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

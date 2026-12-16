@@ -4,7 +4,10 @@ use clap::{Parser, Subcommand};
 use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
-use pcara_cryptosec::{build_audit, write_audit, AnalyzerInput, AuditStatus, CryptoSecError};
+use pcara_cryptosec::{
+    apply_triage, build_audit_with_options, load_audit_directory, parse_threat_model,
+    parse_triage_decisions, write_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+};
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
     snapshot_report_markdown, snapshot_to_jsonl, validate_document, validate_export_pair,
@@ -236,6 +239,8 @@ struct CryptoSecArgs {
 enum CryptoSecCommand {
     /// Classify an EVM project and normalize imported analyzer results into a static audit.
     Audit(CryptoSecAuditArgs),
+    /// Apply human triage decisions to an existing audit and rebuild its artifacts.
+    Triage(CryptoSecTriageArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -254,6 +259,9 @@ struct CryptoSecAuditArgs {
     /// Tool version to record with imported Slither JSON output.
     #[arg(long, value_name = "VERSION")]
     slither_version: Option<String>,
+    /// Project-specific threat model JSON (assets/actors/trust_boundaries/assumptions).
+    #[arg(long, value_name = "FILE")]
+    threat_model: Option<PathBuf>,
     /// Overwrite a non-empty output directory.
     #[arg(long)]
     force: bool,
@@ -261,6 +269,24 @@ struct CryptoSecAuditArgs {
     #[arg(long)]
     allow_partial: bool,
     /// Print the audit manifest JSON to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecTriageArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Triage decisions JSON file.
+    #[arg(long, value_name = "FILE")]
+    decisions: PathBuf,
+    /// Output directory (defaults to updating the audit directory in place).
+    #[arg(long, value_name = "DIR")]
+    output: Option<PathBuf>,
+    /// Overwrite a non-empty separate output directory.
+    #[arg(long)]
+    force: bool,
+    /// Print the updated audit manifest JSON to stdout.
     #[arg(long)]
     json: bool,
 }
@@ -405,7 +431,9 @@ impl CliError {
             | Self::CryptoSec(
                 CryptoSecError::OutputExists(_)
                 | CryptoSecError::OutputIsFile(_)
-                | CryptoSecError::NoSoliditySources(_),
+                | CryptoSecError::NoSoliditySources(_)
+                | CryptoSecError::InvalidTriage(_)
+                | CryptoSecError::InvalidThreatModel(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1278,6 +1306,7 @@ fn run_sarif(args: SarifArgs) -> Result<i32, CliError> {
 fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
     match args.command {
         CryptoSecCommand::Audit(args) => run_cryptosec_audit(args),
+        CryptoSecCommand::Triage(args) => run_cryptosec_triage(args),
     }
 }
 
@@ -1341,11 +1370,23 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             args.slither_version.clone(),
         ));
     }
-    let product = build_audit(
+    let threat_model = if let Some(threat_model_path) = &args.threat_model {
+        let bytes = std::fs::read(threat_model_path).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot read --threat-model {}: {error}",
+                threat_model_path.display()
+            ))
+        })?;
+        Some(parse_threat_model(&bytes)?)
+    } else {
+        None
+    };
+    let product = build_audit_with_options(
         &args.path,
         &scan_result.snapshot,
         scan_result.partial,
         &inputs,
+        &AuditOptions { threat_model },
     )?;
     let written = write_audit(&output_absolute, &product, args.force)?;
     let manifest = &product.manifest;
@@ -1402,6 +1443,70 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
     } else {
         Ok(EXIT_OK)
     }
+}
+
+fn run_cryptosec_triage(args: CryptoSecTriageArgs) -> Result<i32, CliError> {
+    let audit_input = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_input.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let (manifest, findings) = load_audit_directory(&audit_input)?;
+    let decision_bytes = std::fs::read(&args.decisions).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot read --decisions {}: {error}",
+            args.decisions.display()
+        ))
+    })?;
+    let decisions = parse_triage_decisions(&decision_bytes)?;
+    let product = apply_triage(&manifest, findings, &decisions)?;
+    let (output_absolute, in_place) = if let Some(output) = &args.output {
+        let output_absolute = canonicalize_output(output).map_err(|source| {
+            CliError::Usage(format!(
+                "cannot resolve --output {}: {source}",
+                output.display()
+            ))
+        })?;
+        let in_place = output_absolute == audit_input;
+        (output_absolute, in_place)
+    } else {
+        (audit_input.clone(), true)
+    };
+    let written = write_audit(&output_absolute, &product, args.force || in_place)?;
+    let updated = &product.manifest;
+    if args.json {
+        print!("{}", product.manifest_json);
+    } else {
+        eprintln!(
+            "pcara cryptosec triage: {} decision(s), audit {} -> {}",
+            decisions.len(),
+            updated.audit_id,
+            output_absolute.display()
+        );
+        eprintln!(
+            "  findings: {} total ({} candidate, {} validated)",
+            updated.findings_summary.total,
+            updated.findings_summary.candidate_count,
+            updated.findings_summary.validated_count
+        );
+        for (status, count) in &updated.findings_summary.by_status {
+            eprintln!("  status {status}: {count}");
+        }
+        for path in &written {
+            eprintln!("  wrote {}", path.display());
+        }
+        eprintln!(
+            "pcara cryptosec: triage decisions are manual-review annotations, not proof of exploitability or a completed professional audit"
+        );
+    }
+    Ok(EXIT_OK)
 }
 
 fn run_extension(args: ExtensionArgs) -> Result<i32, CliError> {

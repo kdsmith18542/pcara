@@ -405,6 +405,34 @@ pub(crate) fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> S
                     let version = record["tool_version"].as_str().unwrap_or("unknown");
                     let kind = record["kind"].as_str().unwrap_or("unknown");
                     let _ = writeln!(out, "- Evidence: `{tool}@{version}` ({kind})");
+                    if kind == "manual-review" {
+                        if let Some(rationale) = record.get("description").and_then(Value::as_str) {
+                            let _ = writeln!(out, "  - Rationale: {}", cell(rationale));
+                        }
+                        if let Some(facts) = record.get("facts") {
+                            let reviewer = facts["reviewer"].as_str().unwrap_or("unknown");
+                            let status = facts["status"].as_str().unwrap_or("unknown");
+                            let previous = facts["previous_status"].as_str().unwrap_or("unknown");
+                            let _ = writeln!(
+                                out,
+                                "  - Reviewer: `{reviewer}`; status: `{previous}` → `{status}`"
+                            );
+                            if let Some(reviewed_at) = facts["reviewed_at"].as_str() {
+                                let _ = writeln!(out, "  - Reviewed at: `{reviewed_at}`");
+                            }
+                            if let Some(refs) = facts["evidence_refs"].as_array() {
+                                if !refs.is_empty() {
+                                    let refs = refs
+                                        .iter()
+                                        .filter_map(Value::as_str)
+                                        .map(|value| format!("`{}`", value.replace('`', "'")))
+                                        .collect::<Vec<_>>()
+                                        .join(", ");
+                                    let _ = writeln!(out, "  - Evidence references: {refs}");
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if let Some(description) = finding["description"].as_str() {
@@ -432,8 +460,20 @@ pub(crate) fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> S
     let _ = writeln!(out, "## Threat model");
     let _ = writeln!(out);
     let _ = writeln!(out, "- Status: `{}`", manifest.threat_model.status);
-    for assumption in &manifest.threat_model.assumptions {
-        let _ = writeln!(out, "- Assumption: {assumption}");
+    for (heading, values) in [
+        ("Assets", &manifest.threat_model.assets),
+        ("Actors", &manifest.threat_model.actors),
+        ("Trust boundaries", &manifest.threat_model.trust_boundaries),
+        ("Assumptions", &manifest.threat_model.assumptions),
+    ] {
+        if values.is_empty() {
+            let _ = writeln!(out, "- {heading}: none specified");
+        } else {
+            let _ = writeln!(out, "- {heading}:");
+            for value in values {
+                let _ = writeln!(out, "  - {}", cell(value));
+            }
+        }
     }
     let _ = writeln!(out);
 

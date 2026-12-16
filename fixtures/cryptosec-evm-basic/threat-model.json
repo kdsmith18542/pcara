@@ -1,0 +1,19 @@
+{
+  "assets": [
+    "Vault user deposits",
+    "contract owner administrative controls"
+  ],
+  "actors": [
+    "unprivileged depositor",
+    "contract owner",
+    "external attacker contract"
+  ],
+  "trust_boundaries": [
+    "contract versus arbitrary external caller",
+    "owner-only administrative actions"
+  ],
+  "assumptions": [
+    "Solidity 0.8.24 and EVM cancun are the intended deployment target.",
+    "No off-chain economic or operational assumptions are modeled in this static slice."
+  ]
+}

@@ -1358,6 +1358,196 @@ fn cryptosec_audit_command_writes_schema_valid_artifacts_and_is_deterministic() 
 }
 
 #[test]
+fn cryptosec_triage_and_threat_model_commands_preserve_provenance_and_are_idempotent() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let threat_model_fixture = fixture("cryptosec-evm-basic/threat-model.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--threat-model")
+        .arg(&threat_model_fixture)
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run cryptosec audit with threat model");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&audit.stdout).expect("manifest");
+    assert_eq!(manifest["threat_model"]["status"], "provided");
+    assert_eq!(
+        manifest["threat_model"]["assets"]
+            .as_array()
+            .expect("assets")
+            .len(),
+        2
+    );
+    assert!(!manifest["unknowns"]
+        .as_array()
+        .expect("unknowns")
+        .iter()
+        .any(|value| value
+            .as_str()
+            .is_some_and(|text| text.contains("No project-specific threat model"))));
+    let audit_id = manifest["audit_id"].as_str().expect("audit id").to_string();
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("report");
+    assert!(report.contains("- Status: `provided`"));
+    assert!(report.contains("Vault user deposits"));
+
+    let findings_before = read_json(&audit_dir.join("findings.json"));
+    let finding = findings_before
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding");
+    let finding_id = finding["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+    let decisions_path = temp.path().join("decisions.json");
+    fs::write(
+        &decisions_path,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "decisions": [{
+                "finding_id": finding_id,
+                "status": "needs-review",
+                "reviewer": "golden-reviewer",
+                "rationale": "Verify call ordering with a regression test.",
+                "reviewed_at": "2026-12-15T17:00:00Z",
+                "evidence_refs": ["tests/Vault.reentrancy.t.sol"]
+            }]
+        }))
+        .expect("serialize decisions"),
+    )
+    .expect("write decisions");
+
+    let triage = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&decisions_path)
+        .arg("--json")
+        .output()
+        .expect("run cryptosec triage");
+    assert!(
+        triage.status.success(),
+        "{}",
+        String::from_utf8_lossy(&triage.stderr)
+    );
+    let triaged_manifest: serde_json::Value =
+        serde_json::from_slice(&triage.stdout).expect("triaged manifest");
+    assert_eq!(triaged_manifest["audit_id"], audit_id);
+    assert_eq!(triaged_manifest["status"], "static-analysis-imported");
+    assert_eq!(triaged_manifest["findings_summary"]["candidate_count"], 1);
+    assert_eq!(triaged_manifest["findings_summary"]["validated_count"], 0);
+    assert_eq!(
+        triaged_manifest["findings_summary"]["by_status"]["needs-review"],
+        1
+    );
+    let errors =
+        pcara_export::schema_errors(pcara_export::CRYPTOSEC_AUDIT_SCHEMA, &triaged_manifest)
+            .expect("schema compiles");
+    assert!(errors.is_empty(), "invalid triaged manifest: {errors:?}");
+    let triaged_findings = read_json(&audit_dir.join("findings.json"));
+    let updated = triaged_findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["finding_id"] == finding_id.as_str())
+        .expect("updated finding");
+    assert_eq!(updated["status"], "needs-review");
+    let manual = updated["evidence"]
+        .as_array()
+        .expect("evidence")
+        .iter()
+        .find(|record| record["kind"] == "manual-review")
+        .expect("manual review evidence");
+    assert_eq!(manual["tool"], "human-triage");
+    assert_eq!(manual["facts"]["reviewer"], "golden-reviewer");
+    assert_eq!(manual["facts"]["previous_status"], "candidate");
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["reviewer"],
+        "golden-reviewer"
+    );
+    let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, updated)
+        .expect("schema compiles");
+    assert!(errors.is_empty(), "invalid triaged finding: {errors:?}");
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("triaged report");
+    assert!(report.contains("manual-review"));
+    assert!(report.contains("golden-reviewer"));
+    assert!(report.contains("Verify call ordering with a regression test."));
+    assert!(report.contains("tests/Vault.reentrancy.t.sol"));
+    for artifact in triaged_manifest["artifacts"].as_array().expect("artifacts") {
+        let file = artifact["file"].as_str().expect("file");
+        let bytes = fs::read(audit_dir.join(file)).expect("artifact file");
+        assert_eq!(artifact["sha256"], pcara_semantic::sha256_hex(&bytes));
+    }
+
+    let snapshot_bytes = |name: &str| fs::read(audit_dir.join(name)).expect("artifact");
+    let first_audit = snapshot_bytes("audit.json");
+    let first_findings = snapshot_bytes("findings.json");
+    let first_sarif = snapshot_bytes("findings.sarif");
+    let first_report = snapshot_bytes("report.md");
+    let repeat = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&decisions_path)
+        .arg("--json")
+        .output()
+        .expect("repeat triage");
+    assert!(
+        repeat.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repeat.stderr)
+    );
+    assert_eq!(snapshot_bytes("audit.json"), first_audit);
+    assert_eq!(snapshot_bytes("findings.json"), first_findings);
+    assert_eq!(snapshot_bytes("findings.sarif"), first_sarif);
+    assert_eq!(snapshot_bytes("report.md"), first_report);
+
+    let invalid_decisions = temp.path().join("invalid-decisions.json");
+    fs::write(
+        &invalid_decisions,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "decisions": [{
+                "finding_id": format!("finding:sha256:{}", "0".repeat(64)),
+                "status": "validated",
+                "reviewer": "reviewer",
+                "rationale": "unknown finding"
+            }]
+        }))
+        .expect("serialize"),
+    )
+    .expect("write invalid decisions");
+    let invalid = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&invalid_decisions)
+        .output()
+        .expect("invalid triage");
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("unknown finding_id"));
+}
+
+#[test]
 fn analyze_v1_command_emits_normalized_findings_and_provenance() {
     let output = pcara()
         .arg("analyze-v1")

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use pcara_analyzers::{export_sarif, import_sarif};
 use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, FINDING_SCHEMA};
 use pcara_semantic::{sha256_hex, stable_id, Completeness, Snapshot, Symbol};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
 
@@ -93,6 +94,12 @@ pub enum CryptoSecError {
     InvalidFinding(String),
     #[error("generated audit manifest failed schema validation: {0}")]
     InvalidManifest(String),
+    #[error("invalid existing CryptoSec audit: {0}")]
+    InvalidAudit(String),
+    #[error("invalid threat model input: {0}")]
+    InvalidThreatModel(String),
+    #[error("invalid triage input: {0}")]
+    InvalidTriage(String),
     #[error("I/O error for {path}: {message}")]
     Io { path: String, message: String },
     #[error("audit output exists and is not empty: {0} (use --force to overwrite)")]
@@ -116,6 +123,490 @@ pub struct AuditProduct {
     pub findings_json: String,
     pub findings_sarif_json: String,
     pub report_markdown: String,
+}
+
+/// Optional inputs for building an audit.
+#[derive(Debug, Clone, Default)]
+pub struct AuditOptions {
+    pub threat_model: Option<ThreatModel>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThreatModelFile {
+    assets: Vec<String>,
+    actors: Vec<String>,
+    trust_boundaries: Vec<String>,
+    assumptions: Vec<String>,
+}
+
+fn non_empty_trimmed(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn normalize_threat_strings(
+    field: &str,
+    values: Vec<String>,
+) -> Result<Vec<String>, CryptoSecError> {
+    let mut normalized = Vec::with_capacity(values.len());
+    for (index, value) in values.into_iter().enumerate() {
+        let trimmed = non_empty_trimmed(&value).ok_or_else(|| {
+            CryptoSecError::InvalidThreatModel(format!(
+                "{field}[{index}] must be a non-empty string"
+            ))
+        })?;
+        normalized.push(trimmed);
+    }
+    Ok(normalized)
+}
+
+/// Parse a user-supplied threat model file:
+/// `{ "assets": [...], "actors": [...], "trust_boundaries": [...], "assumptions": [...] }`.
+pub fn parse_threat_model(bytes: &[u8]) -> Result<ThreatModel, CryptoSecError> {
+    let input: ThreatModelFile = serde_json::from_slice(bytes)
+        .map_err(|error| CryptoSecError::InvalidThreatModel(format!("invalid JSON: {error}")))?;
+    let assets = normalize_threat_strings("assets", input.assets)?;
+    let actors = normalize_threat_strings("actors", input.actors)?;
+    let trust_boundaries = normalize_threat_strings("trust_boundaries", input.trust_boundaries)?;
+    let assumptions = normalize_threat_strings("assumptions", input.assumptions)?;
+    if assets.is_empty()
+        && actors.is_empty()
+        && trust_boundaries.is_empty()
+        && assumptions.is_empty()
+    {
+        return Err(CryptoSecError::InvalidThreatModel(
+            "threat model must define at least one asset, actor, trust boundary or assumption"
+                .to_string(),
+        ));
+    }
+    Ok(ThreatModel {
+        status: "provided".to_string(),
+        assets,
+        actors,
+        trust_boundaries,
+        assumptions,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriageFile {
+    decisions: Vec<TriageDecision>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TriageDecision {
+    pub finding_id: String,
+    pub status: String,
+    pub reviewer: String,
+    pub rationale: String,
+    #[serde(default)]
+    pub reviewed_at: Option<String>,
+    #[serde(default)]
+    pub evidence_refs: Vec<String>,
+}
+
+fn valid_finding_status(value: &str) -> bool {
+    matches!(
+        value,
+        "candidate"
+            | "needs-review"
+            | "reproduced"
+            | "validated"
+            | "resolved"
+            | "false-positive"
+            | "accepted-risk"
+    ) || {
+        let mut parts = value.splitn(2, ':');
+        let prefix = parts.next().unwrap_or("");
+        let suffix = parts.next().unwrap_or("");
+        !prefix.is_empty()
+            && !suffix.is_empty()
+            && prefix.chars().all(|character| {
+                character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+            })
+            && suffix.chars().all(|character| {
+                character.is_ascii_lowercase()
+                    || character.is_ascii_digit()
+                    || character == '.'
+                    || character == '_'
+                    || character == '-'
+            })
+    }
+}
+
+/// Parse a triage decisions file and validate its shape/statuses.
+pub fn parse_triage_decisions(bytes: &[u8]) -> Result<Vec<TriageDecision>, CryptoSecError> {
+    let file: TriageFile = serde_json::from_slice(bytes)
+        .map_err(|error| CryptoSecError::InvalidTriage(format!("invalid JSON: {error}")))?;
+    if file.decisions.is_empty() {
+        return Err(CryptoSecError::InvalidTriage(
+            "triage decisions array must not be empty".to_string(),
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    let mut normalized = Vec::with_capacity(file.decisions.len());
+    for (index, decision) in file.decisions.into_iter().enumerate() {
+        let finding_id = non_empty_trimmed(&decision.finding_id).ok_or_else(|| {
+            CryptoSecError::InvalidTriage(format!("decisions[{index}].finding_id is empty"))
+        })?;
+        if !finding_id.starts_with("finding:sha256:") {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "decisions[{index}].finding_id must be a finding:sha256 digest"
+            )));
+        }
+        if !seen.insert(finding_id.clone()) {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "duplicate triage decision for {finding_id}"
+            )));
+        }
+        let status = non_empty_trimmed(&decision.status).ok_or_else(|| {
+            CryptoSecError::InvalidTriage(format!("decisions[{index}].status is empty"))
+        })?;
+        if !valid_finding_status(&status) {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "decisions[{index}].status '{status}' is not a valid finding status"
+            )));
+        }
+        let reviewer = non_empty_trimmed(&decision.reviewer).ok_or_else(|| {
+            CryptoSecError::InvalidTriage(format!("decisions[{index}].reviewer is empty"))
+        })?;
+        let rationale = non_empty_trimmed(&decision.rationale).ok_or_else(|| {
+            CryptoSecError::InvalidTriage(format!("decisions[{index}].rationale is empty"))
+        })?;
+        let reviewed_at = match decision.reviewed_at {
+            Some(value) => Some(non_empty_trimmed(&value).ok_or_else(|| {
+                CryptoSecError::InvalidTriage(format!(
+                    "decisions[{index}].reviewed_at must be non-empty when present"
+                ))
+            })?),
+            None => None,
+        };
+        let mut evidence_refs = Vec::with_capacity(decision.evidence_refs.len());
+        for (ref_index, reference) in decision.evidence_refs.into_iter().enumerate() {
+            let reference = non_empty_trimmed(&reference).ok_or_else(|| {
+                CryptoSecError::InvalidTriage(format!(
+                    "decisions[{index}].evidence_refs[{ref_index}] is empty"
+                ))
+            })?;
+            evidence_refs.push(reference);
+        }
+        normalized.push(TriageDecision {
+            finding_id,
+            status,
+            reviewer,
+            rationale,
+            reviewed_at,
+            evidence_refs,
+        });
+    }
+    Ok(normalized)
+}
+
+fn finalize_audit_product(
+    mut manifest: AuditManifest,
+    findings: &[Value],
+) -> Result<AuditProduct, CryptoSecError> {
+    manifest.findings_summary = findings_summary(findings);
+    for finding in findings {
+        let errors = schema_errors(FINDING_SCHEMA, finding)?;
+        if !errors.is_empty() {
+            return Err(CryptoSecError::InvalidFinding(errors.join("; ")));
+        }
+    }
+    let findings_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(findings)
+            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
+    );
+    let sarif =
+        export_sarif(findings).map_err(|error| CryptoSecError::Export(error.to_string()))?;
+    let findings_sarif_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&sarif)
+            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
+    );
+    manifest.artifacts = vec![
+        ArtifactRef {
+            kind: "findings-json".to_string(),
+            file: "findings.json".to_string(),
+            sha256: sha256_hex(findings_json.as_bytes()),
+        },
+        ArtifactRef {
+            kind: "findings-sarif".to_string(),
+            file: "findings.sarif".to_string(),
+            sha256: sha256_hex(findings_sarif_json.as_bytes()),
+        },
+        ArtifactRef {
+            kind: "report-markdown".to_string(),
+            file: "report.md".to_string(),
+            sha256: "0".repeat(64),
+        },
+    ];
+    let report_markdown = report::render_markdown(&manifest, findings);
+    let report_sha = sha256_hex(report_markdown.as_bytes());
+    if let Some(artifact) = manifest
+        .artifacts
+        .iter_mut()
+        .find(|artifact| artifact.kind == "report-markdown")
+    {
+        artifact.sha256 = report_sha;
+    }
+    validate_manifest(&manifest)?;
+    let manifest_json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&manifest)
+            .map_err(|error| CryptoSecError::InvalidManifest(error.to_string()))?
+    );
+    Ok(AuditProduct {
+        manifest,
+        manifest_json,
+        findings_json,
+        findings_sarif_json,
+        report_markdown,
+    })
+}
+
+/// Load and validate an existing audit directory (`audit.json` + `findings.json`).
+pub fn load_audit_directory(
+    audit_dir: &Path,
+) -> Result<(AuditManifest, Vec<Value>), CryptoSecError> {
+    let audit_path = audit_dir.join("audit.json");
+    let findings_path = audit_dir.join("findings.json");
+    let audit_bytes = fs::read(&audit_path).map_err(|error| io_error(&audit_path, error))?;
+    let audit_value: Value = serde_json::from_slice(&audit_bytes).map_err(|error| {
+        CryptoSecError::InvalidAudit(format!("audit.json is not JSON: {error}"))
+    })?;
+    let errors = schema_errors(CRYPTOSEC_AUDIT_SCHEMA, &audit_value)?;
+    if !errors.is_empty() {
+        return Err(CryptoSecError::InvalidAudit(format!(
+            "audit.json failed schema validation: {}",
+            errors.join("; ")
+        )));
+    }
+    let manifest: AuditManifest = serde_json::from_value(audit_value)
+        .map_err(|error| CryptoSecError::InvalidAudit(format!("audit.json: {error}")))?;
+    let findings_bytes =
+        fs::read(&findings_path).map_err(|error| io_error(&findings_path, error))?;
+    let findings_digest = sha256_hex(&findings_bytes);
+    if !manifest
+        .artifacts
+        .iter()
+        .any(|artifact| artifact.kind == "findings-json" && artifact.sha256 == findings_digest)
+    {
+        return Err(CryptoSecError::InvalidAudit(
+            "findings.json does not match the findings-json artifact digest in audit.json"
+                .to_string(),
+        ));
+    }
+    let findings_value: Value = serde_json::from_slice(&findings_bytes).map_err(|error| {
+        CryptoSecError::InvalidAudit(format!("findings.json is not JSON: {error}"))
+    })?;
+    let findings = findings_value.as_array().cloned().ok_or_else(|| {
+        CryptoSecError::InvalidAudit("findings.json must be a JSON array".to_string())
+    })?;
+    for (index, finding) in findings.iter().enumerate() {
+        let errors = schema_errors(FINDING_SCHEMA, finding)?;
+        if !errors.is_empty() {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "findings[{index}] failed schema validation: {}",
+                errors.join("; ")
+            )));
+        }
+        if finding.get("snapshot_id").and_then(Value::as_str) != Some(manifest.snapshot_id.as_str())
+        {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "findings[{index}] snapshot_id does not match audit.json"
+            )));
+        }
+    }
+    Ok((manifest, findings))
+}
+
+fn triage_evidence_matches(finding: &Value, decision: &TriageDecision) -> bool {
+    let reviewed_at = decision.reviewed_at.as_deref().map(str::trim);
+    let expected_refs: Vec<&str> = decision
+        .evidence_refs
+        .iter()
+        .map(|reference| reference.trim())
+        .collect();
+    finding
+        .get("evidence")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|evidence| {
+            let facts = evidence.get("facts");
+            evidence.get("kind").and_then(Value::as_str) == Some("manual-review")
+                && evidence.get("description").and_then(Value::as_str)
+                    == Some(decision.rationale.trim())
+                && facts
+                    .and_then(|facts| facts.get("reviewer"))
+                    .and_then(Value::as_str)
+                    == Some(decision.reviewer.trim())
+                && facts
+                    .and_then(|facts| facts.get("status"))
+                    .and_then(Value::as_str)
+                    == Some(decision.status.as_str())
+                && facts
+                    .and_then(|facts| facts.get("reviewed_at"))
+                    .and_then(Value::as_str)
+                    == reviewed_at
+                && facts
+                    .and_then(|facts| facts.get("evidence_refs"))
+                    .and_then(Value::as_array)
+                    .map(|refs| {
+                        refs.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .as_slice()
+                            == expected_refs.as_slice()
+                    })
+                    .unwrap_or(false)
+        })
+}
+
+/// Apply human triage decisions to findings from an existing audit and rebuild
+/// deterministic findings/SARIF/report artifacts and manifest digests/summary.
+/// `audit_id` is preserved because it identifies the snapshot + analyzer inputs;
+/// decisions add manual-review evidence rather than new static analysis.
+pub fn apply_triage(
+    manifest: &AuditManifest,
+    findings: Vec<Value>,
+    decisions: &[TriageDecision],
+) -> Result<AuditProduct, CryptoSecError> {
+    let producer = cryptosec_producer();
+    let producer_value = serde_json::to_value(&producer)
+        .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?;
+    let known_ids: BTreeSet<&str> = findings
+        .iter()
+        .filter_map(|finding| finding.get("finding_id").and_then(Value::as_str))
+        .collect();
+    let unknown: Vec<&str> = decisions
+        .iter()
+        .map(|decision| decision.finding_id.as_str())
+        .filter(|finding_id| !known_ids.contains(finding_id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(CryptoSecError::InvalidTriage(format!(
+            "unknown finding_id(s): {}",
+            unknown.join(", ")
+        )));
+    }
+    let mut seen = BTreeSet::new();
+    for decision in decisions {
+        if !seen.insert(decision.finding_id.as_str()) {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "duplicate triage decision for {}",
+                decision.finding_id
+            )));
+        }
+        if !valid_finding_status(&decision.status) {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "invalid status '{}' for {}",
+                decision.status, decision.finding_id
+            )));
+        }
+        if non_empty_trimmed(&decision.reviewer).is_none()
+            || non_empty_trimmed(&decision.rationale).is_none()
+        {
+            return Err(CryptoSecError::InvalidTriage(format!(
+                "decision for {} requires non-empty reviewer and rationale",
+                decision.finding_id
+            )));
+        }
+    }
+    let mut findings = findings;
+    let mut manifest = manifest.clone();
+    if !decisions.is_empty() {
+        push_unique(
+            &mut manifest.limitations,
+            "Human triage decisions are recorded as manual-review evidence; they do not replace independent verification or change the static analysis scope.",
+        );
+    }
+    for decision in decisions {
+        let Some(finding) = findings.iter_mut().find(|finding| {
+            finding.get("finding_id").and_then(Value::as_str) == Some(decision.finding_id.as_str())
+        }) else {
+            continue;
+        };
+        let previous_status = finding
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("candidate")
+            .to_string();
+        if previous_status == decision.status && triage_evidence_matches(finding, decision) {
+            continue;
+        }
+        let reviewed_at = decision.reviewed_at.as_deref().map(str::trim);
+        let evidence_refs: Vec<&str> = decision
+            .evidence_refs
+            .iter()
+            .map(|reference| reference.trim())
+            .collect();
+        let Some(object) = finding.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding must be a JSON object".to_string(),
+            ));
+        };
+        object.insert("status".to_string(), json!(decision.status));
+        let record = json!({
+            "producer": producer_value.clone(),
+            "tool": "human-triage",
+            "tool_version": env!("CARGO_PKG_VERSION"),
+            "kind": "manual-review",
+            "description": decision.rationale.trim(),
+            "facts": {
+                "finding_id": decision.finding_id,
+                "status": decision.status,
+                "previous_status": previous_status,
+                "reviewer": decision.reviewer.trim(),
+                "reviewed_at": reviewed_at,
+                "evidence_refs": evidence_refs,
+            }
+        });
+        let Some(evidence) = object.get_mut("evidence").and_then(Value::as_array_mut) else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding evidence must be an array".to_string(),
+            ));
+        };
+        evidence.push(record);
+        let extensions = object
+            .entry("extensions".to_string())
+            .or_insert_with(|| json!({}));
+        let Some(extensions_object) = extensions.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding extensions must be an object".to_string(),
+            ));
+        };
+        let cryptosec = extensions_object
+            .entry("cryptosec".to_string())
+            .or_insert_with(|| json!({}));
+        let Some(cryptosec_object) = cryptosec.as_object_mut() else {
+            return Err(CryptoSecError::InvalidFinding(
+                "finding extensions.cryptosec must be an object".to_string(),
+            ));
+        };
+        cryptosec_object.insert(
+            "triage".to_string(),
+            json!({
+                "status": decision.status,
+                "reviewer": decision.reviewer.trim(),
+                "rationale": decision.rationale.trim(),
+                "reviewed_at": reviewed_at,
+                "evidence_refs": evidence_refs,
+                "previous_status": previous_status,
+                "manual_review": true,
+            }),
+        );
+    }
+    finalize_audit_product(manifest, &findings)
 }
 
 fn io_error(path: &Path, error: impl std::fmt::Display) -> CryptoSecError {
@@ -393,6 +884,24 @@ pub fn build_audit(
     snapshot: &Snapshot,
     snapshot_partial: bool,
     inputs: &[AnalyzerInput],
+) -> Result<AuditProduct, CryptoSecError> {
+    build_audit_with_options(
+        root,
+        snapshot,
+        snapshot_partial,
+        inputs,
+        &AuditOptions::default(),
+    )
+}
+
+/// Build a CryptoSec static-audit product with optional supplied context (for
+/// example a project-specific threat model).
+pub fn build_audit_with_options(
+    root: &Path,
+    snapshot: &Snapshot,
+    snapshot_partial: bool,
+    inputs: &[AnalyzerInput],
+    options: &AuditOptions,
 ) -> Result<AuditProduct, CryptoSecError> {
     let canonical_root = fs::canonicalize(root).map_err(|error| io_error(root, error))?;
     let classification = project::classify_project(&canonical_root, snapshot)?;
@@ -717,37 +1226,31 @@ pub fn build_audit(
             "Compiler version could not be statically determined from project configuration or pragmas.",
         );
     }
-    push_unique(
-        &mut unknowns,
-        "No project-specific threat model was supplied; static findings use generic EVM detector semantics only.",
-    );
-
-    let threat_model = ThreatModel {
-        status: "not-collected".to_string(),
-        assets: Vec::new(),
-        actors: Vec::new(),
-        trust_boundaries: Vec::new(),
-        assumptions: vec![
-            "No project-specific threat model was supplied; scope and assumptions are limited to static source inspection."
-                .to_string(),
-        ],
+    let threat_model = match &options.threat_model {
+        Some(threat_model) => {
+            let mut threat_model = threat_model.clone();
+            threat_model.status = "provided".to_string();
+            threat_model
+        }
+        None => {
+            push_unique(
+                &mut unknowns,
+                "No project-specific threat model was supplied; static findings use generic EVM detector semantics only.",
+            );
+            ThreatModel {
+                status: "not-collected".to_string(),
+                assets: Vec::new(),
+                actors: Vec::new(),
+                trust_boundaries: Vec::new(),
+                assumptions: vec![
+                    "No project-specific threat model was supplied; scope and assumptions are limited to static source inspection."
+                        .to_string(),
+                ],
+            }
+        }
     };
 
-    let findings_json = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&findings)
-            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
-    );
-    let sarif =
-        export_sarif(&findings).map_err(|error| CryptoSecError::Export(error.to_string()))?;
-    let findings_sarif_json = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&sarif)
-            .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
-    );
-    let findings_sha = sha256_hex(findings_json.as_bytes());
-    let sarif_sha = sha256_hex(findings_sarif_json.as_bytes());
-    let mut manifest = AuditManifest {
+    let manifest = AuditManifest {
         schema_version: AUDIT_SCHEMA_VERSION.to_string(),
         audit_id,
         producer,
@@ -767,49 +1270,12 @@ pub fn build_audit(
         coverage,
         status,
         findings_summary: summary,
-        artifacts: vec![
-            ArtifactRef {
-                kind: "findings-json".to_string(),
-                file: "findings.json".to_string(),
-                sha256: findings_sha,
-            },
-            ArtifactRef {
-                kind: "findings-sarif".to_string(),
-                file: "findings.sarif".to_string(),
-                sha256: sarif_sha,
-            },
-            ArtifactRef {
-                kind: "report-markdown".to_string(),
-                file: "report.md".to_string(),
-                sha256: "0".repeat(64),
-            },
-        ],
+        artifacts: Vec::new(),
         limitations,
         unknowns,
         diagnostics,
     };
-    let report_markdown = report::render_markdown(&manifest, &findings);
-    let report_sha = sha256_hex(report_markdown.as_bytes());
-    if let Some(artifact) = manifest
-        .artifacts
-        .iter_mut()
-        .find(|artifact| artifact.kind == "report-markdown")
-    {
-        artifact.sha256 = report_sha;
-    }
-    validate_manifest(&manifest)?;
-    let manifest_json = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&manifest)
-            .map_err(|error| CryptoSecError::InvalidManifest(error.to_string()))?
-    );
-    Ok(AuditProduct {
-        manifest,
-        manifest_json,
-        findings_json,
-        findings_sarif_json,
-        report_markdown,
-    })
+    finalize_audit_product(manifest, &findings)
 }
 
 /// Write `audit.json`, `findings.json`, `findings.sarif` and `report.md`.

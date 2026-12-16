@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
-    build_audit, write_audit, AnalyzerInput, AuditStatus, CryptoSecError, InputFormat,
+    apply_triage, build_audit, build_audit_with_options, load_audit_directory, parse_threat_model,
+    parse_triage_decisions, write_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    InputFormat,
 };
 use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, FINDING_SCHEMA};
 use pcara_semantic::sha256_hex;
@@ -544,4 +546,292 @@ fn hardhat_configuration_is_parsed_statically_without_execution() {
         vec!["cancun"]
     );
     assert!(!marker.exists(), "Hardhat config must never be executed");
+}
+
+#[test]
+fn threat_model_input_is_validated_and_reflected_in_manifest_and_report() {
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan_fixture("cryptosec-evm-basic");
+    let threats = parse_threat_model(&fixture_bytes("cryptosec-evm-basic/threat-model.json"))
+        .expect("threat model parses");
+    assert_eq!(threats.status, "provided");
+    assert_eq!(threats.assets.len(), 2);
+    assert_eq!(threats.actors.len(), 3);
+    assert_eq!(threats.trust_boundaries.len(), 2);
+    assert_eq!(threats.assumptions.len(), 2);
+    let product = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[],
+        &AuditOptions {
+            threat_model: Some(threats.clone()),
+        },
+    )
+    .expect("audit builds with threat model");
+    validate_manifest(&serde_json::to_value(&product.manifest).expect("manifest"));
+    assert_eq!(product.manifest.threat_model.status, "provided");
+    assert_eq!(product.manifest.threat_model.assets, threats.assets);
+    assert_eq!(product.manifest.threat_model.actors, threats.actors);
+    assert_eq!(
+        product.manifest.threat_model.trust_boundaries,
+        threats.trust_boundaries
+    );
+    assert_eq!(
+        product.manifest.threat_model.assumptions,
+        threats.assumptions
+    );
+    assert!(!product
+        .manifest
+        .unknowns
+        .iter()
+        .any(|item| item.contains("No project-specific threat model")));
+    assert!(product.report_markdown.contains("- Status: `provided`"));
+    assert!(product.report_markdown.contains("Vault user deposits"));
+    assert!(product
+        .report_markdown
+        .contains("contract versus arbitrary external caller"));
+
+    assert!(matches!(
+        parse_threat_model(br#"{"assets":[],"actors":[],"trust_boundaries":[],"assumptions":[]}"#),
+        Err(CryptoSecError::InvalidThreatModel(_))
+    ));
+    assert!(matches!(
+        parse_threat_model(
+            br#"{"assets":["a"],"actors":[],"trust_boundaries":[],"assumptions":[],"extra":1}"#
+        ),
+        Err(CryptoSecError::InvalidThreatModel(_))
+    ));
+    assert!(matches!(
+        parse_threat_model(
+            br#"{"assets":[""],"actors":[],"trust_boundaries":[],"assumptions":[]}"#
+        ),
+        Err(CryptoSecError::InvalidThreatModel(_))
+    ));
+}
+
+#[test]
+fn triage_decisions_add_manual_review_evidence_and_are_idempotent() {
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan_fixture("cryptosec-evm-basic");
+    let product = build_audit(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[AnalyzerInput::slither_json(
+            "slither.json",
+            fixture_bytes("cryptosec-evm-basic/slither.json"),
+            Some("0.11.5".to_string()),
+        )],
+    )
+    .expect("audit builds");
+    let original_audit_id = product.manifest.audit_id.clone();
+    let findings: Vec<Value> = serde_json::from_str(&product.findings_json).expect("findings JSON");
+    let reentrancy_id = findings
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let audit_dir = temp.path().join("audit");
+    write_audit(&audit_dir, &product, false).expect("write audit");
+    let (loaded_manifest, loaded_findings) =
+        load_audit_directory(&audit_dir).expect("load audit directory");
+    assert_eq!(loaded_manifest.audit_id, original_audit_id);
+    assert_eq!(loaded_findings.len(), 2);
+
+    let tampered_dir = temp.path().join("tampered");
+    write_audit(&tampered_dir, &product, false).expect("write audit copy");
+    let tampered_path = tampered_dir.join("findings.json");
+    let tampered_text = fs::read_to_string(&tampered_path).expect("findings text");
+    fs::write(
+        &tampered_path,
+        tampered_text.replace("candidate", "validated"),
+    )
+    .expect("tamper findings");
+    assert!(matches!(
+        load_audit_directory(&tampered_dir),
+        Err(CryptoSecError::InvalidAudit(_))
+    ));
+
+    let decisions_json = json!({
+        "decisions": [{
+            "finding_id": reentrancy_id,
+            "status": "needs-review",
+            "reviewer": "security-auditor",
+            "rationale": "Confirm external-call ordering and add a reentrancy regression test.",
+            "reviewed_at": "2026-12-15T17:00:00Z",
+            "evidence_refs": ["tests/Vault.reentrancy.t.sol"]
+        }]
+    });
+    let decisions = parse_triage_decisions(
+        &serde_json::to_vec_pretty(&decisions_json).expect("serialize decisions"),
+    )
+    .expect("triage decisions parse");
+    let triaged =
+        apply_triage(&loaded_manifest, loaded_findings, &decisions).expect("triage applies");
+    validate_manifest(&serde_json::to_value(&triaged.manifest).expect("manifest"));
+    assert_eq!(triaged.manifest.audit_id, original_audit_id);
+    assert_eq!(triaged.manifest.findings_summary.total, 2);
+    assert_eq!(triaged.manifest.findings_summary.candidate_count, 1);
+    assert_eq!(triaged.manifest.findings_summary.validated_count, 0);
+    assert_eq!(
+        triaged.manifest.findings_summary.by_status["needs-review"],
+        1
+    );
+    assert_eq!(triaged.manifest.findings_summary.by_status["candidate"], 1);
+    assert!(triaged
+        .manifest
+        .limitations
+        .iter()
+        .any(|item| item.contains("Human triage decisions")));
+    assert!(triaged.report_markdown.contains("manual-review"));
+    assert!(triaged.report_markdown.contains("security-auditor"));
+    assert!(triaged
+        .report_markdown
+        .contains("Confirm external-call ordering"));
+    assert!(triaged.report_markdown.contains("needs-review"));
+    let triaged_findings: Vec<Value> =
+        serde_json::from_str(&triaged.findings_json).expect("triaged findings");
+    validate_findings(&triaged_findings);
+    let updated = triaged_findings
+        .iter()
+        .find(|finding| finding["finding_id"] == reentrancy_id)
+        .expect("updated finding");
+    assert_eq!(updated["status"], "needs-review");
+    let manual = updated["evidence"]
+        .as_array()
+        .expect("evidence")
+        .iter()
+        .find(|record| record["kind"] == "manual-review")
+        .expect("manual review evidence");
+    assert_eq!(manual["tool"], "human-triage");
+    assert_eq!(
+        manual["description"],
+        "Confirm external-call ordering and add a reentrancy regression test."
+    );
+    assert_eq!(manual["facts"]["reviewer"], "security-auditor");
+    assert_eq!(manual["facts"]["previous_status"], "candidate");
+    assert_eq!(manual["facts"]["status"], "needs-review");
+    assert_eq!(
+        manual["facts"]["evidence_refs"],
+        json!(["tests/Vault.reentrancy.t.sol"])
+    );
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["reviewer"],
+        "security-auditor"
+    );
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["previous_status"],
+        "candidate"
+    );
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["manual_review"],
+        true
+    );
+    assert!(triaged
+        .report_markdown
+        .contains("tests/Vault.reentrancy.t.sol"));
+
+    // Re-applying the same decision is idempotent.
+    let repeated = apply_triage(&triaged.manifest, triaged_findings.clone(), &decisions)
+        .expect("repeat triage");
+    assert_eq!(repeated.manifest_json, triaged.manifest_json);
+    assert_eq!(repeated.findings_json, triaged.findings_json);
+    assert_eq!(repeated.report_markdown, triaged.report_markdown);
+
+    // A later decision preserves prior manual-review history and updates status.
+    let validated_json = json!({
+        "decisions": [{
+            "finding_id": reentrancy_id,
+            "status": "validated",
+            "reviewer": "lead-reviewer",
+            "rationale": "Reproduction confirmed in an isolated test harness.",
+            "evidence_refs": ["artifacts/repro-001.log"]
+        }]
+    });
+    let validated_decisions =
+        parse_triage_decisions(&serde_json::to_vec_pretty(&validated_json).expect("serialize"))
+            .expect("validated decision parses");
+    let validated = apply_triage(&triaged.manifest, triaged_findings, &validated_decisions)
+        .expect("validated triage applies");
+    assert_eq!(validated.manifest.audit_id, original_audit_id);
+    assert_eq!(validated.manifest.findings_summary.validated_count, 1);
+    assert_eq!(validated.manifest.findings_summary.candidate_count, 1);
+    let validated_findings: Vec<Value> =
+        serde_json::from_str(&validated.findings_json).expect("validated findings");
+    validate_findings(&validated_findings);
+    let updated = validated_findings
+        .iter()
+        .find(|finding| finding["finding_id"] == reentrancy_id)
+        .expect("validated finding");
+    assert_eq!(updated["status"], "validated");
+    let manual_count = updated["evidence"]
+        .as_array()
+        .expect("evidence")
+        .iter()
+        .filter(|record| record["kind"] == "manual-review")
+        .count();
+    assert_eq!(manual_count, 2);
+    assert_eq!(
+        updated["extensions"]["cryptosec"]["triage"]["previous_status"],
+        "needs-review"
+    );
+    assert!(validated.report_markdown.contains("lead-reviewer"));
+    assert!(validated.report_markdown.contains("validated"));
+
+    // Unknown, duplicate and invalid triage inputs are rejected clearly.
+    let unknown = json!({
+        "decisions": [{
+            "finding_id": format!("finding:sha256:{}", "0".repeat(64)),
+            "status": "validated",
+            "reviewer": "reviewer",
+            "rationale": "unknown"
+        }]
+    });
+    let unknown = parse_triage_decisions(&serde_json::to_vec(&unknown).expect("serialize"))
+        .expect("syntactically valid unknown decision");
+    assert!(matches!(
+        apply_triage(
+            &triaged.manifest,
+            triaged_findings_for_error(&triaged),
+            &unknown
+        ),
+        Err(CryptoSecError::InvalidTriage(_))
+    ));
+    let duplicate = json!({
+        "decisions": [
+            {"finding_id": reentrancy_id, "status": "validated", "reviewer": "a", "rationale": "x"},
+            {"finding_id": reentrancy_id, "status": "false-positive", "reviewer": "b", "rationale": "y"}
+        ]
+    });
+    assert!(matches!(
+        parse_triage_decisions(&serde_json::to_vec(&duplicate).expect("serialize")),
+        Err(CryptoSecError::InvalidTriage(_))
+    ));
+    let invalid_status = json!({
+        "decisions": [{
+            "finding_id": reentrancy_id,
+            "status": "totally-fine",
+            "reviewer": "a",
+            "rationale": "x"
+        }]
+    });
+    assert!(matches!(
+        parse_triage_decisions(&serde_json::to_vec(&invalid_status).expect("serialize")),
+        Err(CryptoSecError::InvalidTriage(_))
+    ));
+    assert!(matches!(
+        parse_triage_decisions(br#"{"decisions":[]}"#),
+        Err(CryptoSecError::InvalidTriage(_))
+    ));
+}
+
+fn triaged_findings_for_error(product: &pcara_cryptosec::AuditProduct) -> Vec<Value> {
+    let temp = tempfile::tempdir().expect("temp dir");
+    write_audit(temp.path(), product, false).expect("write");
+    load_audit_directory(temp.path()).expect("load").1
 }
