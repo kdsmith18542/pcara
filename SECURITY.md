@@ -50,7 +50,10 @@ code, and impact.
   requires a random per-session token path plus request header on mutations,
   validates Host/Origin, bounds headers/bodies, serves no external assets, and
   reuses the manual-review triage path; it has no user accounts/TLS and is not
-  a remote or multi-tenant service. Slither/AGPL code is not bundled or linked.
+  a remote or multi-tenant service. Signing-key files on Unix must not grant
+  group/other permission bits (mode `600` recommended/checked on load), and
+  trusted-key sets are operator-managed local files, not a PKI or revocation
+  service. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

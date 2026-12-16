@@ -7,7 +7,7 @@
 //! identity and the SHA-256/size of every report artifact. An optional Ed25519
 //! signature signs a domain-separated `bundle_id`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -52,6 +52,7 @@ pub const MAX_BUNDLE_UNCOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_BUNDLE_ENTRY_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_BUNDLE_ENTRIES: usize = 16;
 const MAX_KEY_FILE_BYTES: usize = 4096;
+const MAX_TRUSTED_KEYS_FILE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -100,6 +101,7 @@ pub struct BundleProduct {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedKeyPair {
     pub public_key: String,
+    pub key_id: String,
     pub private_key_path: PathBuf,
     pub public_key_path: PathBuf,
 }
@@ -115,6 +117,7 @@ pub struct BundleVerification {
     pub signed: bool,
     pub signature_verified: bool,
     pub public_key: Option<String>,
+    pub signer_key_id: Option<String>,
     pub trusted_public_key: bool,
     pub warnings: Vec<String>,
 }
@@ -174,6 +177,65 @@ fn decode_hex_64(value: &str, label: &str) -> Result<[u8; 64], String> {
     Ok(bytes)
 }
 
+/// Lowercase hex encoding of an Ed25519 public key.
+pub fn public_key_hex(public_key: &VerifyingKey) -> String {
+    hex::encode(public_key.to_bytes())
+}
+
+/// Deterministic public-key identifier (`key:sha256:...`), computed with the
+/// domain-separated stable-ID hash over the public key hex encoding.
+pub fn public_key_id(public_key: &VerifyingKey) -> String {
+    let encoded = public_key_hex(public_key);
+    pcara_semantic::stable_id("key", &[&encoded])
+}
+
+/// Parse a trusted-keys text file: blank lines and `#` comments are ignored;
+/// each remaining line must be one Ed25519 public key (64 hex characters).
+/// At least one key is required and duplicates are rejected.
+pub fn parse_trusted_keys_bytes(bytes: &[u8]) -> Result<Vec<VerifyingKey>, CryptoSecError> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| key_error("trusted keys file must be UTF-8 text"))?;
+    let mut keys = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (index, raw_line) in text.lines().enumerate() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let key = parse_public_key_hex(line)
+            .map_err(|error| key_error(format!("trusted keys file line {}: {error}", index + 1)))?;
+        let key_id = public_key_id(&key);
+        if !seen.insert(key_id.clone()) {
+            return Err(key_error(format!(
+                "trusted keys file line {} duplicates {key_id}",
+                index + 1
+            )));
+        }
+        keys.push(key);
+    }
+    if keys.is_empty() {
+        return Err(key_error("trusted keys file contains no public keys"));
+    }
+    Ok(keys)
+}
+
+/// Load trusted Ed25519 public keys from a bounded text file.
+pub fn load_trusted_keys_file(path: &Path) -> Result<Vec<VerifyingKey>, CryptoSecError> {
+    let file = fs::File::open(path).map_err(|error| io_error(path, error))?;
+    let mut bytes = Vec::new();
+    let mut limited = file.take(MAX_TRUSTED_KEYS_FILE_BYTES as u64 + 1);
+    limited
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error(path, error))?;
+    if bytes.len() > MAX_TRUSTED_KEYS_FILE_BYTES {
+        return Err(key_error(format!(
+            "trusted keys file {} exceeds the maximum size of {MAX_TRUSTED_KEYS_FILE_BYTES} bytes",
+            path.display()
+        )));
+    }
+    parse_trusted_keys_bytes(&bytes)
+}
+
 /// Parse an Ed25519 signing key from 64 hex characters (32 bytes) with
 /// optional surrounding ASCII whitespace.
 pub fn parse_signing_key_hex(value: &str) -> Result<SigningKey, CryptoSecError> {
@@ -224,7 +286,21 @@ fn read_key_file(path: &Path) -> Result<Vec<u8>, CryptoSecError> {
 }
 
 /// Load a signing key from a file containing 64 hex characters (32 bytes).
+/// On Unix, signing key files with any group/other permission bits are
+/// rejected as insecure.
 pub fn load_signing_key_file(path: &Path) -> Result<SigningKey, CryptoSecError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = fs::metadata(path).map_err(|error| io_error(path, error))?;
+        let mode = metadata.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(key_error(format!(
+                "signing key file {} has insecure permissions (mode {mode:03o}); restrict it to mode 600",
+                path.display()
+            )));
+        }
+    }
     let mut bytes = read_key_file(path)?;
     let parsed = parse_signing_key_bytes(&bytes);
     bytes.fill(0);
@@ -316,13 +392,15 @@ pub fn generate_keypair_files(
         .map_err(|error| key_error(format!("secure random generator failed: {error}")))?;
     let signing_key = SigningKey::from_bytes(&secret);
     secret.fill(0);
+    let verifying_key = signing_key.verifying_key();
+    let public_key = public_key_hex(&verifying_key);
+    let key_id = public_key_id(&verifying_key);
     let mut key_bytes = signing_key.to_bytes();
     let mut private_bytes = [0u8; 65];
     hex::encode_to_slice(key_bytes, &mut private_bytes[..64])
         .map_err(|_| key_error("could not hex-encode Ed25519 private key"))?;
     key_bytes.fill(0);
     private_bytes[64] = b'\n';
-    let public_key = hex::encode(signing_key.verifying_key().to_bytes());
 
     create_parent_dir(private_key_path)?;
     create_parent_dir(public_key_path)?;
@@ -334,6 +412,7 @@ pub fn generate_keypair_files(
         .map_err(|error| io_error(public_key_path, error))?;
     Ok(GeneratedKeyPair {
         public_key,
+        key_id,
         private_key_path: private_key_path.to_path_buf(),
         public_key_path: public_key_path.to_path_buf(),
     })
@@ -731,24 +810,26 @@ struct SignatureCheck {
     signed: bool,
     signature_verified: bool,
     public_key: Option<String>,
+    signer_key_id: Option<String>,
     trusted_public_key: bool,
     warnings: Vec<String>,
 }
 
 fn verify_bundle_signature(
     manifest: &BundleManifest,
-    expected_public_key: Option<&VerifyingKey>,
+    trusted_keys: &[VerifyingKey],
 ) -> Result<SignatureCheck, CryptoSecError> {
     let Some(signature) = &manifest.signature else {
-        if expected_public_key.is_some() {
+        if !trusted_keys.is_empty() {
             return Err(signature_error(
-                "bundle is unsigned but an expected public key was supplied",
+                "bundle is unsigned but expected/trusted public keys were supplied",
             ));
         }
         return Ok(SignatureCheck {
             signed: false,
             signature_verified: false,
             public_key: None,
+            signer_key_id: None,
             trusted_public_key: false,
             warnings: vec![
                 "Bundle is unsigned; artifact integrity is checked against bundle.json only and signer identity is not authenticated."
@@ -762,20 +843,30 @@ fn verify_bundle_signature(
             signature.algorithm
         )));
     }
-    if let Some(expected) = expected_public_key {
-        let expected_hex = hex::encode(expected.to_bytes());
-        if expected_hex != signature.public_key {
-            return Err(signature_error(format!(
-                "bundle signer public key {} does not match expected public key {expected_hex}",
-                signature.public_key
-            )));
-        }
-    }
     let public_key_bytes = decode_hex_32(&signature.public_key, "bundle signature public key")
         .map_err(signature_error)?;
     let verifying_key = VerifyingKey::from_bytes(&public_key_bytes).map_err(|_| {
         signature_error("bundle signature public key is not a valid Ed25519 public key")
     })?;
+    let signer_hex = public_key_hex(&verifying_key);
+    let signer_key_id = public_key_id(&verifying_key);
+    if !trusted_keys.is_empty()
+        && !trusted_keys
+            .iter()
+            .any(|key| key.to_bytes() == public_key_bytes)
+    {
+        let message = if trusted_keys.len() == 1 {
+            format!(
+                "bundle signer public key {signer_hex} does not match expected public key {}",
+                public_key_hex(&trusted_keys[0])
+            )
+        } else {
+            format!(
+                "bundle signer public key {signer_hex} ({signer_key_id}) does not match expected public key set"
+            )
+        };
+        return Err(signature_error(message));
+    }
     let signature_bytes =
         decode_hex_64(&signature.signature, "bundle signature").map_err(signature_error)?;
     let parsed_signature = Signature::from_bytes(&signature_bytes);
@@ -788,12 +879,12 @@ fn verify_bundle_signature(
                 manifest.bundle_id
             ))
         })?;
-    let expected_key_supplied = expected_public_key.is_some();
-    let warnings = if expected_key_supplied {
+    let trusted_key_supplied = !trusted_keys.is_empty();
+    let warnings = if trusted_key_supplied {
         Vec::new()
     } else {
         vec![
-            "Signature verified against the public key embedded in bundle.json; supply a trusted --public-key file to authenticate signer identity."
+            "Signature verified against the public key embedded in bundle.json; supply a trusted public key file or trusted-keys file to authenticate signer identity."
                 .to_string(),
         ]
     };
@@ -801,7 +892,8 @@ fn verify_bundle_signature(
         signed: true,
         signature_verified: true,
         public_key: Some(signature.public_key.clone()),
-        trusted_public_key: expected_key_supplied,
+        signer_key_id: Some(signer_key_id),
+        trusted_public_key: trusted_key_supplied,
         warnings,
     })
 }
@@ -809,9 +901,9 @@ fn verify_bundle_signature(
 /// Verify a report bundle from raw `.tar.gz` bytes without extracting files to
 /// disk. Checks archive safety/bounds, manifest schema, file digests/sizes,
 /// audit/artifact consistency, recomputed `bundle_id`, and signature integrity.
-pub fn verify_bundle_bytes(
+pub fn verify_bundle_bytes_with_trusted_keys(
     bytes: &[u8],
-    expected_public_key: Option<&VerifyingKey>,
+    trusted_keys: &[VerifyingKey],
 ) -> Result<BundleVerification, CryptoSecError> {
     let entries = decode_bundle_archive(bytes)?;
     let manifest_bytes = entries
@@ -851,7 +943,7 @@ pub fn verify_bundle_bytes(
         )));
     }
     validate_bundled_audit(&entries, &manifest)?;
-    let signature = verify_bundle_signature(&manifest, expected_public_key)?;
+    let signature = verify_bundle_signature(&manifest, trusted_keys)?;
     Ok(BundleVerification {
         schema_version: manifest.schema_version.clone(),
         bundle_id: manifest.bundle_id.clone(),
@@ -866,15 +958,30 @@ pub fn verify_bundle_bytes(
         signed: signature.signed,
         signature_verified: signature.signature_verified,
         public_key: signature.public_key,
+        signer_key_id: signature.signer_key_id,
         trusted_public_key: signature.trusted_public_key,
         warnings: signature.warnings,
     })
 }
 
-/// Read a bounded bundle file and verify it.
-pub fn verify_bundle_file(
-    bundle_path: &Path,
+/// Verify a bundle and require its signer to be one of `expected_public_key`
+/// when supplied.
+pub fn verify_bundle_bytes(
+    bytes: &[u8],
     expected_public_key: Option<&VerifyingKey>,
+) -> Result<BundleVerification, CryptoSecError> {
+    match expected_public_key {
+        Some(key) => verify_bundle_bytes_with_trusted_keys(bytes, std::slice::from_ref(key)),
+        None => verify_bundle_bytes_with_trusted_keys(bytes, &[]),
+    }
+}
+
+/// Read a bounded bundle file and verify it, accepting any key in
+/// `trusted_keys` as authenticated signer (or requiring no signature when the
+/// set is empty).
+pub fn verify_bundle_file_with_trusted_keys(
+    bundle_path: &Path,
+    trusted_keys: &[VerifyingKey],
 ) -> Result<BundleVerification, CryptoSecError> {
     let file = fs::File::open(bundle_path).map_err(|error| io_error(bundle_path, error))?;
     let metadata = file
@@ -895,5 +1002,17 @@ pub fn verify_bundle_file(
             "bundle archive exceeds maximum compressed size of {MAX_BUNDLE_COMPRESSED_BYTES} bytes"
         )));
     }
-    verify_bundle_bytes(&bytes, expected_public_key)
+    verify_bundle_bytes_with_trusted_keys(&bytes, trusted_keys)
+}
+
+/// Read a bounded bundle file and verify it against an optional expected
+/// public key.
+pub fn verify_bundle_file(
+    bundle_path: &Path,
+    expected_public_key: Option<&VerifyingKey>,
+) -> Result<BundleVerification, CryptoSecError> {
+    match expected_public_key {
+        Some(key) => verify_bundle_file_with_trusted_keys(bundle_path, std::slice::from_ref(key)),
+        None => verify_bundle_file_with_trusted_keys(bundle_path, &[]),
+    }
 }

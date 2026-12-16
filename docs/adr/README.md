@@ -17,6 +17,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0013](ADR-0013-cryptosec-module.md) | Modular CryptoSec EVM static-audit module boundary | Accepted for first slice — 2026-12-15 |
 | [ADR-0014](ADR-0014-cryptosec-signed-bundles.md) | Deterministic signed CryptoSec report bundles | Accepted — 2026-12-15 |
 | [ADR-0015](ADR-0015-cryptosec-local-review-server.md) | Loopback-only local CryptoSec review server | Accepted — 2026-12-15 |
+| [ADR-0016](ADR-0016-cryptosec-key-management.md) | CryptoSec key identifiers and trusted-key sets | Accepted — 2026-12-15 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

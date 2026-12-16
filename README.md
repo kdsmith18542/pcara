@@ -197,7 +197,7 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 
 ### Optional CryptoSec EVM module (first vertical slice)
 - Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
-- Supports project-specific threat model files (`--threat-model`), human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), and deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|bundle|verify-bundle`) with offline signature/integrity verification.
+- Supports project-specific threat model files (`--threat-model`), human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), and deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`) with derived key IDs, trusted-key sets, offline signature/integrity verification and Unix private-key permission checks.
 - Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 
 ## Quick Start

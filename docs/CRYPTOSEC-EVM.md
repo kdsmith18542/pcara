@@ -6,7 +6,7 @@
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--json]`
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0` and `cryptosec-bundle.schema.json` `1.0.0`
 **Fixture:** `fixtures/cryptosec-evm-basic/`
@@ -92,7 +92,10 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
 8. **Builds and verifies signed/exportable report bundles** (ADR-0014):
    - `cryptosec keygen` creates an Ed25519 keypair; files contain 64 hex
      characters each, and the private key file is written with mode `0600` on
-     Unix and never logged.
+     Unix and never logged. `--json` prints paths, public key and derived key
+     ID only; `inspect-key --public-key FILE [--json]` prints a public key and
+     its key ID (`key:sha256:...`, ADR-0016). On Unix, loading a signing key
+     file with group/other permission bits is rejected as insecure.
    - `cryptosec bundle <audit-dir> --output report.tar.gz [--signing-key FILE]`
      validates the audit directory, verifies the stored `findings.sarif` and
      `report.md` digests against `audit.json`, renders `report.html`
@@ -105,16 +108,20 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
      artifact paths, SHA-256 digests and sizes. The optional Ed25519 signature
      signs the domain-separated message `cryptosec-bundle-v1\n{bundle_id}`
      (the signature itself is not part of `bundle_id`).
-   - `cryptosec verify-bundle <bundle> [--public-key FILE] [--json]` checks the
+   - `cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--json]` checks the
      archive safety/size bounds (64 MiB compressed, 256 MiB uncompressed,
      128 MiB per entry, at most 16 entries, regular files only, exact expected
      paths, no duplicates/traversal), manifest schema, file digests/sizes,
      bundled audit/findings consistency, recomputed `bundle_id` and signature.
      Unsigned bundles verify with an explicit warning; supplying an expected
      public key requires a signed bundle whose embedded key matches and
-     verifies. Without an expected key a valid signature only proves internal
-     consistency with the embedded key and emits a warning that signer identity
-     is not authenticated.
+     verifies. `--trusted-keys FILE` accepts a bounded UTF-8 text file
+     (blank lines/`#` comments, one 64-hex key per line, at least one unique
+     key); `--public-key` can be combined with it and the signer must match at
+     least one trusted key. Verification JSON includes `signer_key_id` and
+     `trusted_public_key`. Without any expected/trusted key a valid signature
+     only proves internal consistency with the embedded key and emits a warning
+     that signer identity is not authenticated.
    - Identical audit inputs and signing key produce byte-identical bundles
      (sorted tar entries, mode `0644`, uid/gid `0`, mtime `0`, gzip mtime `0`
      and neutral OS byte).
@@ -211,7 +218,18 @@ cargo run --locked -p pcara-cli -- cryptosec bundle cryptosec-out \
   --signing-key signing.key --output cryptosec-report.tar.gz
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
   cryptosec-report.tar.gz --public-key signing.pub --json
+
+# Inspect a public key / key ID, or verify against a team trusted-keys file
+cargo run --locked -p pcara-cli -- cryptosec inspect-key \
+  --public-key signing.pub --json
+cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
+  cryptosec-report.tar.gz --trusted-keys trusted.keys --json
 ```
+
+`trusted.keys` is UTF-8 text with blank lines and `#` comments ignored; each
+remaining line is one 64-hex Ed25519 public key. Key IDs are deterministic
+`key:sha256:...` fingerprints (not certificates or identity proof), and
+trusted-key distribution remains the operator's responsibility.
 
 Keep `signing.key` secret (the keypair command refuses to overwrite existing
 files unless `--force` is supplied). Omitting `--signing-key` produces a valid
@@ -286,8 +304,9 @@ This slice does **not**:
 - auto-promote a finding to `validated` or claim exploitability;
 - bundle or link Slither (AGPL-3.0) or any other static analyzer; it only reads
   recorded SARIF/Slither JSON data;
-- make a bundle signature a legal/security certification or key-management
-  service (operators must protect and distribute trusted public keys);
+- make a bundle signature a legal/security certification or PKI/key-management
+  service (key IDs are local fingerprints, trusted-key files are operator
+  managed, and there is no certificate/revocation infrastructure);
 - provide authenticated remote/hosted multi-user review, TLS termination or
   multi-tenant access control (the local review server is loopback-only).
 
@@ -297,7 +316,7 @@ This slice does **not**:
 fixture, a synthetic `threat-model.json`, and recorded-format `slither.json`
 and `slither.sarif` inputs.
 
-- `crates/pcara-cryptosec/tests/audit.rs` (13 tests): Slither JSON manifest,
+- `crates/pcara-cryptosec/tests/audit.rs` (14 tests): Slither JSON manifest,
   findings and report/artifacts; SARIF import with status preservation and
   PCARA symbol linking; explicit not-run state; unknown version and skipped
   out-of-repo location diagnostics; absolute/outside path mapping; malformed,
@@ -307,15 +326,16 @@ and `slither.sarif` inputs.
   idempotency; self-contained deterministic HTML escaping/filter report;
   deterministic signed/unsigned bundle construction, schema validity, tar
   metadata/content checks, verification with/without expected key, tamper/wrong
-  key/unsafe path/non-regular/duplicate/oversized archive rejection and keygen
-  path/format/permission checks.
+  key/unsafe path/non-regular/duplicate/oversized archive rejection, keygen
+  path/format/permission checks, key IDs, trusted-key sets/file parsing and
+  insecure private-key permission rejection.
 - `crates/pcara-cryptosec/tests/review.rs` (1 test): loopback-only bind refusal,
   tokenized ready URL, redirect, CSP/security headers and fully escaped review
   page, state JSON, report download attachment, Host/Origin/token/content-type
   rejection, body-size limit, successful decision persistence/idempotency, two
   reviewer history entries via shared triage evidence, schema validity and
   clean shutdown.
-- `crates/pcara-cli/tests/golden.rs` (5 CryptoSec end-to-end tests): audit
+- `crates/pcara-cli/tests/golden.rs` (6 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -326,14 +346,17 @@ and `slither.sarif` inputs.
   `verify-bundle --json`/text, expected-key enforcement, wrong-key and tamper
   rejection; review command test spawns the local server, checks loopback
   enforcement/ready JSON/CSP review page, posts a decision through the local
-  HTTP API, verifies persisted artifacts and reads back the updated page/report.
+  HTTP API, verifies persisted artifacts and reads back the updated page/report;
+  key-management test checks keygen `--json`, `inspect-key`, trusted-keys
+  verification/set mismatch/empty/missing errors, combined `--public-key` and
+  Unix insecure-permission refusal.
 - `crates/pcara-export` compatibility fixtures
   `fixtures/contracts-v1/cryptosec-audit.valid.json` and
   `fixtures/contracts-v1/cryptosec-bundle.valid.json` validate the published
   audit and bundle schemas and mutation rejection.
-- Workspace verification after adding the local review server: `cargo fmt --all
+- Workspace verification after adding key identifiers/trusted-key sets: `cargo fmt --all
   -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (173 passed, 0 failed), coverage gate
+  `cargo test --workspace --locked` (175 passed, 0 failed), coverage gate
   (`cargo llvm-cov` thresholds pass), `cargo audit` (clean), `cargo deny check`
   (advisories/bans/licenses/sources ok, including BSD-3-Clause for
   `ed25519-dalek`), fuzz check locked, and `cargo package --workspace
@@ -352,10 +375,11 @@ and `slither.sarif` inputs.
 The module now includes project-supplied threat models, a file-based human
 triage/human-review workflow, a loopback-only local interactive review server,
 a self-contained offline HTML/Markdown report with filters/search, and
-deterministic optionally Ed25519-signed report bundles with offline
-verification. Remaining product work includes authenticated remote/hosted
-multi-user review, Foundry/test metadata collection in an explicit isolated
-worker profile, optional sandboxed analyzer execution, trusted-key distribution/
-key-management UX and monetization/licensing packaging. PolyForge integration
+deterministic optionally Ed25519-signed report bundles with derived key IDs,
+trusted-key sets and offline verification. Remaining product work includes
+authenticated remote/hosted multi-user review, Foundry/test metadata collection
+in an explicit isolated worker profile, optional sandboxed analyzer execution,
+external trusted-key distribution/PKI/revocation UX and monetization/licensing
+packaging. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
 and hosted product hardening (Phase 9) remain gated or exploratory.

@@ -7,9 +7,10 @@ use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
 use pcara_cryptosec::{
     apply_triage, build_audit_with_options, build_bundle, generate_keypair_files,
-    load_audit_directory, parse_public_key_bytes, parse_signing_key_bytes, parse_threat_model,
-    parse_triage_decisions, render_html, render_markdown, verify_bundle_file, write_audit,
-    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, ReviewServer,
+    load_audit_directory, load_public_key_file, load_signing_key_file, load_trusted_keys_file,
+    parse_threat_model, parse_triage_decisions, public_key_hex, public_key_id, render_html,
+    render_markdown, verify_bundle_file_with_trusted_keys, write_audit, write_bundle_file,
+    AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, ReviewServer,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -248,6 +249,8 @@ enum CryptoSecCommand {
     Report(CryptoSecReportArgs),
     /// Generate an Ed25519 report-bundle signing keypair.
     Keygen(CryptoSecKeygenArgs),
+    /// Inspect an Ed25519 public key and print its key ID.
+    InspectKey(CryptoSecInspectKeyArgs),
     /// Build a deterministic, optionally signed report bundle from an audit.
     Bundle(CryptoSecBundleArgs),
     /// Verify a CryptoSec report bundle manifest, file digests and signature.
@@ -327,6 +330,19 @@ struct CryptoSecKeygenArgs {
     /// Overwrite existing key files.
     #[arg(long)]
     force: bool,
+    /// Print key paths, public key and key ID as JSON to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecInspectKeyArgs {
+    /// Ed25519 public key file (64 hex characters).
+    #[arg(long, value_name = "FILE")]
+    public_key: PathBuf,
+    /// Print key details JSON to stdout.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -351,6 +367,9 @@ struct CryptoSecVerifyBundleArgs {
     /// Trusted Ed25519 public key file (64 hex characters) expected to have signed the bundle.
     #[arg(long, value_name = "FILE")]
     public_key: Option<PathBuf>,
+    /// Trusted keys text file (one 64-hex Ed25519 public key per line, `#` comments allowed); any key in the set may sign.
+    #[arg(long, value_name = "FILE")]
+    trusted_keys: Option<PathBuf>,
     /// Print verification result JSON to stdout.
     #[arg(long)]
     json: bool,
@@ -1392,6 +1411,7 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Triage(args) => run_cryptosec_triage(args),
         CryptoSecCommand::Report(args) => run_cryptosec_report(args),
         CryptoSecCommand::Keygen(args) => run_cryptosec_keygen(args),
+        CryptoSecCommand::InspectKey(args) => run_cryptosec_inspect_key(args),
         CryptoSecCommand::Bundle(args) => run_cryptosec_bundle(args),
         CryptoSecCommand::VerifyBundle(args) => run_cryptosec_verify_bundle(args),
         CryptoSecCommand::Review(args) => run_cryptosec_review(args),
@@ -1634,19 +1654,66 @@ fn run_cryptosec_report(args: CryptoSecReportArgs) -> Result<i32, CliError> {
     Ok(EXIT_OK)
 }
 
+fn map_key_file_error(error: CryptoSecError, flag: &str, path: &Path) -> CliError {
+    match error {
+        CryptoSecError::Io { .. } => {
+            CliError::Usage(format!("cannot read {flag} {}: {error}", path.display()))
+        }
+        other => CliError::CryptoSec(other),
+    }
+}
+
 fn run_cryptosec_keygen(args: CryptoSecKeygenArgs) -> Result<i32, CliError> {
     let generated = generate_keypair_files(&args.private_key, &args.public_key, args.force)?;
-    eprintln!("pcara cryptosec keygen: wrote Ed25519 keypair");
-    eprintln!(
-        "  private key: {} (mode 0600 on Unix; keep secret)",
-        generated.private_key_path.display()
-    );
-    eprintln!(
-        "  public key: {} -> {}",
-        generated.public_key,
-        generated.public_key_path.display()
-    );
-    eprintln!("pcara cryptosec: the private key signs report bundle IDs; never share it");
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "ok": true,
+                "public_key": generated.public_key,
+                "key_id": generated.key_id,
+                "private_key_path": generated.private_key_path.display().to_string(),
+                "public_key_path": generated.public_key_path.display().to_string(),
+            }))?
+        );
+        std::io::Write::flush(&mut std::io::stdout())?;
+    } else {
+        eprintln!("pcara cryptosec keygen: wrote Ed25519 keypair");
+        eprintln!(
+            "  private key: {} (mode 0600 on Unix; keep secret)",
+            generated.private_key_path.display()
+        );
+        eprintln!(
+            "  public key: {} -> {}",
+            generated.public_key,
+            generated.public_key_path.display()
+        );
+        eprintln!("  key id: {}", generated.key_id);
+        eprintln!("pcara cryptosec: the private key signs report bundle IDs; never share it");
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_inspect_key(args: CryptoSecInspectKeyArgs) -> Result<i32, CliError> {
+    let key = load_public_key_file(&args.public_key)
+        .map_err(|error| map_key_file_error(error, "--public-key", &args.public_key))?;
+    let public_key = public_key_hex(&key);
+    let key_id = public_key_id(&key);
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "ok": true,
+                "public_key": public_key,
+                "key_id": key_id,
+                "path": args.public_key.display().to_string(),
+            }))?
+        );
+    } else {
+        eprintln!("pcara cryptosec inspect-key: {key_id}");
+        eprintln!("  public key: {public_key}");
+        eprintln!("  file: {}", args.public_key.display());
+    }
     Ok(EXIT_OK)
 }
 
@@ -1664,15 +1731,10 @@ fn run_cryptosec_bundle(args: CryptoSecBundleArgs) -> Result<i32, CliError> {
         )));
     }
     let signing_key = if let Some(path) = &args.signing_key {
-        let mut bytes = std::fs::read(path).map_err(|error| {
-            CliError::Usage(format!(
-                "cannot read --signing-key {}: {error}",
-                path.display()
-            ))
-        })?;
-        let parsed = parse_signing_key_bytes(&bytes);
-        bytes.fill(0);
-        Some(parsed?)
+        Some(
+            load_signing_key_file(path)
+                .map_err(|error| map_key_file_error(error, "--signing-key", path))?,
+        )
     } else {
         None
     };
@@ -1710,18 +1772,20 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
             args.bundle.display()
         )));
     }
-    let expected_public_key = if let Some(path) = &args.public_key {
-        let bytes = std::fs::read(path).map_err(|error| {
-            CliError::Usage(format!(
-                "cannot read --public-key {}: {error}",
-                path.display()
-            ))
-        })?;
-        Some(parse_public_key_bytes(&bytes)?)
-    } else {
-        None
-    };
-    let verification = verify_bundle_file(&bundle_path, expected_public_key.as_ref())?;
+    let mut trusted_keys = Vec::new();
+    if let Some(path) = &args.public_key {
+        trusted_keys.push(
+            load_public_key_file(path)
+                .map_err(|error| map_key_file_error(error, "--public-key", path))?,
+        );
+    }
+    if let Some(path) = &args.trusted_keys {
+        trusted_keys.extend(
+            load_trusted_keys_file(path)
+                .map_err(|error| map_key_file_error(error, "--trusted-keys", path))?,
+        );
+    }
+    let verification = verify_bundle_file_with_trusted_keys(&bundle_path, &trusted_keys)?;
     if args.json {
         println!("{}", serde_json::to_string_pretty(&verification)?);
     } else {
@@ -1742,11 +1806,14 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
                 "  signature: verified Ed25519 ({})",
                 verification.public_key.as_deref().unwrap_or("unknown")
             );
+            if let Some(key_id) = &verification.signer_key_id {
+                eprintln!("  signer key id: {key_id}");
+            }
         } else {
             eprintln!("  signature: none (unsigned bundle)");
         }
         if verification.trusted_public_key {
-            eprintln!("  signer identity: matched expected public key");
+            eprintln!("  signer identity: matched trusted public key");
         }
         for warning in &verification.warnings {
             eprintln!("  warning: {warning}");

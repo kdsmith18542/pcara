@@ -26,8 +26,10 @@ use thiserror::Error;
 
 pub use bundle::{
     build_bundle, generate_keypair_files, load_public_key_file, load_signing_key_file,
-    parse_public_key_bytes, parse_public_key_hex, parse_signing_key_bytes, parse_signing_key_hex,
-    verify_bundle_bytes, verify_bundle_file, write_bundle_file, BundleFile, BundleManifest,
+    load_trusted_keys_file, parse_public_key_bytes, parse_public_key_hex, parse_signing_key_bytes,
+    parse_signing_key_hex, parse_trusted_keys_bytes, public_key_hex, public_key_id,
+    verify_bundle_bytes, verify_bundle_bytes_with_trusted_keys, verify_bundle_file,
+    verify_bundle_file_with_trusted_keys, write_bundle_file, BundleFile, BundleManifest,
     BundleProducer, BundleProduct, BundleSignature, BundleVerification, GeneratedKeyPair,
     BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, BUNDLE_SIGNATURE_ALGORITHM,
     BUNDLE_SIGNATURE_DOMAIN, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,

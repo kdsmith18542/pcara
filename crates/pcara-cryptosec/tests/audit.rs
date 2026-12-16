@@ -9,12 +9,13 @@ use flate2::{Compression, GzBuilder};
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
     apply_triage, build_audit, build_audit_with_options, build_bundle, generate_keypair_files,
-    load_audit_directory, load_public_key_file, load_signing_key_file, parse_public_key_bytes,
-    parse_public_key_hex, parse_signing_key_bytes, parse_signing_key_hex, parse_threat_model,
-    parse_triage_decisions, render_html, render_markdown, verify_bundle_bytes, verify_bundle_file,
-    write_audit, write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
-    InputFormat, BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, MAX_BUNDLE_COMPRESSED_BYTES,
-    MAX_BUNDLE_ENTRY_BYTES,
+    load_audit_directory, load_public_key_file, load_signing_key_file, load_trusted_keys_file,
+    parse_public_key_bytes, parse_public_key_hex, parse_signing_key_bytes, parse_signing_key_hex,
+    parse_threat_model, parse_triage_decisions, parse_trusted_keys_bytes, public_key_hex,
+    public_key_id, render_html, render_markdown, verify_bundle_bytes,
+    verify_bundle_bytes_with_trusted_keys, verify_bundle_file, write_audit, write_bundle_file,
+    AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, InputFormat, BUNDLE_ARTIFACT_FILES,
+    BUNDLE_SCHEMA_VERSION, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,
 };
 use pcara_export::{
     schema_errors, CRYPTOSEC_AUDIT_SCHEMA, CRYPTOSEC_BUNDLE_SCHEMA, FINDING_SCHEMA,
@@ -1508,4 +1509,124 @@ fn keygen_validates_paths_keys_and_permissions() {
         load_public_key_file(&oversized_key_file),
         Err(CryptoSecError::InvalidKey(_))
     ));
+}
+
+#[test]
+fn key_management_ids_trusted_key_sets_and_private_key_permissions() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let audit_dir = build_fixture_audit_dir(temp.path());
+    let private_a = temp.path().join("key-a.key");
+    let public_a_path = temp.path().join("key-a.pub");
+    let private_b = temp.path().join("key-b.key");
+    let public_b_path = temp.path().join("key-b.pub");
+    let private_c = temp.path().join("key-c.key");
+    let public_c_path = temp.path().join("key-c.pub");
+    let a = generate_keypair_files(&private_a, &public_a_path, false).expect("key a");
+    let b = generate_keypair_files(&private_b, &public_b_path, false).expect("key b");
+    let c = generate_keypair_files(&private_c, &public_c_path, false).expect("key c");
+    assert!(a.key_id.starts_with("key:sha256:"));
+    assert_eq!(a.key_id.len(), "key:sha256:".len() + 64);
+    assert_ne!(a.key_id, b.key_id);
+
+    let key_a = load_public_key_file(&public_a_path).expect("public a");
+    let key_b = load_public_key_file(&public_b_path).expect("public b");
+    let key_c = load_public_key_file(&public_c_path).expect("public c");
+    assert_eq!(public_key_hex(&key_a), a.public_key);
+    assert_eq!(public_key_id(&key_a), a.key_id);
+    assert_eq!(public_key_id(&key_b), b.key_id);
+    assert_eq!(public_key_id(&key_c), c.key_id);
+    let parsed_a =
+        parse_public_key_hex(&fs::read_to_string(&public_a_path).expect("public a text"))
+            .expect("parse public a");
+    assert_eq!(public_key_id(&parsed_a), a.key_id);
+
+    let signing_key = load_signing_key_file(&private_a).expect("load signing key");
+    let bundle = build_bundle(&audit_dir, Some(&signing_key)).expect("signed bundle");
+
+    let trusted_ab = verify_bundle_bytes_with_trusted_keys(&bundle.archive, &[key_b, key_a])
+        .expect("trusted key set verifies");
+    assert!(trusted_ab.signed);
+    assert!(trusted_ab.signature_verified);
+    assert!(trusted_ab.trusted_public_key);
+    assert_eq!(trusted_ab.signer_key_id.as_deref(), Some(a.key_id.as_str()));
+    assert!(trusted_ab.warnings.is_empty());
+
+    let embedded = verify_bundle_bytes(&bundle.archive, None).expect("embedded verification");
+    assert!(embedded.signed);
+    assert!(!embedded.trusted_public_key);
+    assert_eq!(embedded.signer_key_id.as_deref(), Some(a.key_id.as_str()));
+    assert!(!embedded.warnings.is_empty());
+
+    let wrong_single =
+        verify_bundle_bytes_with_trusted_keys(&bundle.archive, std::slice::from_ref(&key_b))
+            .expect_err("untrusted single key must fail");
+    assert!(matches!(wrong_single, CryptoSecError::InvalidSignature(_)));
+    assert!(wrong_single
+        .to_string()
+        .contains("does not match expected public key"));
+
+    let wrong_set = verify_bundle_bytes_with_trusted_keys(&bundle.archive, &[key_b, key_c])
+        .expect_err("untrusted key set must fail");
+    assert!(matches!(wrong_set, CryptoSecError::InvalidSignature(_)));
+    assert!(wrong_set.to_string().contains("expected public key set"));
+
+    let trusted_path = temp.path().join("trusted.keys");
+    fs::write(
+        &trusted_path,
+        format!(
+            "# team release keys\n\n{} # secondary reviewer\n{} # release signer\n",
+            public_key_hex(&key_b),
+            public_key_hex(&key_a)
+        ),
+    )
+    .expect("trusted keys file");
+    let loaded = load_trusted_keys_file(&trusted_path).expect("load trusted keys");
+    assert_eq!(loaded.len(), 2);
+    let trusted_file_verification = verify_bundle_bytes_with_trusted_keys(&bundle.archive, &loaded)
+        .expect("trusted file verifies bundle");
+    assert!(trusted_file_verification.trusted_public_key);
+    assert_eq!(
+        trusted_file_verification.signer_key_id.as_deref(),
+        Some(a.key_id.as_str())
+    );
+
+    assert!(matches!(
+        parse_trusted_keys_bytes(b"# comments only\n\n"),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_trusted_keys_bytes(b"not-a-key"),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_trusted_keys_bytes(&[0xff, 0xfe]),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    let duplicate = format!("{}\n{}\n", a.public_key, a.public_key);
+    let duplicate_error = parse_trusted_keys_bytes(duplicate.as_bytes())
+        .expect_err("duplicate trusted key must fail");
+    assert!(matches!(duplicate_error, CryptoSecError::InvalidKey(_)));
+    assert!(duplicate_error.to_string().contains("duplicates"));
+
+    let oversized_trusted = temp.path().join("oversized.keys");
+    fs::write(&oversized_trusted, vec![b'#'; 70_000]).expect("oversized trusted keys");
+    let oversized_error =
+        load_trusted_keys_file(&oversized_trusted).expect_err("oversized trusted keys fail");
+    assert!(matches!(oversized_error, CryptoSecError::InvalidKey(_)));
+    assert!(oversized_error
+        .to_string()
+        .contains("exceeds the maximum size"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&private_a, fs::Permissions::from_mode(0o644))
+            .expect("loosen key permissions");
+        let insecure = load_signing_key_file(&private_a).expect_err("insecure mode must fail");
+        assert!(matches!(insecure, CryptoSecError::InvalidKey(_)));
+        assert!(insecure.to_string().contains("insecure permissions"));
+        fs::set_permissions(&private_a, fs::Permissions::from_mode(0o600))
+            .expect("restore key permissions");
+        load_signing_key_file(&private_a).expect("restored key permissions load");
+    }
 }

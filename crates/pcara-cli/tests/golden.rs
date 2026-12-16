@@ -2044,6 +2044,254 @@ fn local_http_request(
 }
 
 #[test]
+fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run cryptosec audit");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+
+    let keygen = |label: &str| -> (PathBuf, PathBuf, serde_json::Value) {
+        let private_path = temp.path().join(format!("{label}.key"));
+        let public_path = temp.path().join(format!("{label}.pub"));
+        let output = pcara()
+            .arg("cryptosec")
+            .arg("keygen")
+            .arg("--private-key")
+            .arg(&private_path)
+            .arg("--public-key")
+            .arg(&public_path)
+            .arg("--json")
+            .output()
+            .expect("run cryptosec keygen json");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("keygen JSON");
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["public_key"].as_str().expect("public key").len(), 64);
+        assert!(value["key_id"]
+            .as_str()
+            .expect("key id")
+            .starts_with("key:sha256:"));
+        let private_text = fs::read_to_string(&private_path).expect("private key");
+        assert_eq!(
+            value["private_key_path"],
+            private_path.display().to_string()
+        );
+        assert_eq!(value["public_key_path"], public_path.display().to_string());
+        assert!(!String::from_utf8_lossy(&output.stdout).contains(private_text.trim()));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(private_text.trim()));
+        (private_path, public_path, value)
+    };
+    let (private_a, public_a, key_a) = keygen("alpha");
+    let (private_b, public_b, key_b) = keygen("bravo");
+    let (_private_c, public_c, key_c) = keygen("charlie");
+    assert_ne!(key_a["key_id"], key_b["key_id"]);
+
+    let inspect_json = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(&public_a)
+        .arg("--json")
+        .output()
+        .expect("inspect key json");
+    assert!(
+        inspect_json.status.success(),
+        "{}",
+        String::from_utf8_lossy(&inspect_json.stderr)
+    );
+    let inspected: serde_json::Value =
+        serde_json::from_slice(&inspect_json.stdout).expect("inspect JSON");
+    assert_eq!(inspected["ok"], true);
+    assert_eq!(inspected["public_key"], key_a["public_key"]);
+    assert_eq!(inspected["key_id"], key_a["key_id"]);
+    let inspect_text = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(&public_a)
+        .output()
+        .expect("inspect key text");
+    assert!(inspect_text.status.success());
+    let inspect_stderr = String::from_utf8_lossy(&inspect_text.stderr);
+    assert!(inspect_stderr.contains(key_a["key_id"].as_str().expect("key id")));
+    assert!(inspect_stderr.contains(key_a["public_key"].as_str().expect("public key")));
+
+    let signed_bundle = temp.path().join("signed.tar.gz");
+    let bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_a)
+        .arg("--output")
+        .arg(&signed_bundle)
+        .output()
+        .expect("signed bundle");
+    assert!(
+        bundle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bundle.stderr)
+    );
+
+    let trusted_file = temp.path().join("trusted.keys");
+    let public_b_text = fs::read_to_string(&public_b).expect("public b");
+    let public_a_text = fs::read_to_string(&public_a).expect("public a");
+    let public_c_text = fs::read_to_string(&public_c).expect("public c");
+    fs::write(
+        &trusted_file,
+        format!(
+            "# release keys\n\n{} # secondary\n{} # primary\n",
+            public_b_text.trim(),
+            public_a_text.trim()
+        ),
+    )
+    .expect("write trusted keys");
+    let verified = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--trusted-keys")
+        .arg(&trusted_file)
+        .arg("--json")
+        .output()
+        .expect("verify trusted keys");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    let verification: serde_json::Value =
+        serde_json::from_slice(&verified.stdout).expect("verification JSON");
+    assert_eq!(verification["signed"], true);
+    assert_eq!(verification["signature_verified"], true);
+    assert_eq!(verification["trusted_public_key"], true);
+    assert_eq!(verification["public_key"], key_a["public_key"]);
+    assert_eq!(verification["signer_key_id"], key_a["key_id"]);
+    assert!(verification["warnings"]
+        .as_array()
+        .expect("warnings")
+        .is_empty());
+
+    let only_b = temp.path().join("only-b.keys");
+    fs::write(&only_b, public_b_text.as_bytes()).expect("write only-b keys");
+    let wrong_single = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--trusted-keys")
+        .arg(&only_b)
+        .output()
+        .expect("verify only-b");
+    assert_eq!(wrong_single.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&wrong_single.stderr)
+        .contains("does not match expected public key"));
+
+    let only_a = temp.path().join("only-a.keys");
+    fs::write(&only_a, public_a_text.as_bytes()).expect("write only-a keys");
+    let combined = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--public-key")
+        .arg(&public_b)
+        .arg("--trusted-keys")
+        .arg(&only_a)
+        .arg("--json")
+        .output()
+        .expect("verify combined trusted keys");
+    assert!(
+        combined.status.success(),
+        "{}",
+        String::from_utf8_lossy(&combined.stderr)
+    );
+
+    let b_and_c = temp.path().join("b-and-c.keys");
+    fs::write(
+        &b_and_c,
+        format!("{}\n{}", public_b_text.trim(), public_c_text.trim()),
+    )
+    .expect("write b-and-c keys");
+    let wrong_set = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--trusted-keys")
+        .arg(&b_and_c)
+        .output()
+        .expect("verify wrong key set");
+    assert_eq!(wrong_set.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&wrong_set.stderr).contains("expected public key set"));
+
+    let empty_trusted = temp.path().join("empty.keys");
+    fs::write(&empty_trusted, "# no keys here\n").expect("write empty trusted keys");
+    let empty = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--trusted-keys")
+        .arg(&empty_trusted)
+        .output()
+        .expect("verify empty trusted keys");
+    assert_eq!(empty.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&empty.stderr).contains("contains no public keys"));
+    let missing_trusted = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--trusted-keys")
+        .arg(temp.path().join("missing.keys"))
+        .output()
+        .expect("verify missing trusted keys file");
+    assert_eq!(missing_trusted.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing_trusted.stderr).contains("cannot read --trusted-keys"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&private_a, fs::Permissions::from_mode(0o644))
+            .expect("loosen key mode");
+        let insecure = pcara()
+            .arg("cryptosec")
+            .arg("bundle")
+            .arg(&audit_dir)
+            .arg("--signing-key")
+            .arg(&private_a)
+            .arg("--output")
+            .arg(temp.path().join("insecure.tar.gz"))
+            .output()
+            .expect("bundle with insecure key");
+        assert_eq!(insecure.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&insecure.stderr).contains("insecure permissions"));
+        fs::set_permissions(&private_a, fs::Permissions::from_mode(0o600))
+            .expect("restore key mode");
+    }
+    let _ = (key_c, private_b);
+}
+
+#[test]
 fn cryptosec_review_command_serves_local_ui_and_persists_triage_decisions() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");
