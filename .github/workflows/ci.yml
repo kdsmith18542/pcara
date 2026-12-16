@@ -67,6 +67,9 @@ jobs:
             --slither-version 0.11.5 \
             --threat-model fixtures/cryptosec-evm-basic/threat-model.json \
             --output target/ci-scan/cryptosec-audit --force
+          cargo run --quiet --locked -p pcara-cli -- cryptosec report \
+            target/ci-scan/cryptosec-audit --format html \
+            --output target/ci-scan/cryptosec-report.html
           cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
             --format jsonl > /dev/null
           cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \

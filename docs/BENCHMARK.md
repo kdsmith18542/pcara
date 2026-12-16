@@ -52,18 +52,18 @@ repositories. The real-repository G2 scans are recorded in
 cargo llvm-cov --workspace --locked --summary-only
 ```
 
-Observed 2026-12-15 (workspace tests, 165 tests):
+Observed 2026-12-15 (workspace tests, 167 tests):
 
 | Metric | Covered / Total | Coverage |
 |---|---:|---:|
-| Regions | 17,244 / 20,586 | 83.77% |
-| Functions | 1,606 / 1,941 | 82.74% |
-| Lines | 17,246 / 20,351 | 84.74% |
+| Regions | 17,684 / 21,068 | 83.94% |
+| Functions | 1,616 / 1,955 | 82.66% |
+| Lines | 17,704 / 20,851 | 84.91% |
 
 Per-crate highlights: `pcara-graph` 98.3% regions / query 87.8%,
 `pcara-parser-ts` 89.1–96.4%, `pcara-core` 90.9–92.6%,
 `pcara-bridges` modules 78.9–94.0% regions, `pcara-analyzers` 86.3–92.3%,
-`pcara-cryptosec` report 94.1–94.3% / slither 84.4–86.1% / lib 74.7–74.9% /
+`pcara-cryptosec` report 91.8–92.1% / slither 84.4–86.1% / lib 74.7–74.9% /
 project 69.7–72.5% lines, `pcara-project` 78.9% regions / 78.4% lines,
 `pcara-store` 80.3% lines, `pcara-cli` 51.7% lines (most CLI subcommand output
 code is exercised through integration tests; uncovered lines are mostly

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
     apply_triage, build_audit, build_audit_with_options, load_audit_directory, parse_threat_model,
-    parse_triage_decisions, write_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
-    InputFormat,
+    parse_triage_decisions, render_html, render_markdown, write_audit, AnalyzerInput, AuditOptions,
+    AuditStatus, CryptoSecError, InputFormat,
 };
 use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, FINDING_SCHEMA};
 use pcara_semantic::sha256_hex;
@@ -834,4 +834,86 @@ fn triaged_findings_for_error(product: &pcara_cryptosec::AuditProduct) -> Vec<Va
     let temp = tempfile::tempdir().expect("temp dir");
     write_audit(temp.path(), product, false).expect("write");
     load_audit_directory(temp.path()).expect("load").1
+}
+
+#[test]
+fn html_report_is_self_contained_escaped_and_deterministic() {
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan_fixture("cryptosec-evm-basic");
+    let malicious_threat_model = parse_threat_model(
+        br#"{
+            "assets": ["<script>alert('x')</script> & \"vault\""],
+            "actors": ["attacker"],
+            "trust_boundaries": ["external calls"],
+            "assumptions": ["solidity ^0.8.20"]
+        }"#,
+    )
+    .expect("threat model allows literal characters that must be escaped");
+    let product = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[AnalyzerInput::slither_json(
+            "slither.json",
+            fixture_bytes("cryptosec-evm-basic/slither.json"),
+            Some("0.11.5".to_string()),
+        )],
+        &AuditOptions {
+            threat_model: Some(malicious_threat_model),
+        },
+    )
+    .expect("audit builds");
+    let mut findings: Vec<Value> = serde_json::from_str(&product.findings_json).expect("findings");
+    let target = findings
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+    findings[0]["title"] = json!("<img src=x onerror=alert(1)>");
+    findings[0]["description"] = json!("</script><script>alert(1)</script>");
+    let decisions = parse_triage_decisions(
+        &serde_json::to_vec(&json!({
+            "decisions": [{
+                "finding_id": target,
+                "status": "needs-review",
+                "reviewer": "<script>reviewer</script>",
+                "rationale": "Check <b>call ordering</b> & tests.",
+                "evidence_refs": ["tests/<unsafe>.t.sol"]
+            }]
+        }))
+        .expect("decision JSON"),
+    )
+    .expect("decisions parse");
+    let triaged = apply_triage(&product.manifest, findings, &decisions).expect("triage applies");
+    let triaged_findings: Vec<Value> =
+        serde_json::from_str(&triaged.findings_json).expect("findings");
+    let html = render_html(&triaged.manifest, &triaged_findings);
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<meta http-equiv=\"Content-Security-Policy\""));
+    assert!(html.contains("default-src 'none'"));
+    assert!(html.contains("Static-analysis warning:"));
+    assert!(html.contains("not</strong> a completed professional audit"));
+    assert!(html.contains("id=\"filter-status\""));
+    assert!(html.contains("id=\"filter-search\""));
+    assert!(html.contains("data-finding"));
+    assert!(html.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
+    assert!(html.contains("needs-review"));
+    assert!(html.contains("Check &lt;b&gt;call ordering&lt;/b&gt; &amp; tests."));
+    assert!(html.contains("&lt;script&gt;reviewer&lt;/script&gt;"));
+    assert!(html.contains("tests/&lt;unsafe&gt;.t.sol"));
+    assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+    assert!(
+        html.contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;vault&quot;")
+    );
+    assert!(html.contains("&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(!html.contains("<script>alert"));
+    assert!(!html.contains("<img src=x"));
+    assert!(!html.contains("<script>reviewer"));
+    assert_eq!(html, render_html(&triaged.manifest, &triaged_findings));
+    assert_eq!(
+        render_markdown(&triaged.manifest, &triaged_findings),
+        triaged.report_markdown
+    );
 }

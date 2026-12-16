@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
 
+pub use report::{render_html, render_markdown};
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
     CoverageInfo, FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, ScopeFile, ScopeInfo,

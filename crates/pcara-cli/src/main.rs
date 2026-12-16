@@ -6,7 +6,8 @@ use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
 use pcara_cryptosec::{
     apply_triage, build_audit_with_options, load_audit_directory, parse_threat_model,
-    parse_triage_decisions, write_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    parse_triage_decisions, render_html, render_markdown, write_audit, AnalyzerInput, AuditOptions,
+    AuditStatus, CryptoSecError,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -241,6 +242,8 @@ enum CryptoSecCommand {
     Audit(CryptoSecAuditArgs),
     /// Apply human triage decisions to an existing audit and rebuild its artifacts.
     Triage(CryptoSecTriageArgs),
+    /// Render a self-contained HTML or Markdown report from an existing audit.
+    Report(CryptoSecReportArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -289,6 +292,18 @@ struct CryptoSecTriageArgs {
     /// Print the updated audit manifest JSON to stdout.
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecReportArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Report format: html (offline self-contained triage report) or markdown.
+    #[arg(long, default_value = "html")]
+    format: String,
+    /// Write the report to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1307,6 +1322,7 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
     match args.command {
         CryptoSecCommand::Audit(args) => run_cryptosec_audit(args),
         CryptoSecCommand::Triage(args) => run_cryptosec_triage(args),
+        CryptoSecCommand::Report(args) => run_cryptosec_report(args),
     }
 }
 
@@ -1505,6 +1521,43 @@ fn run_cryptosec_triage(args: CryptoSecTriageArgs) -> Result<i32, CliError> {
         eprintln!(
             "pcara cryptosec: triage decisions are manual-review annotations, not proof of exploitability or a completed professional audit"
         );
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_report(args: CryptoSecReportArgs) -> Result<i32, CliError> {
+    let audit_dir = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let (manifest, findings) = load_audit_directory(&audit_dir)?;
+    let report = match args.format.as_str() {
+        "html" => render_html(&manifest, &findings),
+        "markdown" => render_markdown(&manifest, &findings),
+        other => {
+            return Err(CliError::Usage(format!(
+                "unsupported report format {other:?}; use html or markdown"
+            )))
+        }
+    };
+    if let Some(output) = args.output {
+        write_bytes_file(&output, report.as_bytes())?;
+        eprintln!(
+            "pcara cryptosec report: {} ({} bytes) -> {}",
+            args.format,
+            report.len(),
+            output.display()
+        );
+    } else {
+        print!("{report}");
     }
     Ok(EXIT_OK)
 }

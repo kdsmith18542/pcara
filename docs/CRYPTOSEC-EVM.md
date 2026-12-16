@@ -5,6 +5,7 @@
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
+**Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0`  
 **Fixture:** `fixtures/cryptosec-evm-basic/`
 
@@ -79,6 +80,13 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    - `report.md` — human-readable Markdown report with explicit static-only
      warnings, scope/coverage, tools, findings, limitations, diagnostics and
      artifact checksums.
+7. **Exports reports from a validated audit directory**: `pcara cryptosec
+   report <audit-dir>` renders Markdown or a self-contained offline HTML triage
+   report. The HTML report has no external assets, a strict Content Security
+   Policy, status/severity filters and search, displays threat-model/tool/
+   coverage/limitations context and manual-review evidence, and HTML-escapes all
+   manifest/finding text. Report files are not self-hashed inside themselves;
+   the report SHA-256 is in `audit.json`.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -133,6 +141,13 @@ cargo run --locked -p pcara-cli -- cryptosec triage cryptosec-out \
   --decisions triage.json
 ```
 
+Render a self-contained offline HTML triage report (or Markdown):
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec report cryptosec-out \
+  --format html --output cryptosec-report.html
+```
+
 SARIF alternative:
 
 ```sh
@@ -149,6 +164,11 @@ cargo run --locked -p pcara-cli -- cryptosec audit . --output cryptosec-out --fo
 ```
 
 ## 4. Honest status and non-claims
+
+The offline HTML report is a static review view (no server, no accounts, no
+network calls); it does not mutate findings. Triage changes are still applied
+through `pcara cryptosec triage`, keeping audit artifacts deterministic and
+reviewable.
 
 `audit.json.status` describes the static-analysis input state and is one of:
 
@@ -184,25 +204,26 @@ This slice does **not**:
 fixture, a synthetic `threat-model.json`, and recorded-format `slither.json`
 and `slither.sarif` inputs.
 
-- `crates/pcara-cryptosec/tests/audit.rs` (9 tests): Slither JSON manifest,
+- `crates/pcara-cryptosec/tests/audit.rs` (10 tests): Slither JSON manifest,
   findings and report/artifacts; SARIF import with status preservation and
   PCARA symbol linking; explicit not-run state; unknown version and skipped
   out-of-repo location diagnostics; absolute/outside path mapping; malformed,
   failed and non-EVM rejection; static Hardhat config parsing with a marker
   proving config JavaScript is not executed; threat-model validation/rendering;
   triage manual-review evidence, history, unknown/duplicate rejection and
-  idempotency.
-- `crates/pcara-cli/tests/golden.rs` (2 CryptoSec end-to-end tests): audit
+  idempotency; self-contained deterministic HTML escaping/filter report.
+- `crates/pcara-cli/tests/golden.rs` (3 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
-  unknown-finding rejection.
+  unknown-finding rejection; report test checks HTML/Markdown export,
+  stdout/file equality, content and invalid-format rejection.
 - `crates/pcara-export` compatibility fixture
   `fixtures/contracts-v1/cryptosec-audit.valid.json` validates the published
   audit schema and mutation rejection.
 - Workspace verification after adding the module: `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (165 passed, 0 failed), coverage gate
+  `cargo test --workspace --locked` (167 passed, 0 failed), coverage gate
   (`cargo llvm-cov` thresholds pass), `cargo audit` (214 dependencies clean),
   `cargo deny check` (advisories/bans/licenses/sources ok), fuzz check locked,
   and `cargo package --workspace --allow-dirty` (all 14 crates verify).
@@ -217,10 +238,11 @@ and `slither.sarif` inputs.
 
 ## 6. Follow-up work
 
-The module now includes project-supplied threat models and a file-based human
-triage/human-review workflow. Remaining product work includes a triage UI and
-multi-user review workflow, Foundry/test metadata collection in an explicit
-isolated worker profile, optional sandboxed analyzer execution,
-signed/exportable professional reports and monetization packaging. PolyForge
-integration (Phase 4), broader CryptoSec laboratory/economic/ecosystem work
-(Phases 6–8) and hosted product hardening (Phase 9) remain gated or exploratory.
+The module now includes project-supplied threat models, a file-based human
+triage/human-review workflow and a self-contained offline HTML/Markdown report
+with filters/search. Remaining product work includes an interactive/multi-user
+review UI, Foundry/test metadata collection in an explicit isolated worker
+profile, optional sandboxed analyzer execution, signed professional report
+packaging and monetization packaging. PolyForge integration (Phase 4), broader
+CryptoSec laboratory/economic/ecosystem work (Phases 6–8) and hosted product
+hardening (Phase 9) remain gated or exploratory.

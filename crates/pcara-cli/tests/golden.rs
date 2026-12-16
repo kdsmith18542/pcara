@@ -1548,6 +1548,143 @@ fn cryptosec_triage_and_threat_model_commands_preserve_provenance_and_are_idempo
 }
 
 #[test]
+fn cryptosec_report_command_exports_html_and_markdown_from_validated_audit() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run audit");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let finding_id = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+    let decisions_path = temp.path().join("decisions.json");
+    fs::write(
+        &decisions_path,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "decisions": [{
+                "finding_id": finding_id,
+                "status": "needs-review",
+                "reviewer": "report-reviewer",
+                "rationale": "Confirm ordering with a regression test."
+            }]
+        }))
+        .expect("serialize"),
+    )
+    .expect("write decisions");
+    let triage = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&decisions_path)
+        .output()
+        .expect("run triage");
+    assert!(
+        triage.status.success(),
+        "{}",
+        String::from_utf8_lossy(&triage.stderr)
+    );
+
+    let html_path = temp.path().join("cryptosec-report.html");
+    let html_output = pcara()
+        .arg("cryptosec")
+        .arg("report")
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("html")
+        .arg("--output")
+        .arg(&html_path)
+        .output()
+        .expect("render html report");
+    assert!(
+        html_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&html_output.stderr)
+    );
+    let html = fs::read_to_string(&html_path).expect("html report");
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("Content-Security-Policy"));
+    assert!(html.contains("Static-analysis warning:"));
+    assert!(html.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
+    assert!(html.contains("needs-review"));
+    assert!(html.contains("report-reviewer"));
+    assert!(html.contains("Confirm ordering with a regression test."));
+    assert!(html.contains("id=\"filter-status\""));
+    assert_eq!(
+        html,
+        String::from_utf8(
+            pcara()
+                .arg("cryptosec")
+                .arg("report")
+                .arg(&audit_dir)
+                .arg("--format")
+                .arg("html")
+                .output()
+                .expect("stdout html report")
+                .stdout
+        )
+        .expect("utf8 html")
+    );
+
+    let markdown_path = temp.path().join("cryptosec-report.md");
+    let markdown_output = pcara()
+        .arg("cryptosec")
+        .arg("report")
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("markdown")
+        .arg("--output")
+        .arg(&markdown_path)
+        .output()
+        .expect("render markdown report");
+    assert!(
+        markdown_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&markdown_output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(&markdown_path).expect("markdown report"),
+        fs::read_to_string(audit_dir.join("report.md")).expect("stored report")
+    );
+
+    let invalid = pcara()
+        .arg("cryptosec")
+        .arg("report")
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("pdf")
+        .output()
+        .expect("invalid report format");
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("unsupported report format"));
+}
+
+#[test]
 fn analyze_v1_command_emits_normalized_findings_and_provenance() {
     let output = pcara()
         .arg("analyze-v1")

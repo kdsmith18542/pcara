@@ -39,7 +39,9 @@ code, and impact.
   schema-validated; findings remain candidates unless a source or explicit
   human triage decision supplied another valid status. Human triage decisions
   are recorded as manual-review annotations, not proof of exploitability or a
-  completed audit. Slither/AGPL code is not bundled or linked.
+  completed audit. Generated HTML reports are self-contained with no network
+  requests and escape all manifest/finding text. Slither/AGPL code is not
+  bundled or linked.
 
 ## Supported versions
 
