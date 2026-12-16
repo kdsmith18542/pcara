@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::report::html_escape;
+use crate::report::{html_escape, review_progress};
 use crate::types::AuditManifest;
 use crate::CryptoSecError;
 use crate::{apply_triage, load_audit_directory, parse_triage_decisions, render_html, write_audit};
@@ -773,6 +773,12 @@ fn render_review_html(manifest: &AuditManifest, findings: &[Value], token: &str)
         html_escape(manifest.status.as_str()),
         html_escape(&manifest.audit_id),
         html_escape(&manifest.snapshot_id)
+    );
+    let (reviewed_findings, unreviewed_findings) = review_progress(findings);
+    let _ = writeln!(
+        out,
+        "<p><strong>Review progress:</strong> {reviewed_findings} of {} finding(s) have <code>manual-review</code> evidence; {unreviewed_findings} have no manual-review evidence recorded.</p>",
+        findings.len()
     );
     let _ = writeln!(
         out,

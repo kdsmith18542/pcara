@@ -6,11 +6,13 @@ use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProv
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
 use pcara_cryptosec::{
-    apply_triage, build_audit_with_options, build_bundle, generate_keypair_files,
-    load_audit_directory, load_public_key_file, load_signing_key_file, load_trusted_keys_file,
-    parse_threat_model, parse_triage_decisions, public_key_hex, public_key_id, render_html,
-    render_markdown, verify_bundle_file_with_trusted_keys, write_audit, write_bundle_file,
-    AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, ReviewServer,
+    apply_triage, build_audit_with_options, build_bundle, compare_audits, evaluate_gate,
+    export_triage_decisions, generate_keypair_files, load_audit_directory, load_public_key_file,
+    load_signing_key_file, load_trusted_keys_file, parse_threat_model, parse_triage_decisions,
+    public_key_hex, public_key_id, render_comparison_markdown, render_gate_text, render_html,
+    render_markdown, render_triage_decisions_json, verify_bundle_file_with_trusted_keys,
+    write_audit, write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    GateOptions, ReviewServer,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -29,6 +31,7 @@ use serde_json::Value;
 const EXIT_OK: i32 = 0;
 const EXIT_ERROR: i32 = 1;
 const EXIT_USAGE: i32 = 2;
+const EXIT_GATE_FAILED: i32 = 3;
 const EXIT_PARTIAL: i32 = 4;
 
 #[derive(Debug, Parser)]
@@ -257,6 +260,12 @@ enum CryptoSecCommand {
     VerifyBundle(CryptoSecVerifyBundleArgs),
     /// Start a loopback-only interactive review server for an audit directory.
     Review(CryptoSecReviewArgs),
+    /// Evaluate CI policy criteria against an existing audit and exit 3 on failure.
+    Gate(CryptoSecGateArgs),
+    /// Compare two audits as a deterministic retest diff.
+    Compare(CryptoSecCompareArgs),
+    /// Export latest manual-review triage decisions as triage JSON.
+    Decisions(CryptoSecDecisionsArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -266,12 +275,12 @@ struct CryptoSecAuditArgs {
     /// Directory for audit.json, findings.json, findings.sarif and report.md.
     #[arg(long, value_name = "DIR", default_value = "cryptosec-out")]
     output: PathBuf,
-    /// Import SARIF 2.1.0 results produced by a static analyzer.
+    /// Import SARIF 2.1.0 results produced by a static analyzer (repeatable).
     #[arg(long, value_name = "FILE")]
-    sarif: Option<PathBuf>,
-    /// Import Slither `--json` output.
+    sarif: Vec<PathBuf>,
+    /// Import Slither `--json` output (repeatable).
     #[arg(long, value_name = "FILE")]
-    slither_json: Option<PathBuf>,
+    slither_json: Vec<PathBuf>,
     /// Tool version to record with imported Slither JSON output.
     #[arg(long, value_name = "VERSION")]
     slither_version: Option<String>,
@@ -370,6 +379,9 @@ struct CryptoSecVerifyBundleArgs {
     /// Trusted keys text file (one 64-hex Ed25519 public key per line, `#` comments allowed); any key in the set may sign.
     #[arg(long, value_name = "FILE")]
     trusted_keys: Option<PathBuf>,
+    /// Reject unsigned bundles even without an expected public key.
+    #[arg(long)]
+    require_signed: bool,
     /// Print verification result JSON to stdout.
     #[arg(long)]
     json: bool,
@@ -388,6 +400,47 @@ struct CryptoSecReviewArgs {
     /// Print the ready server URL as JSON to stdout.
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecGateArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Fail when an open finding has severity at or above this level (critical, high, medium, low, informational).
+    #[arg(long, value_name = "LEVEL")]
+    fail_on_severity: Option<String>,
+    /// Fail when a finding has this status (repeatable, exact match).
+    #[arg(long = "fail-on-status", value_name = "STATUS")]
+    fail_on_statuses: Vec<String>,
+    /// Fail when any finding lacks manual-review evidence.
+    #[arg(long)]
+    require_reviewed: bool,
+    /// Print gate result JSON to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecCompareArgs {
+    /// Baseline CryptoSec audit directory.
+    baseline: PathBuf,
+    /// Current CryptoSec audit directory.
+    current: PathBuf,
+    /// Output format: json or markdown.
+    #[arg(long, default_value = "json")]
+    format: String,
+    /// Write comparison output to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecDecisionsArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Write decisions JSON to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -535,7 +588,8 @@ impl CliError {
                 | CryptoSecError::NoSoliditySources(_)
                 | CryptoSecError::InvalidTriage(_)
                 | CryptoSecError::InvalidThreatModel(_)
-                | CryptoSecError::InvalidKey(_),
+                | CryptoSecError::InvalidKey(_)
+                | CryptoSecError::InvalidGate(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1415,11 +1469,14 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Bundle(args) => run_cryptosec_bundle(args),
         CryptoSecCommand::VerifyBundle(args) => run_cryptosec_verify_bundle(args),
         CryptoSecCommand::Review(args) => run_cryptosec_review(args),
+        CryptoSecCommand::Gate(args) => run_cryptosec_gate(args),
+        CryptoSecCommand::Compare(args) => run_cryptosec_compare(args),
+        CryptoSecCommand::Decisions(args) => run_cryptosec_decisions(args),
     }
 }
 
 fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
-    if args.slither_version.is_some() && args.slither_json.is_none() {
+    if args.slither_version.is_some() && args.slither_json.is_empty() {
         return Err(CliError::Usage(
             "--slither-version requires --slither-json".to_string(),
         ));
@@ -1446,7 +1503,7 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
     };
     let scan_result = scan(&args.path, &config)?;
     let mut inputs = Vec::new();
-    if let Some(sarif_path) = &args.sarif {
+    for sarif_path in &args.sarif {
         let bytes = std::fs::read(sarif_path).map_err(|error| {
             CliError::Usage(format!(
                 "cannot read --sarif {}: {error}",
@@ -1460,7 +1517,7 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             .to_string();
         inputs.push(AnalyzerInput::sarif(file_name, bytes));
     }
-    if let Some(slither_path) = &args.slither_json {
+    for slither_path in &args.slither_json {
         let bytes = std::fs::read(slither_path).map_err(|error| {
             CliError::Usage(format!(
                 "cannot read --slither-json {}: {error}",
@@ -1786,6 +1843,11 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
         );
     }
     let verification = verify_bundle_file_with_trusted_keys(&bundle_path, &trusted_keys)?;
+    if args.require_signed && !verification.signed {
+        return Err(CliError::CryptoSec(CryptoSecError::InvalidSignature(
+            "bundle is unsigned (--require-signed)".to_string(),
+        )));
+    }
     if args.json {
         println!("{}", serde_json::to_string_pretty(&verification)?);
     } else {
@@ -1866,6 +1928,132 @@ fn run_cryptosec_review(args: CryptoSecReviewArgs) -> Result<i32, CliError> {
         eprintln!("pcara cryptosec: triage decisions are manual-review annotations, not proof of exploitability or a completed professional audit");
     }
     server.serve()?;
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_gate(args: CryptoSecGateArgs) -> Result<i32, CliError> {
+    let audit_dir = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let (manifest, findings) = load_audit_directory(&audit_dir)?;
+    let result = evaluate_gate(
+        &manifest,
+        &findings,
+        &GateOptions {
+            fail_on_severity: args.fail_on_severity,
+            fail_on_statuses: args.fail_on_statuses,
+            require_reviewed: args.require_reviewed,
+        },
+    )?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&result)?);
+    } else {
+        print!("{}", render_gate_text(&result));
+    }
+    if result.ok {
+        Ok(EXIT_OK)
+    } else {
+        Ok(EXIT_GATE_FAILED)
+    }
+}
+
+fn run_cryptosec_compare(args: CryptoSecCompareArgs) -> Result<i32, CliError> {
+    let baseline_dir = args.baseline.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve baseline audit directory {}: {error}",
+            args.baseline.display()
+        ))
+    })?;
+    let current_dir = args.current.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve current audit directory {}: {error}",
+            args.current.display()
+        ))
+    })?;
+    if !baseline_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.baseline.display()
+        )));
+    }
+    if !current_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.current.display()
+        )));
+    }
+    let (baseline_manifest, baseline_findings) = load_audit_directory(&baseline_dir)?;
+    let (current_manifest, current_findings) = load_audit_directory(&current_dir)?;
+    let comparison = compare_audits(
+        &baseline_manifest,
+        &baseline_findings,
+        &current_manifest,
+        &current_findings,
+    )?;
+    let rendered = match args.format.as_str() {
+        "json" => format!(
+            "{}
+",
+            serde_json::to_string_pretty(&comparison)?
+        ),
+        "markdown" => render_comparison_markdown(&comparison),
+        other => {
+            return Err(CliError::Usage(format!(
+                "unsupported comparison format {other:?}; use json or markdown"
+            )))
+        }
+    };
+    if let Some(output) = &args.output {
+        write_bytes_file(output, rendered.as_bytes())?;
+        eprintln!(
+            "pcara cryptosec compare: {} new, {} resolved, {} persisting, {} status changed -> {}",
+            comparison.summary.new_findings,
+            comparison.summary.resolved_findings,
+            comparison.summary.persisting_findings,
+            comparison.summary.status_changed,
+            output.display()
+        );
+    } else {
+        print!("{rendered}");
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_decisions(args: CryptoSecDecisionsArgs) -> Result<i32, CliError> {
+    let audit_dir = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let (_manifest, findings) = load_audit_directory(&audit_dir)?;
+    let decisions = export_triage_decisions(&findings)?;
+    let rendered = render_triage_decisions_json(&decisions)?;
+    if let Some(output) = &args.output {
+        write_bytes_file(output, rendered.as_bytes())?;
+        eprintln!(
+            "pcara cryptosec decisions: {} reviewed finding(s) -> {}",
+            decisions.len(),
+            output.display()
+        );
+    } else {
+        print!("{rendered}");
+    }
     Ok(EXIT_OK)
 }
 

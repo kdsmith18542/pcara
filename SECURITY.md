@@ -53,7 +53,10 @@ code, and impact.
   a remote or multi-tenant service. Signing-key files on Unix must not grant
   group/other permission bits (mode `600` recommended/checked on load), and
   trusted-key sets are operator-managed local files, not a PKI or revocation
-  service. Slither/AGPL code is not bundled or linked.
+  service. Gate/comparison/decision-export commands operate only on validated
+  local audit artifacts and produce deterministic policy/diff output (gate
+  policy failure exits 3); `verify-bundle --require-signed` rejects unsigned
+  bundles. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

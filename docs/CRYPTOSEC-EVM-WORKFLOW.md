@@ -1,0 +1,156 @@
+# CryptoSec EVM end-to-end workflow guide
+
+**Date:** 2026-12-16  
+**Module:** `pcara-cryptosec` (optional first-party module around PCARA core)  
+**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md)
+
+This guide shows a local, passive workflow from recorded analyzer output to a
+reviewed, gated, signed report bundle and a retest comparison. It never
+executes repository build scripts, tests, configs or analyzers.
+
+## 1. Record analyzer output externally and import it
+
+Run your pinned analyzer outside PCARA/CryptoSec, then import one or more
+recorded outputs (repeat `--sarif` and/or `--slither-json` as needed):
+
+```sh
+slither . --json slither.json
+cargo run --locked -p pcara-cli -- cryptosec audit . \
+  --slither-json slither.json --slither-version 0.11.5 \
+  --threat-model threat-model.json \
+  --output cryptosec-out --force
+```
+
+`--sarif file.sarif` can be combined with `--slither-json` and repeated; every
+input produces its own analyzer provenance entry. The audit records
+`static-analysis-not-run`, `static-analysis-imported` or
+`static-analysis-partial` honestly, with `audit.json`, `findings.json`,
+`findings.sarif` and `report.md` written deterministically.
+
+## 2. Triage through files or the local loopback review server
+
+File-based triage:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec triage cryptosec-out \
+  --decisions decisions.json
+```
+
+Local interactive review (loopback only, tokenized URL, no external assets):
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec review cryptosec-out \
+  --bind 127.0.0.1 --port 8765
+```
+
+Each decision appends `manual-review` evidence with reviewer, rationale,
+timestamp and evidence references, preserves prior history and static
+`audit_id`, and rebuilds deterministic artifacts. Export the latest decisions
+per finding in the strict triage JSON format:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec decisions cryptosec-out \
+  --output reviewed-decisions.json
+```
+
+Re-applying `reviewed-decisions.json` to the same audit is idempotent.
+
+## 3. Export reports and policy-gate in CI
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec report cryptosec-out \
+  --format html --output cryptosec-report.html
+
+# Passes: no critical-or-higher open finding. Fails policy with exit code 3.
+cargo run --locked -p pcara-cli -- cryptosec gate cryptosec-out \
+  --fail-on-severity critical --json
+```
+
+Gate examples:
+
+```sh
+# Fail on any candidate/needs-review status
+cargo run --locked -p pcara-cli -- cryptosec gate cryptosec-out \
+  --fail-on-status candidate --fail-on-status needs-review
+
+# Require manual-review evidence on every finding
+cargo run --locked -p pcara-cli -- cryptosec gate cryptosec-out --require-reviewed
+```
+
+At least one criterion is required. Exit codes are `0` pass, `3` policy
+failure, `2` usage/policy-definition error, `1` other error. Closed statuses
+ignored by severity checks are `resolved`, `false-positive` and
+`accepted-risk`. Gate results always warn that passing is not a completed
+professional audit.
+
+Reports and the review page show review progress: how many findings have
+`manual-review` evidence and how many do not.
+
+## 4. Sign, bundle and verify
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec keygen \
+  --private-key signing.key --public-key signing.pub --json
+cargo run --locked -p pcara-cli -- cryptosec inspect-key \
+  --public-key signing.pub --json
+cargo run --locked -p pcara-cli -- cryptosec bundle cryptosec-out \
+  --signing-key signing.key --output cryptosec-report.tar.gz
+cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
+  cryptosec-report.tar.gz --public-key signing.pub \
+  --require-signed --json
+```
+
+`--trusted-keys FILE` accepts multiple trusted public keys (one 64-hex key per
+line with `#` comments). `--require-signed` rejects unsigned bundles even
+without a trusted key; to authenticate signer identity, supply `--public-key`
+or `--trusted-keys`. Key IDs are derived `key:sha256:...` fingerprints, not
+certificates.
+
+## 5. Re-audit and compare
+
+After fixes, produce a second audit directory using the same passive import
+process, then compare baseline and current audits:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec compare \
+  baseline-audit current-audit --format json
+
+cargo run --locked -p pcara-cli -- cryptosec compare \
+  baseline-audit current-audit --format markdown \
+  --output retest-comparison.md
+```
+
+The comparison classifies `new`, `resolved`, `persisting` and
+`status_changed` findings using conservative match keys (`rule_id`, primary
+path, symbol ID when present, title, description and occurrence — not
+snapshot-dependent IDs or line numbers). A moved file/line may appear as
+resolved + new rather than being silently equated. The output warns that a diff
+does not prove fixes or establish absence of vulnerabilities.
+
+## 6. Minimal CI smoke sequence
+
+```sh
+set -euo pipefail
+cargo run --quiet --locked -p pcara-cli -- cryptosec audit . \
+  --slither-json slither.json --slither-version 0.11.5 \
+  --output audit-dir --force
+cargo run --quiet --locked -p pcara-cli -- cryptosec gate audit-dir \
+  --fail-on-severity critical --json > /dev/null
+cargo run --quiet --locked -p pcara-cli -- cryptosec decisions audit-dir > /dev/null
+cargo run --quiet --locked -p pcara-cli -- cryptosec compare \
+  audit-dir audit-dir --format json > /dev/null
+cargo run --quiet --locked -p pcara-cli -- cryptosec keygen \
+  --private-key signing.key --public-key signing.pub --force
+cargo run --quiet --locked -p pcara-cli -- cryptosec bundle audit-dir \
+  --signing-key signing.key --output report.tar.gz --force
+cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
+  report.tar.gz --public-key signing.pub --require-signed --json > /dev/null
+```
+
+## Non-claims
+
+All findings remain static-analysis candidates or explicit manual-review
+annotations unless independently verified. Passing a gate, comparing audits,
+signing a bundle or verifying a signature does not make an output a completed
+professional audit, proof of exploitability, or proof of absence of
+vulnerabilities.

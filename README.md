@@ -197,7 +197,8 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 
 ### Optional CryptoSec EVM module (first vertical slice)
 - Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
-- Supports project-specific threat model files (`--threat-model`), human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), and deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`) with derived key IDs, trusted-key sets, offline signature/integrity verification and Unix private-key permission checks.
+- Supports project-specific threat model files (`--threat-model`), repeatable `--sarif`/`--slither-json` imports, human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`) with derived key IDs, trusted-key sets, `--require-signed`, offline signature/integrity verification and Unix private-key permission checks, a CI policy gate (`pcara cryptosec gate`), manual-review decision export (`pcara cryptosec decisions`), and conservative retest diffs (`pcara cryptosec compare`) with JSON/Markdown output.
+- See [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) for the end-to-end local workflow.
 - Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 
 ## Quick Start
@@ -300,6 +301,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
 - [docs/P3-UI-PARITY-MATRIX.md](docs/P3-UI-PARITY-MATRIX.md) — signed FastAPI parity matrix and React UI normalized-contract migration
 - [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md) — optional modular CryptoSec EVM static-audit slice, schema, CLI, fixtures and non-claims
+- [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) — end-to-end audit, review, gate, signed-bundle and retest-comparison workflow
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
 

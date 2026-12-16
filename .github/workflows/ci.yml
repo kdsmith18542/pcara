@@ -79,7 +79,15 @@ jobs:
             --output target/ci-scan/cryptosec-report.tar.gz --force
           cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
             target/ci-scan/cryptosec-report.tar.gz \
-            --public-key target/ci-scan/cryptosec-signing.pub --json > /dev/null
+            --public-key target/ci-scan/cryptosec-signing.pub \
+            --require-signed --json > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- cryptosec gate \
+            target/ci-scan/cryptosec-audit --fail-on-severity critical --json > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- cryptosec decisions \
+            target/ci-scan/cryptosec-audit > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- cryptosec compare \
+            target/ci-scan/cryptosec-audit target/ci-scan/cryptosec-audit \
+            --format json > /dev/null
           cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
             --format jsonl > /dev/null
           cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \

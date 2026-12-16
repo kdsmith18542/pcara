@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 pcara-bridges = { path = "../crates/pcara-bridges" }
+pcara-cryptosec = { path = "../crates/pcara-cryptosec" }
 pcara-export = { path = "../crates/pcara-export" }
 pcara-language = { path = "../crates/pcara-language" }
 pcara-parser-ts = { path = "../crates/pcara-parser-ts" }
@@ -36,6 +37,12 @@ doc = false
 [[bin]]
 name = "validate_json"
 path = "fuzz_targets/validate_json.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "verify_bundle"
+path = "fuzz_targets/verify_bundle.rs"
 test = false
 doc = false
 

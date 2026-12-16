@@ -7,6 +7,8 @@
 //! never executes repository build scripts or tools.
 
 mod bundle;
+mod compare;
+mod gate;
 mod project;
 mod report;
 mod review;
@@ -35,7 +37,14 @@ pub use bundle::{
     BUNDLE_SIGNATURE_DOMAIN, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,
     MAX_BUNDLE_UNCOMPRESSED_BYTES,
 };
+pub use compare::{
+    compare_audits, render_comparison_markdown, AuditComparison, ComparedFinding,
+    ComparisonSummary, PersistingFinding, COMPARISON_VERSION,
+};
 pub use ed25519_dalek::{SigningKey, VerifyingKey};
+pub use gate::{
+    evaluate_gate, render_gate_text, GateOptions, GateResult, GateSummary, GateViolation,
+};
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
 pub use types::{
@@ -116,6 +125,8 @@ pub enum CryptoSecError {
     InvalidThreatModel(String),
     #[error("invalid triage input: {0}")]
     InvalidTriage(String),
+    #[error("invalid gate policy: {0}")]
+    InvalidGate(String),
     #[error("invalid Ed25519 key: {0}")]
     InvalidKey(String),
     #[error("invalid report bundle: {0}")]
@@ -240,7 +251,7 @@ pub struct TriageDecision {
     pub evidence_refs: Vec<String>,
 }
 
-fn valid_finding_status(value: &str) -> bool {
+pub(crate) fn valid_finding_status(value: &str) -> bool {
     matches!(
         value,
         "candidate"
@@ -469,6 +480,91 @@ pub fn load_audit_directory(
     }
     let findings = parse_audit_findings_bytes(&findings_bytes, &manifest)?;
     Ok((manifest, findings))
+}
+
+/// Export the latest manual-review triage decision per finding as a triage
+/// decisions array compatible with `parse_triage_decisions` and `triage`.
+/// Findings without a manual-review triage annotation are omitted.
+pub fn export_triage_decisions(findings: &[Value]) -> Result<Vec<TriageDecision>, CryptoSecError> {
+    let mut decisions = Vec::new();
+    for finding in findings {
+        let Some(triage) = finding
+            .get("extensions")
+            .and_then(|extensions| extensions.get("cryptosec"))
+            .and_then(|cryptosec| cryptosec.get("triage"))
+            .and_then(Value::as_object)
+        else {
+            continue;
+        };
+        let finding_id = finding["finding_id"]
+            .as_str()
+            .ok_or_else(|| CryptoSecError::InvalidTriage("finding_id is missing".to_string()))?
+            .to_string();
+        let status = triage
+            .get("status")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                CryptoSecError::InvalidTriage(format!(
+                    "triage annotation for {finding_id} is missing status"
+                ))
+            })?
+            .to_string();
+        let reviewer = triage
+            .get("reviewer")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                CryptoSecError::InvalidTriage(format!(
+                    "triage annotation for {finding_id} is missing reviewer"
+                ))
+            })?
+            .to_string();
+        let rationale = triage
+            .get("rationale")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                CryptoSecError::InvalidTriage(format!(
+                    "triage annotation for {finding_id} is missing rationale"
+                ))
+            })?
+            .to_string();
+        let reviewed_at = triage
+            .get("reviewed_at")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let mut evidence_refs = Vec::new();
+        if let Some(refs) = triage.get("evidence_refs").and_then(Value::as_array) {
+            for reference in refs {
+                if let Some(reference) = reference.as_str() {
+                    evidence_refs.push(reference.to_string());
+                }
+            }
+        }
+        decisions.push(TriageDecision {
+            finding_id,
+            status,
+            reviewer,
+            rationale,
+            reviewed_at,
+            evidence_refs,
+        });
+    }
+    decisions.sort_by(|left, right| left.finding_id.cmp(&right.finding_id));
+    Ok(decisions)
+}
+
+/// Render exported triage decisions as deterministic `{ "decisions": [...] }`
+/// JSON.
+pub fn render_triage_decisions_json(
+    decisions: &[TriageDecision],
+) -> Result<String, CryptoSecError> {
+    serde_json::to_string_pretty(&json!({ "decisions": decisions }))
+        .map(|text| {
+            format!(
+                "{text}
+"
+            )
+        })
+        .map_err(|error| CryptoSecError::InvalidTriage(error.to_string()))
 }
 
 fn triage_evidence_matches(finding: &Value, decision: &TriageDecision) -> bool {

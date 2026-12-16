@@ -1,13 +1,14 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-15  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles and a local review server implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server and workflow gate/retest tooling implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
-**CLI:** `pcara cryptosec audit <path> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
+**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--json]`
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--require-signed] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
+**Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0` and `cryptosec-bundle.schema.json` `1.0.0`
 **Fixture:** `fixtures/cryptosec-evm-basic/`
 
@@ -147,6 +148,32 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    - The server never executes repository/analyzer code and is not a hosted
      multi-user service; run one writer per audit directory and use an
      authenticated deployment for remote access.
+10. **Supports review/CI workflow operations** (ADR-0017):
+   - **Policy gate** `cryptosec gate <audit-dir>` evaluates `--fail-on-severity
+     LEVEL` (open findings at or above severity; `resolved`/`false-positive`/
+     `accepted-risk` are closed), repeatable `--fail-on-status STATUS`, and
+     `--require-reviewed` (every finding must have `manual-review` evidence).
+     At least one criterion is required; exit `0` pass, `3` policy failure, `2`
+     policy-definition/usage error. JSON/text output includes counts, sorted
+     violations and static-only warnings.
+   - **Retest comparison** `cryptosec compare <baseline> <current>` emits
+     deterministic JSON or Markdown classifying `new`, `resolved`, `persisting`
+     findings and `status_changed` transitions. Matching uses conservative keys
+     (`rule_id`, primary path, symbol ID when present, title, description,
+     occurrence), never snapshot-dependent finding IDs or line numbers alone;
+     moved paths/lines can appear as resolved + new rather than being silently
+     equated.
+   - **Decision export** `cryptosec decisions <audit-dir>` exports the latest
+     manual-review decision per finding as the strict `{ "decisions": [...] }`
+     triage JSON format; re-applying it to the same audit is idempotent.
+   - **Repeatable analyzer inputs** allow multiple `--sarif` and
+     `--slither-json` flags in one audit; each input records separate analyzer
+     provenance and is combined deterministically.
+   - Markdown/HTML reports and the local review page show manual-review
+     progress counts (findings with vs. without `manual-review` evidence).
+   - `verify-bundle --require-signed` rejects unsigned bundles even without an
+     expected/trusted key; trusted-key sets are still needed to authenticate
+     signer identity.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -238,6 +265,33 @@ the embedded signature but warns that signer identity is not authenticated.
 The bundle manifest and verification JSON are contract-validated/deterministic;
 the archive is bounded and never extracted to disk by `verify-bundle`.
 
+Run review policy gates and export/share current manual-review decisions:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec gate cryptosec-out \
+  --fail-on-severity high --json
+cargo run --locked -p pcara-cli -- cryptosec gate cryptosec-out \
+  --require-reviewed
+cargo run --locked -p pcara-cli -- cryptosec decisions cryptosec-out \
+  --output reviewed-decisions.json
+```
+
+Compare a baseline audit with a later re-audit (JSON or Markdown):
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec compare \
+  baseline-audit cryptosec-out --format json
+cargo run --locked -p pcara-cli -- cryptosec compare \
+  baseline-audit cryptosec-out --format markdown \
+  --output retest-comparison.md
+```
+
+Multiple recorded analyzer outputs can be combined in one audit by repeating
+`--sarif` and/or `--slither-json`; `--slither-version` applies to imported
+Slither JSON inputs. See
+[`CRYPTOSEC-EVM-WORKFLOW.md`](CRYPTOSEC-EVM-WORKFLOW.md) for the complete
+end-to-end workflow.
+
 Start the local interactive review server for an audit directory (loopback
 only; open the printed token URL in a local browser; Ctrl-C to stop):
 
@@ -308,7 +362,9 @@ This slice does **not**:
   service (key IDs are local fingerprints, trusted-key files are operator
   managed, and there is no certificate/revocation infrastructure);
 - provide authenticated remote/hosted multi-user review, TLS termination or
-  multi-tenant access control (the local review server is loopback-only).
+  multi-tenant access control (the local review server is loopback-only);
+- prove that audit comparison differences mean a vulnerability is fixed or
+  converted static candidates into confirmed findings.
 
 ## 5. Fixture and verification
 
@@ -329,13 +385,18 @@ and `slither.sarif` inputs.
   key/unsafe path/non-regular/duplicate/oversized archive rejection, keygen
   path/format/permission checks, key IDs, trusted-key sets/file parsing and
   insecure private-key permission rejection.
+- `crates/pcara-cryptosec/tests/workflow.rs` (3 tests): gate severity/status/
+  review criteria and invalid-policy rejection, gate pass/fail and closed-status
+  semantics, new/resolved/persisting/status-change comparison and deterministic
+  Markdown, decisions export idempotent round-trip, report review-progress
+  counts.
 - `crates/pcara-cryptosec/tests/review.rs` (1 test): loopback-only bind refusal,
   tokenized ready URL, redirect, CSP/security headers and fully escaped review
   page, state JSON, report download attachment, Host/Origin/token/content-type
   rejection, body-size limit, successful decision persistence/idempotency, two
   reviewer history entries via shared triage evidence, schema validity and
   clean shutdown.
-- `crates/pcara-cli/tests/golden.rs` (6 CryptoSec end-to-end tests): audit
+- `crates/pcara-cli/tests/golden.rs` (7 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -349,18 +410,21 @@ and `slither.sarif` inputs.
   HTTP API, verifies persisted artifacts and reads back the updated page/report;
   key-management test checks keygen `--json`, `inspect-key`, trusted-keys
   verification/set mismatch/empty/missing errors, combined `--public-key` and
-  Unix insecure-permission refusal.
+  Unix insecure-permission refusal; workflow test checks repeated
+  `--sarif`/`--slither-json` inputs, gate pass/fail/exit-3/invalid policy,
+  decisions export/output-file, require-reviewed gate, compare JSON/Markdown/
+  output-file/invalid format and bundle `--require-signed`.
 - `crates/pcara-export` compatibility fixtures
   `fixtures/contracts-v1/cryptosec-audit.valid.json` and
   `fixtures/contracts-v1/cryptosec-bundle.valid.json` validate the published
   audit and bundle schemas and mutation rejection.
-- Workspace verification after adding key identifiers/trusted-key sets: `cargo fmt --all
+- Workspace verification after adding workflow/CI tooling: `cargo fmt --all
   -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (175 passed, 0 failed), coverage gate
+  `cargo test --workspace --locked` (179 passed, 0 failed), coverage gate
   (`cargo llvm-cov` thresholds pass), `cargo audit` (clean), `cargo deny check`
   (advisories/bans/licenses/sources ok, including BSD-3-Clause for
-  `ed25519-dalek`), fuzz check locked, and `cargo package --workspace
-  --allow-dirty` (all 14 crates verify).
+  `ed25519-dalek`), fuzz check locked (including the `verify_bundle` target),
+  and `cargo package --workspace --allow-dirty` (all 14 crates verify).
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
   (469 results, 58 Solidity files: 45 source/13 test) was imported. The module
@@ -376,7 +440,8 @@ The module now includes project-supplied threat models, a file-based human
 triage/human-review workflow, a loopback-only local interactive review server,
 a self-contained offline HTML/Markdown report with filters/search, and
 deterministic optionally Ed25519-signed report bundles with derived key IDs,
-trusted-key sets and offline verification. Remaining product work includes
+trusted-key sets and offline verification, plus policy gates, decision export
+and conservative retest comparisons. Remaining product work includes
 authenticated remote/hosted multi-user review, Foundry/test metadata collection
 in an explicit isolated worker profile, optional sandboxed analyzer execution,
 external trusted-key distribution/PKI/revocation UX and monetization/licensing

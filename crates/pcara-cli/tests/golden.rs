@@ -1845,6 +1845,15 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
         .expect("verify unsigned bundle with expected key");
     assert_eq!(unsigned_with_key.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&unsigned_with_key.stderr).contains("bundle is unsigned"));
+    let unsigned_required = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&unsigned_bundle)
+        .arg("--require-signed")
+        .output()
+        .expect("verify unsigned bundle with require-signed");
+    assert_eq!(unsigned_required.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&unsigned_required.stderr).contains("unsigned"));
 
     let signed_bundle = temp.path().join("signed.tar.gz");
     let signed = pcara()
@@ -1934,6 +1943,21 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     assert_eq!(
         signed_verification["archive_sha256"],
         pcara_semantic::sha256_hex(&signed_bytes)
+    );
+    let signed_required = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--require-signed")
+        .arg("--json")
+        .output()
+        .expect("verify signed bundle with require-signed");
+    assert!(
+        signed_required.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed_required.stderr)
     );
 
     let embedded_verify = pcara()
@@ -2041,6 +2065,274 @@ fn local_http_request(
         .expect("response status");
     let body = String::from_utf8(raw[split + 4..].to_vec()).expect("response body UTF-8");
     (status, head.to_ascii_lowercase(), body)
+}
+
+#[test]
+fn cryptosec_gate_compare_decisions_and_repeated_inputs_commands_work_end_to_end() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let sarif_fixture = fixture("cryptosec-evm-basic/slither.sarif");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--sarif")
+        .arg(&sarif_fixture)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run audit with repeated analyzer inputs");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&audit.stdout).expect("manifest");
+    assert_eq!(
+        manifest["tools"]["analyzers"]
+            .as_array()
+            .expect("analyzers")
+            .len(),
+        2
+    );
+    assert_eq!(manifest["findings_summary"]["total"], 3);
+    let formats: Vec<&str> = manifest["tools"]["analyzers"]
+        .as_array()
+        .expect("analyzers")
+        .iter()
+        .map(|analyzer| analyzer["format"].as_str().expect("format"))
+        .collect();
+    assert!(formats.contains(&"sarif"));
+    assert!(formats.contains(&"slither-json"));
+
+    let gate_failed = pcara()
+        .arg("cryptosec")
+        .arg("gate")
+        .arg(&audit_dir)
+        .arg("--fail-on-severity")
+        .arg("high")
+        .arg("--json")
+        .output()
+        .expect("gate high");
+    assert_eq!(gate_failed.status.code(), Some(3));
+    let gate_json: serde_json::Value =
+        serde_json::from_slice(&gate_failed.stdout).expect("gate JSON");
+    assert_eq!(gate_json["ok"], false);
+    assert_eq!(gate_json["audit_id"], manifest["audit_id"]);
+    assert!(!gate_json["violations"]
+        .as_array()
+        .expect("violations")
+        .is_empty());
+    assert!(gate_json["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .any(|warning| warning
+            .as_str()
+            .is_some_and(|text| text.contains("not a completed professional audit"))));
+
+    let gate_passed = pcara()
+        .arg("cryptosec")
+        .arg("gate")
+        .arg(&audit_dir)
+        .arg("--fail-on-severity")
+        .arg("critical")
+        .output()
+        .expect("gate critical");
+    assert!(gate_passed.status.success());
+    assert!(String::from_utf8_lossy(&gate_passed.stdout).contains("PASSED"));
+
+    let gate_status = pcara()
+        .arg("cryptosec")
+        .arg("gate")
+        .arg(&audit_dir)
+        .arg("--fail-on-status")
+        .arg("candidate")
+        .arg("--json")
+        .output()
+        .expect("gate status");
+    assert_eq!(gate_status.status.code(), Some(3));
+    let gate_status_json: serde_json::Value =
+        serde_json::from_slice(&gate_status.stdout).expect("gate status JSON");
+    assert_eq!(gate_status_json["summary"]["violations"], 3);
+
+    let gate_invalid = pcara()
+        .arg("cryptosec")
+        .arg("gate")
+        .arg(&audit_dir)
+        .output()
+        .expect("gate without criteria");
+    assert_eq!(gate_invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&gate_invalid.stderr).contains("at least one criterion"));
+
+    let empty_decisions = pcara()
+        .arg("cryptosec")
+        .arg("decisions")
+        .arg(&audit_dir)
+        .output()
+        .expect("empty decisions export");
+    assert!(empty_decisions.status.success());
+    let empty_decisions_json: serde_json::Value =
+        serde_json::from_slice(&empty_decisions.stdout).expect("empty decisions JSON");
+    assert!(empty_decisions_json["decisions"]
+        .as_array()
+        .expect("decisions")
+        .is_empty());
+
+    let baseline_dir = temp.path().join("baseline");
+    fs::create_dir(&baseline_dir).expect("baseline dir");
+    for name in ["audit.json", "findings.json", "findings.sarif", "report.md"] {
+        fs::copy(audit_dir.join(name), baseline_dir.join(name)).expect("copy baseline artifact");
+    }
+
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let reentrancy_id = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+    let decisions_path = temp.path().join("triage-decisions.json");
+    fs::write(
+        &decisions_path,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "decisions": [{
+                "finding_id": reentrancy_id,
+                "status": "needs-review",
+                "reviewer": "workflow-reviewer",
+                "rationale": "Confirm ordering with regression test.",
+                "evidence_refs": ["tests/Vault.reentrancy.t.sol"]
+            }]
+        }))
+        .expect("serialize decisions"),
+    )
+    .expect("write decisions");
+    let triage = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&decisions_path)
+        .arg("--json")
+        .output()
+        .expect("run triage");
+    assert!(
+        triage.status.success(),
+        "{}",
+        String::from_utf8_lossy(&triage.stderr)
+    );
+
+    let exported = pcara()
+        .arg("cryptosec")
+        .arg("decisions")
+        .arg(&audit_dir)
+        .output()
+        .expect("export decisions");
+    assert!(exported.status.success());
+    let exported_json: serde_json::Value =
+        serde_json::from_slice(&exported.stdout).expect("exported decisions JSON");
+    let exported_decisions = exported_json["decisions"].as_array().expect("decisions");
+    assert_eq!(exported_decisions.len(), 1);
+    assert_eq!(exported_decisions[0]["finding_id"], reentrancy_id);
+    assert_eq!(exported_decisions[0]["reviewer"], "workflow-reviewer");
+    assert_eq!(exported_decisions[0]["status"], "needs-review");
+    let decisions_output = temp.path().join("exported-decisions.json");
+    let exported_file = pcara()
+        .arg("cryptosec")
+        .arg("decisions")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&decisions_output)
+        .output()
+        .expect("export decisions file");
+    assert!(exported_file.status.success());
+    assert_eq!(
+        fs::read(&decisions_output).expect("decisions file"),
+        exported.stdout
+    );
+
+    let review_required = pcara()
+        .arg("cryptosec")
+        .arg("gate")
+        .arg(&audit_dir)
+        .arg("--require-reviewed")
+        .arg("--json")
+        .output()
+        .expect("gate require reviewed");
+    assert_eq!(review_required.status.code(), Some(3));
+    let review_gate: serde_json::Value =
+        serde_json::from_slice(&review_required.stdout).expect("review gate JSON");
+    assert_eq!(review_gate["summary"]["reviewed_findings"], 1);
+    assert_eq!(review_gate["summary"]["unreviewed_findings"], 2);
+    assert_eq!(review_gate["summary"]["violations"], 2);
+
+    let comparison = pcara()
+        .arg("cryptosec")
+        .arg("compare")
+        .arg(&baseline_dir)
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("json")
+        .output()
+        .expect("compare audits");
+    assert!(
+        comparison.status.success(),
+        "{}",
+        String::from_utf8_lossy(&comparison.stderr)
+    );
+    let comparison_json: serde_json::Value =
+        serde_json::from_slice(&comparison.stdout).expect("comparison JSON");
+    assert_eq!(comparison_json["summary"]["persisting_findings"], 3);
+    assert_eq!(comparison_json["summary"]["new_findings"], 0);
+    assert_eq!(comparison_json["summary"]["resolved_findings"], 0);
+    assert_eq!(comparison_json["summary"]["status_changed"], 1);
+    assert!(comparison_json["persisting_findings"]
+        .as_array()
+        .expect("persisting")
+        .iter()
+        .any(|entry| entry["status_changed"] == true));
+
+    let markdown_path = temp.path().join("comparison.md");
+    let comparison_markdown = pcara()
+        .arg("cryptosec")
+        .arg("compare")
+        .arg(&baseline_dir)
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("markdown")
+        .arg("--output")
+        .arg(&markdown_path)
+        .output()
+        .expect("compare markdown");
+    assert!(comparison_markdown.status.success());
+    let markdown = fs::read_to_string(&markdown_path).expect("comparison markdown");
+    assert!(markdown.starts_with("# CryptoSec retest comparison"));
+    assert!(markdown.contains("status `candidate` → `needs-review`"));
+    assert!(String::from_utf8_lossy(&comparison_markdown.stderr).contains("persisting"));
+    let invalid_format = pcara()
+        .arg("cryptosec")
+        .arg("compare")
+        .arg(&baseline_dir)
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("html")
+        .output()
+        .expect("compare invalid format");
+    assert_eq!(invalid_format.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&invalid_format.stderr).contains("unsupported comparison format")
+    );
 }
 
 #[test]

@@ -321,6 +321,7 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
 
     let _ = writeln!(out, "## Findings summary");
     let _ = writeln!(out);
+    let (reviewed_findings, unreviewed_findings) = review_progress(findings);
     let _ = writeln!(out, "| Metric | Count |");
     let _ = writeln!(out, "|---|---:|");
     let _ = writeln!(out, "| Total | {} |", manifest.findings_summary.total);
@@ -333,6 +334,11 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
         out,
         "| Validated | {} |",
         manifest.findings_summary.validated_count
+    );
+    let _ = writeln!(out, "| With manual-review evidence | {reviewed_findings} |");
+    let _ = writeln!(
+        out,
+        "| Without manual-review evidence | {unreviewed_findings} |"
     );
     let _ = writeln!(out);
     let _ = writeln!(out, "| Severity | Count |");
@@ -537,6 +543,24 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
         manifest.producer.version
     );
     out
+}
+
+pub(crate) fn review_progress(findings: &[Value]) -> (u64, u64) {
+    let reviewed = findings
+        .iter()
+        .filter(|finding| {
+            finding
+                .get("evidence")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|evidence| {
+                    evidence.get("kind").and_then(Value::as_str) == Some("manual-review")
+                })
+        })
+        .count() as u64;
+    let total = findings.len() as u64;
+    (reviewed, total.saturating_sub(reviewed))
 }
 
 pub(crate) fn html_escape(value: &str) -> String {
@@ -1088,6 +1112,13 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
         );
     }
     out.push_str("</tbody></table>\n<p class=\"muted\">No automated build, test, fuzz, symbolic execution, fork simulation, exploit reproduction or line-coverage measurement was performed by this module.</p>\n</div>\n");
+
+    let (reviewed_findings, unreviewed_findings) = review_progress(findings);
+    let _ = writeln!(
+        out,
+        "<h2>Review progress</h2>\n<div class=\"card\"><p><strong>{reviewed_findings}</strong> of <strong>{}</strong> finding(s) have <code>manual-review</code> evidence; <strong>{unreviewed_findings}</strong> have no manual-review evidence recorded.</p></div>",
+        findings.len()
+    );
 
     out.push_str("<h2>Findings summary</h2>\n<div class=\"card\">\n<table><thead><tr><th>Severity</th><th>Count</th></tr></thead><tbody>\n");
     for (severity, count) in &manifest.findings_summary.by_severity {
