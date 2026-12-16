@@ -15,6 +15,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0011](ADR-0011-cryptosec-language-order.md) | CryptoSec scope and next languages: Rust, then Solidity | Proposed |
 | [ADR-0012](ADR-0012-cargo-packages-in-snapshot.md) | Cargo packages in the snapshot (schema 0.2.0) | Proposed |
 | [ADR-0013](ADR-0013-cryptosec-module.md) | Modular CryptoSec EVM static-audit module boundary | Accepted for first slice — 2026-12-15 |
+| [ADR-0014](ADR-0014-cryptosec-signed-bundles.md) | Deterministic signed CryptoSec report bundles | Accepted — 2026-12-15 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

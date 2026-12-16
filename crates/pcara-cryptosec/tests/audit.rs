@@ -1,15 +1,27 @@
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
+use flate2::{Compression, GzBuilder};
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
-    apply_triage, build_audit, build_audit_with_options, load_audit_directory, parse_threat_model,
-    parse_triage_decisions, render_html, render_markdown, write_audit, AnalyzerInput, AuditOptions,
-    AuditStatus, CryptoSecError, InputFormat,
+    apply_triage, build_audit, build_audit_with_options, build_bundle, generate_keypair_files,
+    load_audit_directory, load_public_key_file, load_signing_key_file, parse_public_key_bytes,
+    parse_public_key_hex, parse_signing_key_bytes, parse_signing_key_hex, parse_threat_model,
+    parse_triage_decisions, render_html, render_markdown, verify_bundle_bytes, verify_bundle_file,
+    write_audit, write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    InputFormat, BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, MAX_BUNDLE_COMPRESSED_BYTES,
+    MAX_BUNDLE_ENTRY_BYTES,
 };
-use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, FINDING_SCHEMA};
+use pcara_export::{
+    schema_errors, CRYPTOSEC_AUDIT_SCHEMA, CRYPTOSEC_BUNDLE_SCHEMA, FINDING_SCHEMA,
+};
 use pcara_semantic::sha256_hex;
 use serde_json::{json, Value};
+use tar::{EntryType, Header};
 
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -916,4 +928,584 @@ fn html_report_is_self_contained_escaped_and_deterministic() {
         render_markdown(&triaged.manifest, &triaged_findings),
         triaged.report_markdown
     );
+}
+
+struct ExtractedBundle {
+    order: Vec<String>,
+    entries: BTreeMap<String, Vec<u8>>,
+    metadata: BTreeMap<String, (u32, u64, u64, u64, EntryType)>,
+}
+
+fn build_fixture_audit_dir(parent: &Path) -> PathBuf {
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan_fixture("cryptosec-evm-basic");
+    let product = build_audit(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[AnalyzerInput::slither_json(
+            "slither.json",
+            fixture_bytes("cryptosec-evm-basic/slither.json"),
+            Some("0.11.5".to_string()),
+        )],
+    )
+    .expect("fixture audit builds");
+    let audit_dir = parent.join("audit");
+    write_audit(&audit_dir, &product, true).expect("fixture audit writes");
+    audit_dir
+}
+
+fn extract_bundle(bytes: &[u8]) -> ExtractedBundle {
+    let mut archive = tar::Archive::new(GzDecoder::new(bytes));
+    let mut order = Vec::new();
+    let mut entries = BTreeMap::new();
+    let mut metadata = BTreeMap::new();
+    for entry in archive.entries().expect("tar entries") {
+        let mut entry = entry.expect("tar entry");
+        let path = entry
+            .path()
+            .expect("tar path")
+            .to_string_lossy()
+            .to_string();
+        let header = entry.header();
+        let meta = (
+            header.mode().expect("mode"),
+            header.uid().expect("uid"),
+            header.gid().expect("gid"),
+            header.mtime().expect("mtime"),
+            header.entry_type(),
+        );
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).expect("entry data");
+        order.push(path.clone());
+        entries.insert(path.clone(), data);
+        metadata.insert(path, meta);
+    }
+    ExtractedBundle {
+        order,
+        entries,
+        metadata,
+    }
+}
+
+fn gzip_deterministic(tar_bytes: &[u8]) -> Vec<u8> {
+    let encoder = GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(Vec::new(), Compression::new(6));
+    let mut encoder: GzEncoder<Vec<u8>> = encoder;
+    encoder.write_all(tar_bytes).expect("gzip write");
+    encoder.finish().expect("gzip finish")
+}
+
+fn raw_tar_entry(name: &str, data: &[u8], entry_type: EntryType) -> Vec<u8> {
+    let mut header = Header::new_gnu();
+    header.set_entry_type(entry_type);
+    header.set_size(data.len() as u64);
+    header.set_mode(0o644);
+    header.set_uid(0);
+    header.set_gid(0);
+    header.set_mtime(0);
+    let name_bytes = name.as_bytes();
+    assert!(name_bytes.len() <= 100);
+    header.as_mut_bytes()[..name_bytes.len()].copy_from_slice(name_bytes);
+    header.set_cksum();
+    let mut block = header.as_bytes().to_vec();
+    block.extend_from_slice(data);
+    let padding = (512 - (data.len() % 512)) % 512;
+    block.resize(block.len() + padding, 0);
+    block
+}
+
+fn tar_gz_entries(entries: &[(&str, &[u8], EntryType)]) -> Vec<u8> {
+    let mut tar_bytes = Vec::new();
+    for &(name, data, entry_type) in entries {
+        tar_bytes.extend(raw_tar_entry(name, data, entry_type));
+    }
+    tar_bytes.extend_from_slice(&[0u8; 1024]);
+    gzip_deterministic(&tar_bytes)
+}
+
+fn repack_entries(entries: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+    let mut tar_bytes = Vec::new();
+    for (name, data) in entries {
+        tar_bytes.extend(raw_tar_entry(name, data, EntryType::Regular));
+    }
+    tar_bytes.extend_from_slice(&[0u8; 1024]);
+    gzip_deterministic(&tar_bytes)
+}
+
+fn artifact_names() -> Vec<String> {
+    BUNDLE_ARTIFACT_FILES
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect()
+}
+
+#[test]
+fn builds_and_verifies_deterministic_signed_report_bundle() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let audit_dir = build_fixture_audit_dir(temp.path());
+    let (audit, findings) = load_audit_directory(&audit_dir).expect("valid audit");
+    let private_path = temp.path().join("keys/signing.key");
+    let public_path = temp.path().join("keys/signing.pub");
+    let generated = generate_keypair_files(&private_path, &public_path, false).expect("keygen");
+    assert_eq!(generated.public_key.len(), 64);
+    assert!(generated
+        .public_key
+        .chars()
+        .all(|character| character.is_ascii_hexdigit()));
+    assert_eq!(generated.private_key_path, private_path);
+    assert_eq!(generated.public_key_path, public_path);
+
+    let private_text = fs::read_to_string(&private_path).expect("private key file");
+    assert_eq!(private_text.len(), 65);
+    assert!(private_text.ends_with('\n'));
+    assert_eq!(private_text.trim().len(), 64);
+    assert_ne!(private_text.trim(), generated.public_key);
+    let public_text = fs::read_to_string(&public_path).expect("public key file");
+    assert_eq!(public_text, format!("{}\n", generated.public_key));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&private_path)
+            .expect("private metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    let signing_key = load_signing_key_file(&private_path).expect("load signing key");
+    let verifying_key = load_public_key_file(&public_path).expect("load public key");
+    assert_eq!(hex::encode(verifying_key.to_bytes()), generated.public_key);
+    assert_eq!(
+        hex::encode(
+            parse_signing_key_hex(private_text.trim())
+                .expect("parse signing key")
+                .verifying_key()
+                .to_bytes()
+        ),
+        generated.public_key
+    );
+    assert_eq!(
+        parse_public_key_hex(public_text.trim()).expect("parse public key"),
+        verifying_key
+    );
+
+    let signed_first = build_bundle(&audit_dir, Some(&signing_key)).expect("signed bundle");
+    let signed_second = build_bundle(&audit_dir, Some(&signing_key)).expect("signed bundle 2");
+    assert_eq!(signed_first.archive, signed_second.archive);
+    assert_eq!(signed_first.manifest_json, signed_second.manifest_json);
+    let unsigned = build_bundle(&audit_dir, None).expect("unsigned bundle");
+    assert_eq!(unsigned.manifest.bundle_id, signed_first.manifest.bundle_id);
+    assert_ne!(unsigned.archive, signed_first.archive);
+    assert!(unsigned.manifest.signature.is_none());
+
+    for product in [&signed_first, &unsigned] {
+        let value: Value = serde_json::from_str(&product.manifest_json).expect("manifest JSON");
+        let errors =
+            schema_errors(CRYPTOSEC_BUNDLE_SCHEMA, &value).expect("bundle schema compiles");
+        assert!(errors.is_empty(), "invalid bundle manifest: {errors:?}");
+    }
+    let manifest_value: Value =
+        serde_json::from_str(&signed_first.manifest_json).expect("bundle JSON");
+    assert_eq!(manifest_value["schema_version"], BUNDLE_SCHEMA_VERSION);
+    assert_eq!(manifest_value["audit_id"], audit.audit_id);
+    assert_eq!(manifest_value["snapshot_id"], audit.snapshot_id);
+    assert_eq!(manifest_value["bundle_id"], signed_first.manifest.bundle_id);
+    assert_eq!(manifest_value["signature"]["algorithm"], "ed25519");
+    assert_eq!(
+        manifest_value["signature"]["public_key"],
+        generated.public_key
+    );
+    assert_eq!(
+        manifest_value["signature"]["signature"]
+            .as_str()
+            .expect("signature hex")
+            .len(),
+        128
+    );
+    assert_eq!(
+        signed_first
+            .manifest
+            .files
+            .iter()
+            .map(|file| file.path.clone())
+            .collect::<Vec<_>>(),
+        artifact_names()
+    );
+    assert!(manifest_value["signature"].is_object());
+    let unsigned_value: Value = serde_json::from_str(&unsigned.manifest_json).expect("unsigned");
+    assert!(unsigned_value["signature"].is_null());
+
+    let extracted = extract_bundle(&signed_first.archive);
+    assert_eq!(
+        extracted.order,
+        vec![
+            "audit.json",
+            "bundle.json",
+            "findings.json",
+            "findings.sarif",
+            "report.html",
+            "report.md"
+        ]
+    );
+    for name in &extracted.order {
+        let metadata = &extracted.metadata[name];
+        assert_eq!(metadata.0, 0o644);
+        assert_eq!(metadata.1, 0);
+        assert_eq!(metadata.2, 0);
+        assert_eq!(metadata.3, 0);
+        assert_eq!(metadata.4, EntryType::Regular);
+    }
+    assert_eq!(
+        extracted.entries["bundle.json"].as_slice(),
+        signed_first.manifest_json.as_bytes()
+    );
+    assert_eq!(
+        extracted.entries["audit.json"],
+        fs::read(audit_dir.join("audit.json")).expect("audit.json")
+    );
+    assert_eq!(
+        extracted.entries["findings.json"],
+        fs::read(audit_dir.join("findings.json")).expect("findings.json")
+    );
+    assert_eq!(
+        extracted.entries["findings.sarif"],
+        fs::read(audit_dir.join("findings.sarif")).expect("findings.sarif")
+    );
+    assert_eq!(
+        extracted.entries["report.md"],
+        fs::read(audit_dir.join("report.md")).expect("report.md")
+    );
+    let report_html =
+        String::from_utf8(extracted.entries["report.html"].clone()).expect("report.html UTF-8");
+    assert!(report_html.starts_with("<!DOCTYPE html>"));
+    assert!(report_html.contains("Content-Security-Policy"));
+    assert!(report_html.contains("Static-analysis warning:"));
+    assert!(report_html.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
+    assert_eq!(report_html, render_html(&audit, &findings));
+    for file in &signed_first.manifest.files {
+        let data = &extracted.entries[&file.path];
+        assert_eq!(file.size_bytes, data.len() as u64);
+        assert_eq!(file.sha256, sha256_hex(data));
+    }
+
+    let verification = verify_bundle_bytes(&signed_first.archive, Some(&verifying_key))
+        .expect("signed bundle verifies");
+    assert_eq!(verification.schema_version, BUNDLE_SCHEMA_VERSION);
+    assert_eq!(verification.bundle_id, signed_first.manifest.bundle_id);
+    assert_eq!(verification.audit_id, audit.audit_id);
+    assert_eq!(verification.snapshot_id, audit.snapshot_id);
+    assert_eq!(
+        verification.archive_sha256,
+        sha256_hex(&signed_first.archive)
+    );
+    assert_eq!(verification.files, artifact_names());
+    assert!(verification.signed);
+    assert!(verification.signature_verified);
+    assert_eq!(
+        verification.public_key.as_deref(),
+        Some(generated.public_key.as_str())
+    );
+    assert!(verification.trusted_public_key);
+    assert!(verification.warnings.is_empty());
+
+    let embedded = verify_bundle_bytes(&signed_first.archive, None).expect("embedded key verify");
+    assert!(embedded.signed);
+    assert!(embedded.signature_verified);
+    assert!(!embedded.trusted_public_key);
+    assert_eq!(embedded.public_key, verification.public_key);
+    assert!(!embedded.warnings.is_empty());
+
+    let unsigned_verification =
+        verify_bundle_bytes(&unsigned.archive, None).expect("unsigned bundle verifies");
+    assert_eq!(
+        unsigned_verification.bundle_id,
+        signed_first.manifest.bundle_id
+    );
+    assert!(!unsigned_verification.signed);
+    assert!(!unsigned_verification.signature_verified);
+    assert!(!unsigned_verification.trusted_public_key);
+    assert!(unsigned_verification.public_key.is_none());
+    assert!(!unsigned_verification.warnings.is_empty());
+    assert!(matches!(
+        verify_bundle_bytes(&unsigned.archive, Some(&verifying_key)),
+        Err(CryptoSecError::InvalidSignature(_))
+    ));
+
+    let bundle_path = temp.path().join("report-bundle.tar.gz");
+    write_bundle_file(&bundle_path, &signed_first, false).expect("write bundle");
+    assert_eq!(
+        fs::read(&bundle_path).expect("bundle bytes"),
+        signed_first.archive
+    );
+    assert!(matches!(
+        write_bundle_file(&bundle_path, &signed_first, false),
+        Err(CryptoSecError::OutputFileExists(_))
+    ));
+    write_bundle_file(&bundle_path, &signed_first, true).expect("force write bundle");
+    let from_file = verify_bundle_file(&bundle_path, Some(&verifying_key)).expect("verify file");
+    assert_eq!(from_file, verification);
+}
+
+#[test]
+fn rejects_tampered_bad_manifest_and_unsafe_report_bundles() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let audit_dir = build_fixture_audit_dir(temp.path());
+    let private_path = temp.path().join("signing.key");
+    let public_path = temp.path().join("signing.pub");
+    generate_keypair_files(&private_path, &public_path, false).expect("keygen");
+    let signing_key = load_signing_key_file(&private_path).expect("signing key");
+    let verifying_key = load_public_key_file(&public_path).expect("verifying key");
+    let other_private = temp.path().join("other.key");
+    let other_public = temp.path().join("other.pub");
+    generate_keypair_files(&other_private, &other_public, false).expect("other keygen");
+    let other_verifying = load_public_key_file(&other_public).expect("other verifying key");
+
+    let product = build_bundle(&audit_dir, Some(&signing_key)).expect("signed bundle");
+    let wrong_key = verify_bundle_bytes(&product.archive, Some(&other_verifying))
+        .expect_err("wrong public key must fail");
+    assert!(matches!(wrong_key, CryptoSecError::InvalidSignature(_)));
+    assert!(wrong_key
+        .to_string()
+        .contains("does not match expected public key"));
+
+    let mut corrupted = product.archive.clone();
+    let midpoint = corrupted.len() / 2;
+    corrupted[midpoint] ^= 0xff;
+    assert!(matches!(
+        verify_bundle_bytes(&corrupted, None),
+        Err(CryptoSecError::InvalidBundle(_))
+    ));
+    assert!(matches!(
+        verify_bundle_bytes(b"not a gzip archive", None),
+        Err(CryptoSecError::InvalidBundle(_))
+    ));
+    let oversized = vec![0u8; MAX_BUNDLE_COMPRESSED_BYTES + 1];
+    assert!(matches!(
+        verify_bundle_bytes(&oversized, None),
+        Err(CryptoSecError::InvalidBundle(_))
+    ));
+    let oversized_path = temp.path().join("oversized.tar.gz");
+    fs::write(&oversized_path, &oversized).expect("write oversized");
+    assert!(matches!(
+        verify_bundle_file(&oversized_path, None),
+        Err(CryptoSecError::InvalidBundle(_))
+    ));
+
+    let base = extract_bundle(&product.archive);
+    let mut tampered_files = base.entries.clone();
+    tampered_files.insert("findings.json".to_string(), b"[]\n".to_vec());
+    let tampered_error = verify_bundle_bytes(&repack_entries(&tampered_files), None)
+        .expect_err("tampered findings must fail");
+    assert!(matches!(tampered_error, CryptoSecError::InvalidBundle(_)));
+    let message = tampered_error.to_string();
+    assert!(message.contains("findings.json"));
+    assert!(message.contains("does not match") || message.contains("size does not match"));
+
+    let mut tampered_manifest: Value =
+        serde_json::from_slice(base.entries["bundle.json"].as_slice()).expect("manifest");
+    tampered_manifest["audit_id"] = json!(format!("audit:sha256:{}", "0".repeat(64)));
+    let mut tampered_manifest_files = base.entries.clone();
+    tampered_manifest_files.insert(
+        "bundle.json".to_string(),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&tampered_manifest).expect("manifest pretty")
+        )
+        .into_bytes(),
+    );
+    let bundle_id_error = verify_bundle_bytes(&repack_entries(&tampered_manifest_files), None)
+        .expect_err("tampered bundle_id must fail");
+    assert!(matches!(bundle_id_error, CryptoSecError::InvalidBundle(_)));
+    assert!(bundle_id_error.to_string().contains("bundle_id mismatch"));
+
+    let mut tampered_signature: Value =
+        serde_json::from_slice(base.entries["bundle.json"].as_slice()).expect("manifest");
+    let signature_hex = tampered_signature["signature"]["signature"]
+        .as_str()
+        .expect("signature")
+        .to_string();
+    let mut signature_chars: Vec<char> = signature_hex.chars().collect();
+    signature_chars[0] = if signature_chars[0] == '0' { '1' } else { '0' };
+    tampered_signature["signature"]["signature"] =
+        json!(signature_chars.into_iter().collect::<String>());
+    let mut tampered_signature_files = base.entries.clone();
+    tampered_signature_files.insert(
+        "bundle.json".to_string(),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&tampered_signature).expect("manifest pretty")
+        )
+        .into_bytes(),
+    );
+    let signature_error = verify_bundle_bytes(
+        &repack_entries(&tampered_signature_files),
+        Some(&verifying_key),
+    )
+    .expect_err("tampered signature must fail");
+    assert!(matches!(
+        signature_error,
+        CryptoSecError::InvalidSignature(_)
+    ));
+
+    let mut missing_report = base.entries.clone();
+    missing_report.remove("report.html");
+    let missing_error = verify_bundle_bytes(&repack_entries(&missing_report), None)
+        .expect_err("missing report must fail");
+    assert!(matches!(missing_error, CryptoSecError::InvalidBundle(_)));
+    assert!(missing_error.to_string().contains("report.html"));
+
+    let unsafe_archive = tar_gz_entries(&[("../evil", b"x", EntryType::Regular)]);
+    let unsafe_error =
+        verify_bundle_bytes(&unsafe_archive, None).expect_err("path traversal must fail");
+    assert!(matches!(unsafe_error, CryptoSecError::InvalidBundle(_)));
+    assert!(unsafe_error
+        .to_string()
+        .contains("unsafe or unexpected path"));
+
+    let symlink_archive = tar_gz_entries(&[("audit.json", b"", EntryType::Symlink)]);
+    let symlink_error =
+        verify_bundle_bytes(&symlink_archive, None).expect_err("symlink entry must fail");
+    assert!(matches!(symlink_error, CryptoSecError::InvalidBundle(_)));
+    assert!(symlink_error.to_string().contains("not a regular file"));
+
+    let duplicate_archive = tar_gz_entries(&[
+        ("audit.json", b"a", EntryType::Regular),
+        ("audit.json", b"b", EntryType::Regular),
+    ]);
+    let duplicate_error =
+        verify_bundle_bytes(&duplicate_archive, None).expect_err("duplicate path must fail");
+    assert!(matches!(duplicate_error, CryptoSecError::InvalidBundle(_)));
+    assert!(duplicate_error.to_string().contains("duplicate path"));
+
+    let mut header = Header::new_gnu();
+    header.set_entry_type(EntryType::Regular);
+    header.set_size(MAX_BUNDLE_ENTRY_BYTES + 1);
+    header.set_mode(0o644);
+    header.set_uid(0);
+    header.set_gid(0);
+    header.set_mtime(0);
+    header.as_mut_bytes()[..10].copy_from_slice(b"audit.json");
+    header.set_cksum();
+    let mut huge_tar = header.as_bytes().to_vec();
+    huge_tar.extend_from_slice(&[0u8; 1024]);
+    let huge_entry_error = verify_bundle_bytes(&gzip_deterministic(&huge_tar), None)
+        .expect_err("oversized tar entry must fail");
+    assert!(matches!(huge_entry_error, CryptoSecError::InvalidBundle(_)));
+    assert!(huge_entry_error
+        .to_string()
+        .contains("exceeds maximum size"));
+
+    let directory_bundle = temp.path().join("bundle-directory");
+    fs::create_dir(&directory_bundle).expect("dir");
+    assert!(matches!(
+        write_bundle_file(&directory_bundle, &product, true),
+        Err(CryptoSecError::OutputIsDirectory(_))
+    ));
+
+    let tampered_audit = temp.path().join("tampered-audit");
+    fs::create_dir(&tampered_audit).expect("tampered audit dir");
+    for name in ["audit.json", "findings.json", "findings.sarif", "report.md"] {
+        fs::copy(audit_dir.join(name), tampered_audit.join(name)).expect("copy audit artifact");
+    }
+    fs::write(tampered_audit.join("report.md"), "tampered report\n").expect("tamper report");
+    let audit_error = build_bundle(&tampered_audit, None).expect_err("tampered report must fail");
+    assert!(matches!(audit_error, CryptoSecError::InvalidAudit(_)));
+    assert!(audit_error.to_string().contains("report.md"));
+}
+
+#[test]
+fn keygen_validates_paths_keys_and_permissions() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let same_path = temp.path().join("same.key");
+    let same_error =
+        generate_keypair_files(&same_path, &same_path, false).expect_err("same key path must fail");
+    assert!(matches!(same_error, CryptoSecError::InvalidKey(_)));
+    assert!(!same_path.exists());
+
+    let existing_private = temp.path().join("existing.key");
+    fs::write(&existing_private, "keep").expect("existing key");
+    let public_path = temp.path().join("new.pub");
+    let existing_error = generate_keypair_files(&existing_private, &public_path, false)
+        .expect_err("existing key must not be overwritten");
+    assert!(matches!(
+        existing_error,
+        CryptoSecError::OutputFileExists(_)
+    ));
+    assert_eq!(
+        fs::read_to_string(&existing_private).expect("existing"),
+        "keep"
+    );
+    assert!(!public_path.exists());
+
+    let key_directory = temp.path().join("key-dir");
+    fs::create_dir(&key_directory).expect("key dir");
+    assert!(matches!(
+        generate_keypair_files(&key_directory, &public_path, true),
+        Err(CryptoSecError::OutputIsDirectory(_))
+    ));
+
+    let generated =
+        generate_keypair_files(&existing_private, &public_path, true).expect("force overwrite");
+    assert_ne!(
+        fs::read_to_string(&existing_private).expect("new key"),
+        "keep"
+    );
+    assert_eq!(
+        fs::read_to_string(&public_path).expect("public"),
+        format!("{}\n", generated.public_key)
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&existing_private)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    assert!(matches!(
+        parse_signing_key_hex("abcd"),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_signing_key_hex(&"g".repeat(64)),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_public_key_hex("not-a-key"),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_signing_key_bytes(&[0xff, 0xfe]),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        parse_public_key_bytes(&[0xff, 0xfe]),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    let bad_key_file = temp.path().join("bad.key");
+    fs::write(&bad_key_file, "not-a-key").expect("bad key");
+    assert!(matches!(
+        load_signing_key_file(&bad_key_file),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        load_public_key_file(&bad_key_file),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
+    assert!(matches!(
+        load_signing_key_file(&temp.path().join("missing.key")),
+        Err(CryptoSecError::Io { .. })
+    ));
+    let oversized_key_file = temp.path().join("huge.key");
+    fs::write(&oversized_key_file, vec![b'a'; 5000]).expect("oversized key");
+    assert!(matches!(
+        load_public_key_file(&oversized_key_file),
+        Err(CryptoSecError::InvalidKey(_))
+    ));
 }

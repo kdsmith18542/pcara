@@ -1,12 +1,13 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-15  
-**Status:** First vertical slice implemented and verified; optional first-party module around PCARA core  
+**Status:** First vertical slice plus threat model, triage, offline reports and signed report bundles implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0`  
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--json]`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0` and `cryptosec-bundle.schema.json` `1.0.0`
 **Fixture:** `fixtures/cryptosec-evm-basic/`
 
 ## 1. Modular boundary
@@ -87,6 +88,35 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    coverage/limitations context and manual-review evidence, and HTML-escapes all
    manifest/finding text. Report files are not self-hashed inside themselves;
    the report SHA-256 is in `audit.json`.
+8. **Builds and verifies signed/exportable report bundles** (ADR-0014):
+   - `cryptosec keygen` creates an Ed25519 keypair; files contain 64 hex
+     characters each, and the private key file is written with mode `0600` on
+     Unix and never logged.
+   - `cryptosec bundle <audit-dir> --output report.tar.gz [--signing-key FILE]`
+     validates the audit directory, verifies the stored `findings.sarif` and
+     `report.md` digests against `audit.json`, renders `report.html`
+     deterministically and writes a bounded deterministic `.tar.gz` containing
+     exactly `audit.json`, `findings.json`, `findings.sarif`, `report.html`,
+     `report.md` and `bundle.json`.
+   - `bundle.json` is validated against `cryptosec-bundle.schema.json` `1.0.0`.
+     Its `bundle_id` (`bundle:sha256:...`) commits to the schema version,
+     producer identity, `audit_id`, `snapshot_id` and the ordered list of
+     artifact paths, SHA-256 digests and sizes. The optional Ed25519 signature
+     signs the domain-separated message `cryptosec-bundle-v1\n{bundle_id}`
+     (the signature itself is not part of `bundle_id`).
+   - `cryptosec verify-bundle <bundle> [--public-key FILE] [--json]` checks the
+     archive safety/size bounds (64 MiB compressed, 256 MiB uncompressed,
+     128 MiB per entry, at most 16 entries, regular files only, exact expected
+     paths, no duplicates/traversal), manifest schema, file digests/sizes,
+     bundled audit/findings consistency, recomputed `bundle_id` and signature.
+     Unsigned bundles verify with an explicit warning; supplying an expected
+     public key requires a signed bundle whose embedded key matches and
+     verifies. Without an expected key a valid signature only proves internal
+     consistency with the embedded key and emits a warning that signer identity
+     is not authenticated.
+   - Identical audit inputs and signing key produce byte-identical bundles
+     (sorted tar entries, mode `0644`, uid/gid `0`, mtime `0`, gzip mtime `0`
+     and neutral OS byte).
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -148,6 +178,25 @@ cargo run --locked -p pcara-cli -- cryptosec report cryptosec-out \
   --format html --output cryptosec-report.html
 ```
 
+Generate a signing keypair, build a deterministic signed report bundle, and
+verify it offline with the trusted public key:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec keygen \
+  --private-key signing.key --public-key signing.pub
+cargo run --locked -p pcara-cli -- cryptosec bundle cryptosec-out \
+  --signing-key signing.key --output cryptosec-report.tar.gz
+cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
+  cryptosec-report.tar.gz --public-key signing.pub --json
+```
+
+Keep `signing.key` secret (the keypair command refuses to overwrite existing
+files unless `--force` is supplied). Omitting `--signing-key` produces a valid
+unsigned bundle with a warning; `verify-bundle` without `--public-key` verifies
+the embedded signature but warns that signer identity is not authenticated.
+The bundle manifest and verification JSON are contract-validated/deterministic;
+the archive is bounded and never extracted to disk by `verify-bundle`.
+
 SARIF alternative:
 
 ```sh
@@ -168,7 +217,10 @@ cargo run --locked -p pcara-cli -- cryptosec audit . --output cryptosec-out --fo
 The offline HTML report is a static review view (no server, no accounts, no
 network calls); it does not mutate findings. Triage changes are still applied
 through `pcara cryptosec triage`, keeping audit artifacts deterministic and
-reviewable.
+reviewable. A signed report bundle authenticates the bundle bytes and signer key
+over the report contents; it does **not** convert static candidates into
+validated findings, certify an audit, establish key trust, or replace
+independent verification. Unsigned bundles provide consistency checks only.
 
 `audit.json.status` describes the static-analysis input state and is one of:
 
@@ -196,7 +248,9 @@ This slice does **not**:
 - auto-promote a finding to `validated` or claim exploitability;
 - bundle or link Slither (AGPL-3.0) or any other static analyzer; it only reads
   recorded SARIF/Slither JSON data;
-- replace the planned human triage UI/report review workflow.
+- replace the planned human triage UI/report review workflow;
+- make a bundle signature a legal/security certification or key-management
+  service (operators must protect and distribute trusted public keys).
 
 ## 5. Fixture and verification
 
@@ -204,29 +258,39 @@ This slice does **not**:
 fixture, a synthetic `threat-model.json`, and recorded-format `slither.json`
 and `slither.sarif` inputs.
 
-- `crates/pcara-cryptosec/tests/audit.rs` (10 tests): Slither JSON manifest,
+- `crates/pcara-cryptosec/tests/audit.rs` (13 tests): Slither JSON manifest,
   findings and report/artifacts; SARIF import with status preservation and
   PCARA symbol linking; explicit not-run state; unknown version and skipped
   out-of-repo location diagnostics; absolute/outside path mapping; malformed,
   failed and non-EVM rejection; static Hardhat config parsing with a marker
   proving config JavaScript is not executed; threat-model validation/rendering;
   triage manual-review evidence, history, unknown/duplicate rejection and
-  idempotency; self-contained deterministic HTML escaping/filter report.
-- `crates/pcara-cli/tests/golden.rs` (3 CryptoSec end-to-end tests): audit
+  idempotency; self-contained deterministic HTML escaping/filter report;
+  deterministic signed/unsigned bundle construction, schema validity, tar
+  metadata/content checks, verification with/without expected key, tamper/wrong
+  key/unsafe path/non-regular/duplicate/oversized archive rejection and keygen
+  path/format/permission checks.
+- `crates/pcara-cli/tests/golden.rs` (4 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
   unknown-finding rejection; report test checks HTML/Markdown export,
-  stdout/file equality, content and invalid-format rejection.
-- `crates/pcara-export` compatibility fixture
-  `fixtures/contracts-v1/cryptosec-audit.valid.json` validates the published
-  audit schema and mutation rejection.
-- Workspace verification after adding the module: `cargo fmt --all -- --check`,
-  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (167 passed, 0 failed), coverage gate
-  (`cargo llvm-cov` thresholds pass), `cargo audit` (214 dependencies clean),
-  `cargo deny check` (advisories/bans/licenses/sources ok), fuzz check locked,
-  and `cargo package --workspace --allow-dirty` (all 14 crates verify).
+  stdout/file equality, content and invalid-format rejection; bundle test
+  checks keygen (secret-file permissions/no secret in output/force), signed and
+  unsigned bundle creation/force refusal, deterministic re-creation,
+  `verify-bundle --json`/text, expected-key enforcement, wrong-key and tamper
+  rejection.
+- `crates/pcara-export` compatibility fixtures
+  `fixtures/contracts-v1/cryptosec-audit.valid.json` and
+  `fixtures/contracts-v1/cryptosec-bundle.valid.json` validate the published
+  audit and bundle schemas and mutation rejection.
+- Workspace verification after adding signed bundles: `cargo fmt --all --
+  --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked` (171 passed, 0 failed), coverage gate
+  (`cargo llvm-cov` thresholds pass), `cargo audit` (clean), `cargo deny check`
+  (advisories/bans/licenses/sources ok, including BSD-3-Clause for
+  `ed25519-dalek`), fuzz check locked, and `cargo package --workspace
+  --allow-dirty` (all 14 crates verify).
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
   (469 results, 58 Solidity files: 45 source/13 test) was imported. The module
@@ -239,10 +303,11 @@ and `slither.sarif` inputs.
 ## 6. Follow-up work
 
 The module now includes project-supplied threat models, a file-based human
-triage/human-review workflow and a self-contained offline HTML/Markdown report
-with filters/search. Remaining product work includes an interactive/multi-user
-review UI, Foundry/test metadata collection in an explicit isolated worker
-profile, optional sandboxed analyzer execution, signed professional report
-packaging and monetization packaging. PolyForge integration (Phase 4), broader
-CryptoSec laboratory/economic/ecosystem work (Phases 6–8) and hosted product
-hardening (Phase 9) remain gated or exploratory.
+triage/human-review workflow, a self-contained offline HTML/Markdown report
+with filters/search, and deterministic optionally Ed25519-signed report bundles
+with offline verification. Remaining product work includes an interactive/
+multi-user review UI, Foundry/test metadata collection in an explicit isolated
+worker profile, optional sandboxed analyzer execution, trusted-key distribution/
+key-management UX and monetization/licensing packaging. PolyForge integration
+(Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
+and hosted product hardening (Phase 9) remain gated or exploratory.

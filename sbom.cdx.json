@@ -182,6 +182,18 @@
       "version": "0.10.4"
     },
     {
+      "bom-ref": "pkg:cargo/block-buffer@0.12.2",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "block-buffer",
+      "purl": "pkg:cargo/block-buffer@0.12.2",
+      "type": "library",
+      "version": "0.12.2"
+    },
+    {
       "bom-ref": "pkg:cargo/borrow-or-share@0.2.4",
       "licenses": [
         {
@@ -350,6 +362,18 @@
       "version": "0.2.17"
     },
     {
+      "bom-ref": "pkg:cargo/cpufeatures@0.3.2",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "cpufeatures",
+      "purl": "pkg:cargo/cpufeatures@0.3.2",
+      "type": "library",
+      "version": "0.3.2"
+    },
+    {
       "bom-ref": "pkg:cargo/crc32fast@1.5.6",
       "licenses": [
         {
@@ -410,6 +434,42 @@
       "version": "0.1.7"
     },
     {
+      "bom-ref": "pkg:cargo/crypto-common@0.2.2",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "crypto-common",
+      "purl": "pkg:cargo/crypto-common@0.2.2",
+      "type": "library",
+      "version": "0.2.2"
+    },
+    {
+      "bom-ref": "pkg:cargo/curve25519-dalek@5.1.0",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "curve25519-dalek",
+      "purl": "pkg:cargo/curve25519-dalek@5.1.0",
+      "type": "library",
+      "version": "5.1.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/curve25519-dalek-derive@0.1.1",
+      "licenses": [
+        {
+          "expression": "MIT/Apache-2.0"
+        }
+      ],
+      "name": "curve25519-dalek-derive",
+      "purl": "pkg:cargo/curve25519-dalek-derive@0.1.1",
+      "type": "library",
+      "version": "0.1.1"
+    },
+    {
       "bom-ref": "pkg:cargo/data-encoding@2.11.1",
       "licenses": [
         {
@@ -446,6 +506,18 @@
       "version": "0.10.7"
     },
     {
+      "bom-ref": "pkg:cargo/digest@0.11.3",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "digest",
+      "purl": "pkg:cargo/digest@0.11.3",
+      "type": "library",
+      "version": "0.11.3"
+    },
+    {
       "bom-ref": "pkg:cargo/displaydoc@0.2.7",
       "licenses": [
         {
@@ -456,6 +528,30 @@
       "purl": "pkg:cargo/displaydoc@0.2.7",
       "type": "library",
       "version": "0.2.7"
+    },
+    {
+      "bom-ref": "pkg:cargo/ed25519@3.0.0",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "name": "ed25519",
+      "purl": "pkg:cargo/ed25519@3.0.0",
+      "type": "library",
+      "version": "3.0.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/ed25519-dalek@3.0.0",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "ed25519-dalek",
+      "purl": "pkg:cargo/ed25519-dalek@3.0.0",
+      "type": "library",
+      "version": "3.0.0"
     },
     {
       "bom-ref": "pkg:cargo/email_address@0.2.10",
@@ -540,6 +636,30 @@
       "purl": "pkg:cargo/fastrand@2.5.0",
       "type": "library",
       "version": "2.5.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/fiat-crypto@0.3.0",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0 OR BSD-1-Clause"
+        }
+      ],
+      "name": "fiat-crypto",
+      "purl": "pkg:cargo/fiat-crypto@0.3.0",
+      "type": "library",
+      "version": "0.3.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/filetime@0.2.30",
+      "licenses": [
+        {
+          "expression": "MIT/Apache-2.0"
+        }
+      ],
+      "name": "filetime",
+      "purl": "pkg:cargo/filetime@0.2.30",
+      "type": "library",
+      "version": "0.2.30"
     },
     {
       "bom-ref": "pkg:cargo/find-msvc-tools@0.1.17",
@@ -720,6 +840,18 @@
       "purl": "pkg:cargo/hex@0.4.3",
       "type": "library",
       "version": "0.4.3"
+    },
+    {
+      "bom-ref": "pkg:cargo/hybrid-array@0.4.16",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "hybrid-array",
+      "purl": "pkg:cargo/hybrid-array@0.4.16",
+      "type": "library",
+      "version": "0.4.16"
     },
     {
       "bom-ref": "pkg:cargo/icu_collections@2.4.0",
@@ -1598,6 +1730,18 @@
       "version": "0.44.0"
     },
     {
+      "bom-ref": "pkg:cargo/rustc_version@0.4.1",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "rustc_version",
+      "purl": "pkg:cargo/rustc_version@0.4.1",
+      "type": "library",
+      "version": "0.4.1"
+    },
+    {
       "bom-ref": "pkg:cargo/rustix@1.1.6",
       "licenses": [
         {
@@ -1694,6 +1838,18 @@
       "version": "2.17.0"
     },
     {
+      "bom-ref": "pkg:cargo/semver@1.0.28",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "semver",
+      "purl": "pkg:cargo/semver@1.0.28",
+      "type": "library",
+      "version": "1.0.28"
+    },
+    {
       "bom-ref": "pkg:cargo/serde@1.0.230",
       "licenses": [
         {
@@ -1766,6 +1922,18 @@
       "version": "0.10.9"
     },
     {
+      "bom-ref": "pkg:cargo/sha2@0.11.3",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "sha2",
+      "purl": "pkg:cargo/sha2@0.11.3",
+      "type": "library",
+      "version": "0.11.3"
+    },
+    {
       "bom-ref": "pkg:cargo/shlex@2.0.1",
       "licenses": [
         {
@@ -1776,6 +1944,18 @@
       "purl": "pkg:cargo/shlex@2.0.1",
       "type": "library",
       "version": "2.0.1"
+    },
+    {
+      "bom-ref": "pkg:cargo/signature@3.0.0",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "name": "signature",
+      "purl": "pkg:cargo/signature@3.0.0",
+      "type": "library",
+      "version": "3.0.0"
     },
     {
       "bom-ref": "pkg:cargo/simd-adler32@0.3.10",
@@ -1874,6 +2054,18 @@
       "version": "0.28.0"
     },
     {
+      "bom-ref": "pkg:cargo/subtle@2.6.1",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "name": "subtle",
+      "purl": "pkg:cargo/subtle@2.6.1",
+      "type": "library",
+      "version": "2.6.1"
+    },
+    {
       "bom-ref": "pkg:cargo/syn@2.0.119",
       "licenses": [
         {
@@ -1908,6 +2100,18 @@
       "purl": "pkg:cargo/synstructure@0.14.0",
       "type": "library",
       "version": "0.14.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/tar@0.4.47",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "tar",
+      "purl": "pkg:cargo/tar@0.4.47",
+      "type": "library",
+      "version": "0.4.47"
     },
     {
       "bom-ref": "pkg:cargo/tempfile@3.27.0",
@@ -2520,6 +2724,18 @@
       "purl": "pkg:cargo/zerofrom-derive@0.1.8",
       "type": "library",
       "version": "0.1.8"
+    },
+    {
+      "bom-ref": "pkg:cargo/zeroize@1.9.2",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "name": "zeroize",
+      "purl": "pkg:cargo/zeroize@1.9.2",
+      "type": "library",
+      "version": "1.9.2"
     },
     {
       "bom-ref": "pkg:cargo/zerotrie@0.2.5",

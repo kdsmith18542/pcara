@@ -52,22 +52,22 @@ repositories. The real-repository G2 scans are recorded in
 cargo llvm-cov --workspace --locked --summary-only
 ```
 
-Observed 2026-12-15 (workspace tests, 167 tests):
+Observed 2026-12-15 (workspace tests, 171 tests):
 
 | Metric | Covered / Total | Coverage |
 |---|---:|---:|
-| Regions | 17,684 / 21,068 | 83.94% |
-| Functions | 1,616 / 1,955 | 82.66% |
-| Lines | 17,704 / 20,851 | 84.91% |
+| Regions | 18,284 / 21,923 | 83.40% |
+| Functions | 1,665 / 2,049 | 81.26% |
+| Lines | 18,351 / 21,695 | 84.59% |
 
 Per-crate highlights: `pcara-graph` 98.3% regions / query 87.8%,
 `pcara-parser-ts` 89.1–96.4%, `pcara-core` 90.9–92.6%,
 `pcara-bridges` modules 78.9–94.0% regions, `pcara-analyzers` 86.3–92.3%,
-`pcara-cryptosec` report 91.8–92.1% / slither 84.4–86.1% / lib 74.7–74.9% /
-project 69.7–72.5% lines, `pcara-project` 78.9% regions / 78.4% lines,
-`pcara-store` 80.3% lines, `pcara-cli` 51.7% lines (most CLI subcommand output
-code is exercised through integration tests; uncovered lines are mostly
-formatting and error branches).
+`pcara-cryptosec` report 91.8–92.1% / slither 84.4–86.1% / bundle 68.8% regions
+(77.0% lines) / lib 75.2–75.8% / project 69.7–72.5% lines, `pcara-project`
+78.9% regions / 78.4% lines, `pcara-store` 80.3% lines, `pcara-cli` 52.7%
+regions / 53.2% lines (most CLI subcommand output code is exercised through
+integration tests; uncovered lines are mostly formatting and error branches).
 CI collects `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info`
 with `--fail-under-functions "$COVERAGE_MIN_FUNCTIONS"`,
 `--fail-under-lines "$COVERAGE_MIN_LINES"` and
@@ -84,16 +84,16 @@ cargo audit
 cargo deny check
 ```
 
-Observed 2026-12-15 after remediation:
+Observed 2026-12-15 after remediation and signed-bundle dependencies:
 
-- `cargo audit`: **0 vulnerabilities** across 157 dependencies. Two advisories
-  found on 2026-12-15 were fixed in the same change: `serde_json` was updated
+- `cargo audit`: **0 vulnerabilities** across 232 crate dependencies. Two
+  advisories found on 2026-12-15 were fixed earlier: `serde_json` was updated
   to 1.0.157 (RUSTSEC-2026-0649/0650/0659), and `rusqlite` was upgraded from
   0.31 to 0.44 (`libsqlite3-sys` 0.28 → 0.41, fixing RUSTSEC-2026-0459).
 - `cargo deny check`: **advisories ok, bans ok, licenses ok, sources ok** with
   `deny.toml` allowing only permissive licenses used by the dependency tree
-  and the crates.io registry. Duplicate-version findings are warnings, not
-  failures.
+  (including BSD-3-Clause for `ed25519-dalek` 3.0.0) and the crates.io
+  registry. Duplicate-version findings are warnings, not failures.
 - CI runs both tools in the `supply-chain` job.
 
 ## 4. Fuzzing

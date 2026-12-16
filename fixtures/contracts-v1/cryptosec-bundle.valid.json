@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "bundle_id": "bundle:sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "producer": {
+    "product": "cryptosec",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "audit_id": "audit:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "audit.json",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "size_bytes": 128
+    },
+    {
+      "path": "findings.json",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "size_bytes": 64
+    },
+    {
+      "path": "findings.sarif",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "size_bytes": 64
+    },
+    {
+      "path": "report.html",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "size_bytes": 64
+    },
+    {
+      "path": "report.md",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "size_bytes": 64
+    }
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "public_key": "9999999999999999999999999999999999999999999999999999999999999999",
+    "signature": "88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888"
+  }
+}

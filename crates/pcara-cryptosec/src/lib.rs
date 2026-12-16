@@ -6,6 +6,7 @@
 //! manifest and Markdown report. It never modifies PCARA core contracts and
 //! never executes repository build scripts or tools.
 
+mod bundle;
 mod project;
 mod report;
 mod slither;
@@ -22,6 +23,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
 
+pub use bundle::{
+    build_bundle, generate_keypair_files, load_public_key_file, load_signing_key_file,
+    parse_public_key_bytes, parse_public_key_hex, parse_signing_key_bytes, parse_signing_key_hex,
+    verify_bundle_bytes, verify_bundle_file, write_bundle_file, BundleFile, BundleManifest,
+    BundleProducer, BundleProduct, BundleSignature, BundleVerification, GeneratedKeyPair,
+    BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, BUNDLE_SIGNATURE_ALGORITHM,
+    BUNDLE_SIGNATURE_DOMAIN, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,
+    MAX_BUNDLE_UNCOMPRESSED_BYTES,
+};
+pub use ed25519_dalek::{SigningKey, VerifyingKey};
 pub use report::{render_html, render_markdown};
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
@@ -101,12 +112,22 @@ pub enum CryptoSecError {
     InvalidThreatModel(String),
     #[error("invalid triage input: {0}")]
     InvalidTriage(String),
+    #[error("invalid Ed25519 key: {0}")]
+    InvalidKey(String),
+    #[error("invalid report bundle: {0}")]
+    InvalidBundle(String),
+    #[error("invalid bundle signature: {0}")]
+    InvalidSignature(String),
     #[error("I/O error for {path}: {message}")]
     Io { path: String, message: String },
     #[error("audit output exists and is not empty: {0} (use --force to overwrite)")]
     OutputExists(String),
     #[error("audit output path is a file: {0}")]
     OutputIsFile(String),
+    #[error("output file exists: {0} (use --force to overwrite)")]
+    OutputFileExists(String),
+    #[error("output path is a directory: {0}")]
+    OutputIsDirectory(String),
     #[error("export error: {0}")]
     Export(String),
 }
@@ -374,14 +395,10 @@ fn finalize_audit_product(
     })
 }
 
-/// Load and validate an existing audit directory (`audit.json` + `findings.json`).
-pub fn load_audit_directory(
-    audit_dir: &Path,
-) -> Result<(AuditManifest, Vec<Value>), CryptoSecError> {
-    let audit_path = audit_dir.join("audit.json");
-    let findings_path = audit_dir.join("findings.json");
-    let audit_bytes = fs::read(&audit_path).map_err(|error| io_error(&audit_path, error))?;
-    let audit_value: Value = serde_json::from_slice(&audit_bytes).map_err(|error| {
+pub(crate) fn parse_audit_manifest_bytes(
+    audit_bytes: &[u8],
+) -> Result<AuditManifest, CryptoSecError> {
+    let audit_value: Value = serde_json::from_slice(audit_bytes).map_err(|error| {
         CryptoSecError::InvalidAudit(format!("audit.json is not JSON: {error}"))
     })?;
     let errors = schema_errors(CRYPTOSEC_AUDIT_SCHEMA, &audit_value)?;
@@ -391,22 +408,15 @@ pub fn load_audit_directory(
             errors.join("; ")
         )));
     }
-    let manifest: AuditManifest = serde_json::from_value(audit_value)
-        .map_err(|error| CryptoSecError::InvalidAudit(format!("audit.json: {error}")))?;
-    let findings_bytes =
-        fs::read(&findings_path).map_err(|error| io_error(&findings_path, error))?;
-    let findings_digest = sha256_hex(&findings_bytes);
-    if !manifest
-        .artifacts
-        .iter()
-        .any(|artifact| artifact.kind == "findings-json" && artifact.sha256 == findings_digest)
-    {
-        return Err(CryptoSecError::InvalidAudit(
-            "findings.json does not match the findings-json artifact digest in audit.json"
-                .to_string(),
-        ));
-    }
-    let findings_value: Value = serde_json::from_slice(&findings_bytes).map_err(|error| {
+    serde_json::from_value(audit_value)
+        .map_err(|error| CryptoSecError::InvalidAudit(format!("audit.json: {error}")))
+}
+
+pub(crate) fn parse_audit_findings_bytes(
+    findings_bytes: &[u8],
+    manifest: &AuditManifest,
+) -> Result<Vec<Value>, CryptoSecError> {
+    let findings_value: Value = serde_json::from_slice(findings_bytes).map_err(|error| {
         CryptoSecError::InvalidAudit(format!("findings.json is not JSON: {error}"))
     })?;
     let findings = findings_value.as_array().cloned().ok_or_else(|| {
@@ -427,6 +437,31 @@ pub fn load_audit_directory(
             )));
         }
     }
+    Ok(findings)
+}
+
+/// Load and validate an existing audit directory (`audit.json` + `findings.json`).
+pub fn load_audit_directory(
+    audit_dir: &Path,
+) -> Result<(AuditManifest, Vec<Value>), CryptoSecError> {
+    let audit_path = audit_dir.join("audit.json");
+    let findings_path = audit_dir.join("findings.json");
+    let audit_bytes = fs::read(&audit_path).map_err(|error| io_error(&audit_path, error))?;
+    let manifest = parse_audit_manifest_bytes(&audit_bytes)?;
+    let findings_bytes =
+        fs::read(&findings_path).map_err(|error| io_error(&findings_path, error))?;
+    let findings_digest = sha256_hex(&findings_bytes);
+    if !manifest
+        .artifacts
+        .iter()
+        .any(|artifact| artifact.kind == "findings-json" && artifact.sha256 == findings_digest)
+    {
+        return Err(CryptoSecError::InvalidAudit(
+            "findings.json does not match the findings-json artifact digest in audit.json"
+                .to_string(),
+        ));
+    }
+    let findings = parse_audit_findings_bytes(&findings_bytes, &manifest)?;
     Ok((manifest, findings))
 }
 
@@ -610,7 +645,7 @@ pub fn apply_triage(
     finalize_audit_product(manifest, &findings)
 }
 
-fn io_error(path: &Path, error: impl std::fmt::Display) -> CryptoSecError {
+pub(crate) fn io_error(path: &Path, error: impl std::fmt::Display) -> CryptoSecError {
     CryptoSecError::Io {
         path: path.display().to_string(),
         message: error.to_string(),

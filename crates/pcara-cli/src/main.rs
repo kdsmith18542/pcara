@@ -5,9 +5,10 @@ use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProv
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
 use pcara_cryptosec::{
-    apply_triage, build_audit_with_options, load_audit_directory, parse_threat_model,
-    parse_triage_decisions, render_html, render_markdown, write_audit, AnalyzerInput, AuditOptions,
-    AuditStatus, CryptoSecError,
+    apply_triage, build_audit_with_options, build_bundle, generate_keypair_files,
+    load_audit_directory, parse_public_key_bytes, parse_signing_key_bytes, parse_threat_model,
+    parse_triage_decisions, render_html, render_markdown, verify_bundle_file, write_audit,
+    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -244,6 +245,12 @@ enum CryptoSecCommand {
     Triage(CryptoSecTriageArgs),
     /// Render a self-contained HTML or Markdown report from an existing audit.
     Report(CryptoSecReportArgs),
+    /// Generate an Ed25519 report-bundle signing keypair.
+    Keygen(CryptoSecKeygenArgs),
+    /// Build a deterministic, optionally signed report bundle from an audit.
+    Bundle(CryptoSecBundleArgs),
+    /// Verify a CryptoSec report bundle manifest, file digests and signature.
+    VerifyBundle(CryptoSecVerifyBundleArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -304,6 +311,46 @@ struct CryptoSecReportArgs {
     /// Write the report to a file instead of stdout.
     #[arg(long, value_name = "FILE")]
     output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecKeygenArgs {
+    /// Write the Ed25519 private key (64 hex characters, mode 0600 on Unix).
+    #[arg(long, value_name = "FILE")]
+    private_key: PathBuf,
+    /// Write the Ed25519 public key (64 hex characters).
+    #[arg(long, value_name = "FILE")]
+    public_key: PathBuf,
+    /// Overwrite existing key files.
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecBundleArgs {
+    /// Existing CryptoSec audit directory containing audit.json and findings.json.
+    audit_dir: PathBuf,
+    /// Output report bundle archive (.tar.gz).
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
+    /// Ed25519 private key file (64 hex characters) to sign the bundle.
+    #[arg(long, value_name = "FILE")]
+    signing_key: Option<PathBuf>,
+    /// Overwrite an existing output bundle file.
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecVerifyBundleArgs {
+    /// CryptoSec report bundle archive (.tar.gz) to verify.
+    bundle: PathBuf,
+    /// Trusted Ed25519 public key file (64 hex characters) expected to have signed the bundle.
+    #[arg(long, value_name = "FILE")]
+    public_key: Option<PathBuf>,
+    /// Print verification result JSON to stdout.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -446,9 +493,12 @@ impl CliError {
             | Self::CryptoSec(
                 CryptoSecError::OutputExists(_)
                 | CryptoSecError::OutputIsFile(_)
+                | CryptoSecError::OutputFileExists(_)
+                | CryptoSecError::OutputIsDirectory(_)
                 | CryptoSecError::NoSoliditySources(_)
                 | CryptoSecError::InvalidTriage(_)
-                | CryptoSecError::InvalidThreatModel(_),
+                | CryptoSecError::InvalidThreatModel(_)
+                | CryptoSecError::InvalidKey(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1323,6 +1373,9 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Audit(args) => run_cryptosec_audit(args),
         CryptoSecCommand::Triage(args) => run_cryptosec_triage(args),
         CryptoSecCommand::Report(args) => run_cryptosec_report(args),
+        CryptoSecCommand::Keygen(args) => run_cryptosec_keygen(args),
+        CryptoSecCommand::Bundle(args) => run_cryptosec_bundle(args),
+        CryptoSecCommand::VerifyBundle(args) => run_cryptosec_verify_bundle(args),
     }
 }
 
@@ -1558,6 +1611,127 @@ fn run_cryptosec_report(args: CryptoSecReportArgs) -> Result<i32, CliError> {
         );
     } else {
         print!("{report}");
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_keygen(args: CryptoSecKeygenArgs) -> Result<i32, CliError> {
+    let generated = generate_keypair_files(&args.private_key, &args.public_key, args.force)?;
+    eprintln!("pcara cryptosec keygen: wrote Ed25519 keypair");
+    eprintln!(
+        "  private key: {} (mode 0600 on Unix; keep secret)",
+        generated.private_key_path.display()
+    );
+    eprintln!(
+        "  public key: {} -> {}",
+        generated.public_key,
+        generated.public_key_path.display()
+    );
+    eprintln!("pcara cryptosec: the private key signs report bundle IDs; never share it");
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_bundle(args: CryptoSecBundleArgs) -> Result<i32, CliError> {
+    let audit_dir = args.audit_dir.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve audit directory {}: {error}",
+            args.audit_dir.display()
+        ))
+    })?;
+    if !audit_dir.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not an audit directory",
+            args.audit_dir.display()
+        )));
+    }
+    let signing_key = if let Some(path) = &args.signing_key {
+        let mut bytes = std::fs::read(path).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot read --signing-key {}: {error}",
+                path.display()
+            ))
+        })?;
+        let parsed = parse_signing_key_bytes(&bytes);
+        bytes.fill(0);
+        Some(parsed?)
+    } else {
+        None
+    };
+    let product = build_bundle(&audit_dir, signing_key.as_ref())?;
+    write_bundle_file(&args.output, &product, args.force)?;
+    let signed = product.manifest.signature.is_some();
+    eprintln!(
+        "pcara cryptosec bundle: {} ({} bytes, {}) -> {}",
+        product.manifest.bundle_id,
+        product.archive.len(),
+        if signed { "signed ed25519" } else { "unsigned" },
+        args.output.display()
+    );
+    if !signed {
+        eprintln!(
+            "pcara cryptosec: warning: bundle is unsigned; artifact integrity is not authenticated by a signer"
+        );
+    }
+    eprintln!(
+        "pcara cryptosec: report bundle contains static analysis candidates only; not a completed professional audit"
+    );
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, CliError> {
+    let bundle_path = args.bundle.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve bundle {}: {error}",
+            args.bundle.display()
+        ))
+    })?;
+    if !bundle_path.is_file() {
+        return Err(CliError::Usage(format!(
+            "{} is not a bundle file",
+            args.bundle.display()
+        )));
+    }
+    let expected_public_key = if let Some(path) = &args.public_key {
+        let bytes = std::fs::read(path).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot read --public-key {}: {error}",
+                path.display()
+            ))
+        })?;
+        Some(parse_public_key_bytes(&bytes)?)
+    } else {
+        None
+    };
+    let verification = verify_bundle_file(&bundle_path, expected_public_key.as_ref())?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&verification)?);
+    } else {
+        eprintln!(
+            "pcara cryptosec verify-bundle: verified {}",
+            verification.bundle_id
+        );
+        eprintln!("  audit: {}", verification.audit_id);
+        eprintln!("  snapshot: {}", verification.snapshot_id);
+        eprintln!("  archive sha256: {}", verification.archive_sha256);
+        eprintln!(
+            "  files: {} ({})",
+            verification.files.len(),
+            verification.files.join(", ")
+        );
+        if verification.signed {
+            eprintln!(
+                "  signature: verified Ed25519 ({})",
+                verification.public_key.as_deref().unwrap_or("unknown")
+            );
+        } else {
+            eprintln!("  signature: none (unsigned bundle)");
+        }
+        if verification.trusted_public_key {
+            eprintln!("  signer identity: matched expected public key");
+        }
+        for warning in &verification.warnings {
+            eprintln!("  warning: {warning}");
+        }
     }
     Ok(EXIT_OK)
 }

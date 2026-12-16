@@ -41,7 +41,9 @@ pcara-semantic = { version = "0.1.0", path = "crates/pcara-semantic" }
 pcara-store = { version = "0.1.0", path = "crates/pcara-store" }
 
 clap = { version = "4.5", features = ["derive"] }
+ed25519-dalek = "3.0"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+getrandom = "0.4"
 hex = "0.4"
 ignore = "0.4.35"
 jsonschema = { version = "0.64", default-features = false }
@@ -52,6 +54,7 @@ serde_json = "1.0"
 yaml_serde = "0.10"
 toml = { version = "0.9", default-features = false, features = ["std", "serde", "parse"] }
 sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2.0"
 time = { version = "0.3", features = ["formatting", "parsing"] }

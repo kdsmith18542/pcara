@@ -11,12 +11,17 @@ keywords = ["static-analysis", "evm", "solidity", "security", "plugin"]
 categories = ["development-tools"]
 
 [dependencies]
+ed25519-dalek.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+hex.workspace = true
 pcara-analyzers.workspace = true
 pcara-export.workspace = true
 pcara-semantic.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tar.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 

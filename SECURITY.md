@@ -40,8 +40,13 @@ code, and impact.
   human triage decision supplied another valid status. Human triage decisions
   are recorded as manual-review annotations, not proof of exploitability or a
   completed audit. Generated HTML reports are self-contained with no network
-  requests and escape all manifest/finding text. Slither/AGPL code is not
-  bundled or linked.
+  requests and escape all manifest/finding text. Report bundles are bounded
+  deterministic archives verified without extraction (regular files only, no
+  path traversal/duplicates, digest/`bundle_id` recomputation); Ed25519 private
+  keys are generated as mode `0600` files on Unix, never logged, and must be
+  kept secret and distributed only via trusted channels. Bundle signatures
+  authenticate bytes/signer keys, not vulnerability truth. Slither/AGPL code is
+  not bundled or linked.
 
 ## Supported versions
 

@@ -1685,6 +1685,311 @@ fn cryptosec_report_command_exports_html_and_markdown_from_validated_audit() {
 }
 
 #[test]
+fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run cryptosec audit");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&audit.stdout).expect("manifest json");
+
+    let private_key = temp.path().join("keys/signing.key");
+    let public_key = temp.path().join("keys/signing.pub");
+    let keygen = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--private-key")
+        .arg(&private_key)
+        .arg("--public-key")
+        .arg(&public_key)
+        .output()
+        .expect("run cryptosec keygen");
+    assert!(
+        keygen.status.success(),
+        "{}",
+        String::from_utf8_lossy(&keygen.stderr)
+    );
+    let keygen_stderr = String::from_utf8_lossy(&keygen.stderr);
+    assert!(keygen_stderr.contains("wrote Ed25519 keypair"));
+    let private_text = fs::read_to_string(&private_key).expect("private key");
+    let public_text = fs::read_to_string(&public_key).expect("public key");
+    assert_eq!(private_text.trim().len(), 64);
+    assert_eq!(public_text.trim().len(), 64);
+    assert_ne!(private_text.trim(), public_text.trim());
+    assert!(!keygen_stderr.contains(private_text.trim()));
+    assert!(!String::from_utf8_lossy(&keygen.stdout).contains(private_text.trim()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&private_key)
+            .expect("private key metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let keygen_again = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--private-key")
+        .arg(&private_key)
+        .arg("--public-key")
+        .arg(&public_key)
+        .output()
+        .expect("run cryptosec keygen again");
+    assert_eq!(keygen_again.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&keygen_again.stderr).contains("output file exists"));
+    let keygen_force = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--private-key")
+        .arg(&private_key)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--force")
+        .output()
+        .expect("force cryptosec keygen");
+    assert!(
+        keygen_force.status.success(),
+        "{}",
+        String::from_utf8_lossy(&keygen_force.stderr)
+    );
+    let private_text = fs::read_to_string(&private_key).expect("private key after force");
+    let public_text = fs::read_to_string(&public_key).expect("public key after force");
+    assert!(!String::from_utf8_lossy(&keygen_force.stderr).contains(private_text.trim()));
+
+    let unsigned_bundle = temp.path().join("unsigned.tar.gz");
+    let unsigned = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&unsigned_bundle)
+        .output()
+        .expect("run unsigned bundle");
+    assert!(
+        unsigned.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unsigned.stderr)
+    );
+    let unsigned_stderr = String::from_utf8_lossy(&unsigned.stderr);
+    assert!(unsigned_stderr.contains("unsigned"));
+    assert!(unsigned_stderr.contains("warning: bundle is unsigned"));
+    let unsigned_json = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&unsigned_bundle)
+        .arg("--json")
+        .output()
+        .expect("verify unsigned bundle");
+    assert!(
+        unsigned_json.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unsigned_json.stderr)
+    );
+    let unsigned_verification: serde_json::Value =
+        serde_json::from_slice(&unsigned_json.stdout).expect("unsigned verification JSON");
+    assert_eq!(unsigned_verification["schema_version"], "1.0.0");
+    assert_eq!(unsigned_verification["signed"], false);
+    assert_eq!(unsigned_verification["signature_verified"], false);
+    assert_eq!(unsigned_verification["trusted_public_key"], false);
+    assert!(unsigned_verification["public_key"].is_null());
+    assert!(!unsigned_verification["warnings"]
+        .as_array()
+        .expect("warnings")
+        .is_empty());
+    assert_eq!(
+        unsigned_verification["files"],
+        serde_json::json!([
+            "audit.json",
+            "findings.json",
+            "findings.sarif",
+            "report.html",
+            "report.md"
+        ])
+    );
+    let bundle_id = unsigned_verification["bundle_id"]
+        .as_str()
+        .expect("bundle id")
+        .to_string();
+    assert!(bundle_id.starts_with("bundle:sha256:"));
+    let unsigned_with_key = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&unsigned_bundle)
+        .arg("--public-key")
+        .arg(&public_key)
+        .output()
+        .expect("verify unsigned bundle with expected key");
+    assert_eq!(unsigned_with_key.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&unsigned_with_key.stderr).contains("bundle is unsigned"));
+
+    let signed_bundle = temp.path().join("signed.tar.gz");
+    let signed = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_key)
+        .arg("--output")
+        .arg(&signed_bundle)
+        .output()
+        .expect("run signed bundle");
+    assert!(
+        signed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed.stderr)
+    );
+    let signed_stderr = String::from_utf8_lossy(&signed.stderr);
+    assert!(signed_stderr.contains("signed ed25519"));
+    assert!(signed_stderr.contains(&bundle_id));
+    let signed_bytes = fs::read(&signed_bundle).expect("signed bundle bytes");
+    assert!(!signed_bytes.is_empty());
+    assert_ne!(
+        signed_bytes,
+        fs::read(&unsigned_bundle).expect("unsigned bundle bytes")
+    );
+    let signed_again = temp.path().join("signed-again.tar.gz");
+    let signed_second = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_key)
+        .arg("--output")
+        .arg(&signed_again)
+        .output()
+        .expect("run signed bundle second time");
+    assert!(
+        signed_second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed_second.stderr)
+    );
+    assert_eq!(
+        fs::read(&signed_bundle).expect("signed bundle"),
+        fs::read(&signed_again).expect("signed bundle again")
+    );
+    let existing_bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_key)
+        .arg("--output")
+        .arg(&signed_bundle)
+        .output()
+        .expect("bundle existing output");
+    assert_eq!(existing_bundle.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&existing_bundle.stderr).contains("output file exists"));
+
+    let signed_verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--json")
+        .output()
+        .expect("verify signed bundle");
+    assert!(
+        signed_verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed_verify.stderr)
+    );
+    let signed_verification: serde_json::Value =
+        serde_json::from_slice(&signed_verify.stdout).expect("signed verification JSON");
+    assert_eq!(signed_verification["bundle_id"], bundle_id);
+    assert_eq!(signed_verification["audit_id"], manifest["audit_id"]);
+    assert_eq!(signed_verification["snapshot_id"], manifest["snapshot_id"]);
+    assert_eq!(signed_verification["signed"], true);
+    assert_eq!(signed_verification["signature_verified"], true);
+    assert_eq!(signed_verification["trusted_public_key"], true);
+    assert_eq!(signed_verification["public_key"], public_text.trim());
+    assert!(signed_verification["warnings"]
+        .as_array()
+        .expect("warnings")
+        .is_empty());
+    assert_eq!(
+        signed_verification["archive_sha256"],
+        pcara_semantic::sha256_hex(&signed_bytes)
+    );
+
+    let embedded_verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .output()
+        .expect("verify signed bundle text");
+    assert!(
+        embedded_verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&embedded_verify.stderr)
+    );
+    let embedded_text = String::from_utf8_lossy(&embedded_verify.stderr);
+    assert!(embedded_text.contains("signature: verified Ed25519"));
+    assert!(embedded_text.contains("warning:"));
+
+    let other_private = temp.path().join("other.key");
+    let other_public = temp.path().join("other.pub");
+    let other_keygen = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--private-key")
+        .arg(&other_private)
+        .arg("--public-key")
+        .arg(&other_public)
+        .output()
+        .expect("other keygen");
+    assert!(other_keygen.status.success());
+    let wrong_key = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&signed_bundle)
+        .arg("--public-key")
+        .arg(&other_public)
+        .output()
+        .expect("verify with wrong key");
+    assert_eq!(wrong_key.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&wrong_key.stderr).contains("does not match expected public key")
+    );
+
+    let tampered_bundle = temp.path().join("tampered.tar.gz");
+    let mut tampered_bytes = signed_bytes.clone();
+    let midpoint = tampered_bytes.len() / 2;
+    tampered_bytes[midpoint] ^= 0xff;
+    fs::write(&tampered_bundle, tampered_bytes).expect("write tampered bundle");
+    let tampered = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&tampered_bundle)
+        .arg("--json")
+        .output()
+        .expect("verify tampered bundle");
+    assert_eq!(tampered.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&tampered.stderr).contains("invalid report bundle"));
+}
+
+#[test]
 fn analyze_v1_command_emits_normalized_findings_and_provenance() {
     let output = pcara()
         .arg("analyze-v1")
@@ -1827,6 +2132,7 @@ fn schemas_command_writes_published_schema_files() {
         "event.schema.json",
         "extension-protocol.schema.json",
         "cryptosec-audit.schema.json",
+        "cryptosec-bundle.schema.json",
         "registry.json",
     ] {
         assert_eq!(

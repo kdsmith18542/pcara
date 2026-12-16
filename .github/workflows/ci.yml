@@ -70,6 +70,16 @@ jobs:
           cargo run --quiet --locked -p pcara-cli -- cryptosec report \
             target/ci-scan/cryptosec-audit --format html \
             --output target/ci-scan/cryptosec-report.html
+          cargo run --quiet --locked -p pcara-cli -- cryptosec keygen \
+            --private-key target/ci-scan/cryptosec-signing.key \
+            --public-key target/ci-scan/cryptosec-signing.pub --force
+          cargo run --quiet --locked -p pcara-cli -- cryptosec bundle \
+            target/ci-scan/cryptosec-audit \
+            --signing-key target/ci-scan/cryptosec-signing.key \
+            --output target/ci-scan/cryptosec-report.tar.gz --force
+          cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
+            target/ci-scan/cryptosec-report.tar.gz \
+            --public-key target/ci-scan/cryptosec-signing.pub --json > /dev/null
           cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
             --format jsonl > /dev/null
           cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \
