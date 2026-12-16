@@ -1,0 +1,25 @@
+{
+  "test/Sample.t.sol:SampleTest": {
+    "testSetValue()": {
+      "duration": {"secs": 0, "nanos": 1234000},
+      "logs": [],
+      "decoded_logs": [],
+      "status": "Success",
+      "reason": null,
+      "kind": "Unit"
+    },
+    "testFailExpectation()": {
+      "duration": {"secs": 0, "nanos": 2345000},
+      "logs": [],
+      "decoded_logs": [],
+      "status": "Failure",
+      "reason": "assertion failed: expected 7",
+      "kind": "Unit"
+    },
+    "testSkippedFuzz()": {
+      "status": "Skipped",
+      "reason": null,
+      "kind": "Fuzz"
+    }
+  }
+}

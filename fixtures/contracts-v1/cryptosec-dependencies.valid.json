@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "producer": {
+    "product": "cryptosec",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "project": {
+    "ecosystem": "evm",
+    "frameworks": [
+      "foundry",
+      "hardhat"
+    ],
+    "files": [
+      {
+        "path": "foundry.toml",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "path": "package.json",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    ]
+  },
+  "dependencies": [
+    {
+      "ecosystem": "foundry",
+      "name": "forge-std",
+      "scope": "library",
+      "source_file": "foundry.lock",
+      "version": "v1.16.1",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "lib/forge-std"
+    },
+    {
+      "ecosystem": "hardhat",
+      "name": "hardhat",
+      "scope": "development",
+      "source_file": "package.json",
+      "version": "^2.28.6",
+      "revision": null,
+      "path": null
+    }
+  ],
+  "remappings": [
+    "forge-std/=lib/forge-std/src/"
+  ],
+  "warnings": [],
+  "limitations": [
+    "Static metadata only; no package manager, compiler, build script, test or repository code was executed."
+  ]
+}

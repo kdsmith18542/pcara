@@ -27,6 +27,25 @@ input produces its own analyzer provenance entry. The audit records
 `static-analysis-partial` honestly, with `audit.json`, `findings.json`,
 `findings.sarif` and `report.md` written deterministically.
 
+## 1b. Collect static dependency metadata and recorded test results (no execution)
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec dependencies . \
+  --output dependencies.json
+cargo run --locked -p pcara-cli -- cryptosec test-results forge-test.json \
+  --forge-version 0.2.0 --output test-results.json
+```
+
+`dependencies.json` is validated against `cryptosec-dependencies.schema.json`
+`1.0.0`: recognized Foundry/Hardhat files are parsed statically with SHA-256
+digests, framework detection, declared dependencies/remappings, warnings and
+limitations; no package manager, build script, test or repository code runs.
+`test-results.json` is validated against `cryptosec-test-results.schema.json`
+`1.0.0`: it normalizes an externally produced `forge test --json` document
+(bounded to 16 MiB) with input digest, tool version, suite/test statuses and
+summary counts. CryptoSec does not execute tests or verify that the recorded
+output matches the current source tree.
+
 ## 2. Triage through files or the local loopback review server
 
 File-based triage:

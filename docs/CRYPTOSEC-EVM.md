@@ -9,8 +9,9 @@
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--require-signed] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0` and `cryptosec-bundle.schema.json` `1.0.0`
-**Fixture:** `fixtures/cryptosec-evm-basic/`
+**Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0`, `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`
 
 ## 1. Modular boundary
 
@@ -174,6 +175,27 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    - `verify-bundle --require-signed` rejects unsigned bundles even without an
      expected/trusted key; trusted-key sets are still needed to authenticate
      signer identity.
+11. **Collects static dependency metadata and normalizes recorded test results**
+    (Phase 5 planning items; no execution):
+    - `cryptosec dependencies <path> [--output FILE]` statically reads
+      recognized Foundry/Hardhat files (`foundry.toml`, `foundry.lock`,
+      `remappings.txt`, `package.json`, and `package-lock.json` digest when
+      present). It records parsed file SHA-256 digests, frameworks, declared
+      dependencies/remappings, warnings for malformed/unsafe content and
+      explicit limitations, validated against
+      `cryptosec-dependencies.schema.json` `1.0.0`. It never runs a package
+      manager, compiler, build script, test or repository code and does not
+      claim a resolved/transitive dependency graph or vulnerability status.
+    - `cryptosec test-results <forge-test-json> [--forge-version VERSION]
+      [--output FILE]` normalizes externally produced Foundry
+      `forge test --json` output (bounded to 16 MiB) into deterministic suite/
+      test records with `passed`/`failed`/`skipped` statuses, kinds
+      (`unit`/`fuzz`/`invariant`/`fork`/`unknown`), reasons, summary counts,
+      input file name/SHA-256 and tool version, validated against
+      `cryptosec-test-results.schema.json` `1.0.0`. Malformed JSON, unknown
+      statuses and invalid labels are rejected; unknown tool version/kinds and
+      empty inputs produce explicit warnings. CryptoSec does not execute tests
+      or verify the output matches the current source tree.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -292,6 +314,16 @@ Slither JSON inputs. See
 [`CRYPTOSEC-EVM-WORKFLOW.md`](CRYPTOSEC-EVM-WORKFLOW.md) for the complete
 end-to-end workflow.
 
+Collect static dependency metadata or normalize externally recorded Foundry
+test results:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec dependencies . \
+  --output dependencies.json
+cargo run --locked -p pcara-cli -- cryptosec test-results forge-test.json \
+  --forge-version 0.2.0 --output test-results.json
+```
+
 Start the local interactive review server for an audit directory (loopback
 only; open the printed token URL in a local browser; Ctrl-C to stop):
 
@@ -364,13 +396,17 @@ This slice does **not**:
 - provide authenticated remote/hosted multi-user review, TLS termination or
   multi-tenant access control (the local review server is loopback-only);
 - prove that audit comparison differences mean a vulnerability is fixed or
-  converted static candidates into confirmed findings.
+  converted static candidates into confirmed findings;
+- prove that dependency metadata is complete/resolved or that recorded test
+  results are current, executed by CryptoSec, or proof of security.
 
 ## 5. Fixture and verification
 
 `fixtures/cryptosec-evm-basic/` contains a synthetic Foundry-style Solidity
 fixture, a synthetic `threat-model.json`, and recorded-format `slither.json`
-and `slither.sarif` inputs.
+and `slither.sarif` inputs. `fixtures/cryptosec-evm-metadata/` contains static
+Foundry/Hardhat dependency files and a synthetic recorded `forge-test.json`
+document.
 
 - `crates/pcara-cryptosec/tests/audit.rs` (14 tests): Slither JSON manifest,
   findings and report/artifacts; SARIF import with status preservation and
@@ -385,6 +421,11 @@ and `slither.sarif` inputs.
   key/unsafe path/non-regular/duplicate/oversized archive rejection, keygen
   path/format/permission checks, key IDs, trusted-key sets/file parsing and
   insecure private-key permission rejection.
+- `crates/pcara-cryptosec/tests/evidence.rs` (2 tests): static Foundry/Hardhat
+  dependency metadata collection, digest/provenance/ordering, malformed/unsafe
+  input warnings and empty-repository behavior; recorded Forge test-result
+  normalization, counts/kinds/reasons, unknown-version/kind/empty warnings and
+  malformed/unsupported input rejection.
 - `crates/pcara-cryptosec/tests/workflow.rs` (3 tests): gate severity/status/
   review criteria and invalid-policy rejection, gate pass/fail and closed-status
   semantics, new/resolved/persisting/status-change comparison and deterministic
@@ -396,7 +437,7 @@ and `slither.sarif` inputs.
   rejection, body-size limit, successful decision persistence/idempotency, two
   reviewer history entries via shared triage evidence, schema validity and
   clean shutdown.
-- `crates/pcara-cli/tests/golden.rs` (7 CryptoSec end-to-end tests): audit
+- `crates/pcara-cli/tests/golden.rs` (8 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -413,17 +454,22 @@ and `slither.sarif` inputs.
   Unix insecure-permission refusal; workflow test checks repeated
   `--sarif`/`--slither-json` inputs, gate pass/fail/exit-3/invalid policy,
   decisions export/output-file, require-reviewed gate, compare JSON/Markdown/
-  output-file/invalid format and bundle `--require-signed`.
+  output-file/invalid format and bundle `--require-signed`; metadata test checks
+  dependency and recorded test-result commands, JSON/schema validity, stdout/
+  file equality and missing/invalid input rejection.
 - `crates/pcara-export` compatibility fixtures
-  `fixtures/contracts-v1/cryptosec-audit.valid.json` and
-  `fixtures/contracts-v1/cryptosec-bundle.valid.json` validate the published
-  audit and bundle schemas and mutation rejection.
+  `fixtures/contracts-v1/cryptosec-audit.valid.json`,
+  `fixtures/contracts-v1/cryptosec-bundle.valid.json`,
+  `fixtures/contracts-v1/cryptosec-dependencies.valid.json` and
+  `fixtures/contracts-v1/cryptosec-test-results.valid.json` validate the
+  published schemas and mutation rejection.
 - Workspace verification after adding workflow/CI tooling: `cargo fmt --all
   -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-  `cargo test --workspace --locked` (179 passed, 0 failed), coverage gate
+  `cargo test --workspace --locked` (182 passed, 0 failed), coverage gate
   (`cargo llvm-cov` thresholds pass), `cargo audit` (clean), `cargo deny check`
   (advisories/bans/licenses/sources ok, including BSD-3-Clause for
-  `ed25519-dalek`), fuzz check locked (including the `verify_bundle` target),
+  `ed25519-dalek`), fuzz check locked (including `verify_bundle` and
+  `parse_forge_test_results` targets),
   and `cargo package --workspace --allow-dirty` (all 14 crates verify).
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
@@ -440,11 +486,13 @@ The module now includes project-supplied threat models, a file-based human
 triage/human-review workflow, a loopback-only local interactive review server,
 a self-contained offline HTML/Markdown report with filters/search, and
 deterministic optionally Ed25519-signed report bundles with derived key IDs,
-trusted-key sets and offline verification, plus policy gates, decision export
-and conservative retest comparisons. Remaining product work includes
-authenticated remote/hosted multi-user review, Foundry/test metadata collection
-in an explicit isolated worker profile, optional sandboxed analyzer execution,
-external trusted-key distribution/PKI/revocation UX and monetization/licensing
-packaging. PolyForge integration
+trusted-key sets and offline verification, policy gates, decision export,
+conservative retest comparisons, static dependency metadata and recorded
+test-result normalization. Remaining product work includes authenticated
+remote/hosted multi-user review, actually running Foundry/build/test/fuzz tools
+in an explicit isolated worker profile, integrating metadata/test-result
+sidecars directly into audit manifests/bundles, optional sandboxed analyzer
+execution, external trusted-key distribution/PKI/revocation UX and
+monetization/licensing packaging. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
 and hosted product hardening (Phase 9) remain gated or exploratory.

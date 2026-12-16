@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "producer": {
+    "product": "cryptosec",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "tool": {
+    "name": "forge",
+    "version": "0.2.0"
+  },
+  "input": {
+    "format": "forge-test-json",
+    "file": "forge-test.json",
+    "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "summary": {
+    "suites": 1,
+    "tests": 2,
+    "passed": 1,
+    "failed": 1,
+    "skipped": 0
+  },
+  "suites": [
+    {
+      "name": "test/Vault.t.sol:VaultTest",
+      "tests": [
+        {
+          "name": "testDeposit()",
+          "status": "passed",
+          "kind": "unit",
+          "reason": null
+        },
+        {
+          "name": "testFailWithdraw()",
+          "status": "failed",
+          "kind": "unit",
+          "reason": "assertion failed"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "limitations": [
+    "Recorded test results only; CryptoSec did not execute tests or repository code."
+  ]
+}

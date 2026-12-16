@@ -1,0 +1,13 @@
+{
+  "name": "cryptosec-evm-metadata-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.2.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^6.1.0",
+    "hardhat": "^2.28.6",
+    "typescript": "^5.8.3"
+  }
+}

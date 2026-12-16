@@ -46,5 +46,11 @@ path = "fuzz_targets/verify_bundle.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "parse_forge_test_results"
+path = "fuzz_targets/parse_forge_test_results.rs"
+test = false
+doc = false
+
 # Keep fuzzing dependencies and their lockfile independent from the workspace.
 [workspace]

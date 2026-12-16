@@ -56,7 +56,11 @@ code, and impact.
   service. Gate/comparison/decision-export commands operate only on validated
   local audit artifacts and produce deterministic policy/diff output (gate
   policy failure exits 3); `verify-bundle --require-signed` rejects unsigned
-  bundles. Slither/AGPL code is not bundled or linked.
+  bundles. Dependency metadata collection parses only recognized config files
+  with bounded reads; recorded `forge test --json` normalization is bounded to
+  16 MiB and accepts data only. Neither command executes package managers,
+  build scripts, tests, analyzers or repository code, and their outputs carry
+  explicit limitations. Slither/AGPL code is not bundled or linked.
 
 ## Supported versions
 

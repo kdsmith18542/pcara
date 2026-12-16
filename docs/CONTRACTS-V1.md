@@ -26,14 +26,17 @@ by `pcara schemas --output <dir>`, and mirrored in
 | `extension-protocol.schema.json` | Wire protocol v1 request/response | `1.0.0` | `oneOf` request/response; stdout JSON only; limits required |
 | `cryptosec-audit.schema.json` | CryptoSec EVM static-audit manifest | `1.0.0` | Project/framework/compiler/scope/threat-model/tools/coverage/status/findings summary/artifacts/limitations; added by the optional module |
 | `cryptosec-bundle.schema.json` | CryptoSec report bundle manifest | `1.0.0` | `bundle_id` over audit identity and ordered artifact SHA-256/size list; optional Ed25519 signature over domain-separated `bundle_id` (ADR-0014) |
-| `registry.json` | Schema registry index | `1.0.0` | Lists all nine schemas, versions, files and `$id`s |
+| `cryptosec-dependencies.schema.json` | Static Foundry/Hardhat dependency metadata | `1.0.0` | Parsed metadata files with SHA-256, frameworks, declared dependencies/remappings, warnings and limitations; no execution or resolved dependency graph |
+| `cryptosec-test-results.schema.json` | Recorded Forge test results | `1.0.0` | Normalized recorded `forge test --json` suites/tests/statuses/kinds, counts, input digest/tool version, warnings and limitations; no test execution |
+| `registry.json` | Schema registry index | `1.0.0` | Lists all eleven schemas, versions, files and `$id`s |
 
 `pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
 `schemas_well_formed()` compiles every schema and checks that `registry.json`
-lists exactly the embedded set, and `pcara schemas` writes all ten files.
-`cryptosec-audit.valid.json` and `cryptosec-bundle.valid.json` are included in
-the compatibility fixture list; the schemas were added by the optional module
-documented in [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).
+lists exactly the embedded set, and `pcara schemas` writes all twelve files.
+`cryptosec-audit.valid.json`, `cryptosec-bundle.valid.json`,
+`cryptosec-dependencies.valid.json` and `cryptosec-test-results.valid.json`
+are included in the compatibility fixture list; the schemas were added by the
+optional module documented in [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).
 
 Compatibility fixtures live in `fixtures/contracts-v1/` and are validated in
 `crates/pcara-export/src/lib.rs::contract_compatibility_fixtures_validate_and_mutations_are_rejected`:

@@ -2336,6 +2336,136 @@ fn cryptosec_gate_compare_decisions_and_repeated_inputs_commands_work_end_to_end
 }
 
 #[test]
+fn cryptosec_dependencies_and_test_results_commands_emit_schema_valid_metadata() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let metadata_fixture = fixture("cryptosec-evm-metadata");
+    let forge_fixture = fixture("cryptosec-evm-metadata/forge-test.json");
+
+    let deps_output = temp.path().join("dependencies.json");
+    let deps = pcara()
+        .arg("cryptosec")
+        .arg("dependencies")
+        .arg(&metadata_fixture)
+        .arg("--output")
+        .arg(&deps_output)
+        .output()
+        .expect("collect dependencies");
+    assert!(
+        deps.status.success(),
+        "{}",
+        String::from_utf8_lossy(&deps.stderr)
+    );
+    assert!(String::from_utf8_lossy(&deps.stderr).contains("dependencies"));
+    let deps_json = read_json(&deps_output);
+    let errors =
+        pcara_export::schema_errors(pcara_export::CRYPTOSEC_DEPENDENCIES_SCHEMA, &deps_json)
+            .expect("dependency schema compiles");
+    assert!(errors.is_empty(), "invalid dependency metadata: {errors:?}");
+    assert_eq!(
+        deps_json["project"]["frameworks"],
+        serde_json::json!(["foundry", "hardhat"])
+    );
+    assert_eq!(
+        deps_json["dependencies"]
+            .as_array()
+            .expect("dependencies")
+            .len(),
+        6
+    );
+    assert_eq!(deps_json["dependencies"][0]["ecosystem"], "foundry");
+    assert_eq!(deps_json["schema_version"], "1.0.0");
+    let deps_stdout = pcara()
+        .arg("cryptosec")
+        .arg("dependencies")
+        .arg(&metadata_fixture)
+        .output()
+        .expect("collect dependencies stdout");
+    assert!(deps_stdout.status.success());
+    assert_eq!(
+        fs::read(&deps_output).expect("deps file"),
+        deps_stdout.stdout
+    );
+
+    let results_output = temp.path().join("test-results.json");
+    let results = pcara()
+        .arg("cryptosec")
+        .arg("test-results")
+        .arg(&forge_fixture)
+        .arg("--forge-version")
+        .arg("0.2.0")
+        .arg("--output")
+        .arg(&results_output)
+        .output()
+        .expect("normalize test results");
+    assert!(
+        results.status.success(),
+        "{}",
+        String::from_utf8_lossy(&results.stderr)
+    );
+    assert!(String::from_utf8_lossy(&results.stderr).contains("3 test(s)"));
+    let results_json = read_json(&results_output);
+    let errors =
+        pcara_export::schema_errors(pcara_export::CRYPTOSEC_TEST_RESULTS_SCHEMA, &results_json)
+            .expect("test results schema compiles");
+    assert!(errors.is_empty(), "invalid test results: {errors:?}");
+    assert_eq!(results_json["schema_version"], "1.0.0");
+    assert_eq!(results_json["tool"]["name"], "forge");
+    assert_eq!(results_json["tool"]["version"], "0.2.0");
+    assert_eq!(results_json["summary"]["passed"], 1);
+    assert_eq!(results_json["summary"]["failed"], 1);
+    assert_eq!(results_json["summary"]["skipped"], 1);
+    assert_eq!(results_json["summary"]["tests"], 3);
+    assert_eq!(results_json["input"]["file"], "forge-test.json");
+    let results_stdout = pcara()
+        .arg("cryptosec")
+        .arg("test-results")
+        .arg(&forge_fixture)
+        .arg("--forge-version")
+        .arg("0.2.0")
+        .output()
+        .expect("normalize test results stdout");
+    assert!(results_stdout.status.success());
+    assert_eq!(
+        fs::read(&results_output).expect("results file"),
+        results_stdout.stdout
+    );
+
+    let bad_input = temp.path().join("bad-forge.json");
+    fs::write(
+        &bad_input,
+        b"{\"suite\": {\"test()\": {\"status\": \"Pending\"}}}",
+    )
+    .expect("bad forge test input");
+    let invalid_results = pcara()
+        .arg("cryptosec")
+        .arg("test-results")
+        .arg(&bad_input)
+        .output()
+        .expect("invalid test results");
+    assert_eq!(invalid_results.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&invalid_results.stderr).contains("invalid recorded test results")
+    );
+    let missing_results = pcara()
+        .arg("cryptosec")
+        .arg("test-results")
+        .arg(temp.path().join("missing-forge.json"))
+        .output()
+        .expect("missing test results");
+    assert_eq!(missing_results.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing_results.stderr)
+        .contains("cannot resolve recorded test results"));
+    let missing_deps = pcara()
+        .arg("cryptosec")
+        .arg("dependencies")
+        .arg(temp.path().join("missing-repo"))
+        .output()
+        .expect("missing dependency repo");
+    assert_eq!(missing_deps.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing_deps.stderr).contains("cannot resolve repository"));
+}
+
+#[test]
 fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");
@@ -2885,6 +3015,8 @@ fn schemas_command_writes_published_schema_files() {
         "extension-protocol.schema.json",
         "cryptosec-audit.schema.json",
         "cryptosec-bundle.schema.json",
+        "cryptosec-dependencies.schema.json",
+        "cryptosec-test-results.schema.json",
         "registry.json",
     ] {
         assert_eq!(

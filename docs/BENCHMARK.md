@@ -52,23 +52,24 @@ repositories. The real-repository G2 scans are recorded in
 cargo llvm-cov --workspace --locked --summary-only
 ```
 
-Observed 2026-12-16 (workspace tests, 179 tests):
+Observed 2026-12-16 (workspace tests, 182 tests):
 
 | Metric | Covered / Total | Coverage |
 |---|---:|---:|
-| Regions | 19,575 / 23,445 | 83.49% |
-| Functions | 1,758 / 2,168 | 81.09% |
-| Lines | 19,647 / 23,191 | 84.72% |
+| Regions | 20,004 / 23,970 | 83.45% |
+| Functions | 1,796 / 2,223 | 80.79% |
+| Lines | 20,175 / 23,837 | 84.64% |
 
 Per-crate highlights: `pcara-graph` 98.3% regions / query 87.8%,
 `pcara-parser-ts` 89.1–96.4%, `pcara-core` 90.9–92.6%,
 `pcara-bridges` modules 78.9–94.0% regions, `pcara-analyzers` 86.3–92.3%,
 `pcara-cryptosec` report 92.3–92.7% / gate 98.7%–99.1% / compare 96.2%–98.0% /
-slither 84.4–86.1% / review 81.0% regions (81.3% lines) / bundle 71.5% regions
-(79.1% lines) / lib 76.2–76.9% / project 69.7–72.5% lines, `pcara-project`
-78.9% regions / 78.4% lines, `pcara-store` 80.3% lines, `pcara-cli` 54.5%
-regions / 55.2% lines (most CLI subcommand output code is exercised through
-integration tests; uncovered lines are mostly formatting and error branches).
+test-results 86.1%–87.3% / dependencies 79.7%–80.7% / slither 84.4–86.1% /
+review 81.0% regions (81.3% lines) / bundle 71.5% regions (79.1% lines) / lib
+76.2–76.9% / project 70.0–72.8% lines, `pcara-project` 78.9% regions / 78.4%
+lines, `pcara-store` 80.3% lines, `pcara-cli` 55.6% regions / 56.0% lines
+(most CLI subcommand output code is exercised through integration tests;
+uncovered lines are mostly formatting and error branches).
 CI collects `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info`
 with `--fail-under-functions "$COVERAGE_MIN_FUNCTIONS"`,
 `--fail-under-lines "$COVERAGE_MIN_LINES"` and

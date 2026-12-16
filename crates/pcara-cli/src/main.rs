@@ -6,13 +6,14 @@ use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProv
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
 use pcara_cryptosec::{
-    apply_triage, build_audit_with_options, build_bundle, compare_audits, evaluate_gate,
-    export_triage_decisions, generate_keypair_files, load_audit_directory, load_public_key_file,
-    load_signing_key_file, load_trusted_keys_file, parse_threat_model, parse_triage_decisions,
-    public_key_hex, public_key_id, render_comparison_markdown, render_gate_text, render_html,
-    render_markdown, render_triage_decisions_json, verify_bundle_file_with_trusted_keys,
-    write_audit, write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
-    GateOptions, ReviewServer,
+    apply_triage, build_audit_with_options, build_bundle, collect_dependency_metadata,
+    compare_audits, evaluate_gate, export_triage_decisions, generate_keypair_files,
+    load_audit_directory, load_public_key_file, load_signing_key_file, load_trusted_keys_file,
+    normalize_forge_test_results, parse_threat_model, parse_triage_decisions, public_key_hex,
+    public_key_id, render_comparison_markdown, render_gate_text, render_html, render_markdown,
+    render_triage_decisions_json, verify_bundle_file_with_trusted_keys, write_audit,
+    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, GateOptions,
+    ReviewServer, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -266,6 +267,10 @@ enum CryptoSecCommand {
     Compare(CryptoSecCompareArgs),
     /// Export latest manual-review triage decisions as triage JSON.
     Decisions(CryptoSecDecisionsArgs),
+    /// Collect static Foundry/Hardhat dependency metadata from a repository.
+    Dependencies(CryptoSecDependenciesArgs),
+    /// Normalize externally recorded Foundry `forge test --json` results.
+    TestResults(CryptoSecTestResultsArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -444,6 +449,27 @@ struct CryptoSecDecisionsArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct CryptoSecDependenciesArgs {
+    /// Repository directory to inspect statically (no package manager/build execution).
+    path: PathBuf,
+    /// Write dependency metadata JSON to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecTestResultsArgs {
+    /// Externally produced Foundry `forge test --json` output file.
+    input: PathBuf,
+    /// Forge version to record with the recorded results.
+    #[arg(long, value_name = "VERSION")]
+    forge_version: Option<String>,
+    /// Write normalized test results JSON to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
 struct ExtensionArgs {
     #[command(subcommand)]
     command: ExtensionCommand,
@@ -589,7 +615,9 @@ impl CliError {
                 | CryptoSecError::InvalidTriage(_)
                 | CryptoSecError::InvalidThreatModel(_)
                 | CryptoSecError::InvalidKey(_)
-                | CryptoSecError::InvalidGate(_),
+                | CryptoSecError::InvalidGate(_)
+                | CryptoSecError::InvalidDependencies(_)
+                | CryptoSecError::InvalidTestResults(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1472,6 +1500,8 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Gate(args) => run_cryptosec_gate(args),
         CryptoSecCommand::Compare(args) => run_cryptosec_compare(args),
         CryptoSecCommand::Decisions(args) => run_cryptosec_decisions(args),
+        CryptoSecCommand::Dependencies(args) => run_cryptosec_dependencies(args),
+        CryptoSecCommand::TestResults(args) => run_cryptosec_test_results(args),
     }
 }
 
@@ -2053,6 +2083,88 @@ fn run_cryptosec_decisions(args: CryptoSecDecisionsArgs) -> Result<i32, CliError
         );
     } else {
         print!("{rendered}");
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_dependencies(args: CryptoSecDependenciesArgs) -> Result<i32, CliError> {
+    let root = args.path.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve repository {}: {error}",
+            args.path.display()
+        ))
+    })?;
+    if !root.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is not a repository directory",
+            args.path.display()
+        )));
+    }
+    let product = collect_dependency_metadata(&root)?;
+    if let Some(output) = &args.output {
+        write_bytes_file(output, product.json.as_bytes())?;
+        eprintln!(
+            "pcara cryptosec dependencies: {} dependencies, {} remappings, {} warning(s) -> {}",
+            product.report.dependencies.len(),
+            product.report.remappings.len(),
+            product.report.warnings.len(),
+            output.display()
+        );
+    } else {
+        print!("{}", product.json);
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_test_results(args: CryptoSecTestResultsArgs) -> Result<i32, CliError> {
+    let input = args.input.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve recorded test results {}: {error}",
+            args.input.display()
+        ))
+    })?;
+    if !input.is_file() {
+        return Err(CliError::Usage(format!(
+            "{} is not a recorded test results file",
+            args.input.display()
+        )));
+    }
+    let metadata = std::fs::metadata(&input).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot inspect recorded test results {}: {error}",
+            args.input.display()
+        ))
+    })?;
+    if metadata.len() > MAX_TEST_RESULTS_BYTES as u64 {
+        return Err(CliError::Usage(format!(
+            "recorded test results exceed the maximum size of {MAX_TEST_RESULTS_BYTES} bytes"
+        )));
+    }
+    let bytes = std::fs::read(&input).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot read recorded test results {}: {error}",
+            args.input.display()
+        ))
+    })?;
+    let file_name = input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("forge-test.json");
+    let product = normalize_forge_test_results(file_name, &bytes, args.forge_version.as_deref())?;
+    if let Some(output) = &args.output {
+        write_bytes_file(output, product.json.as_bytes())?;
+        eprintln!(
+            "pcara cryptosec test-results: {} suite(s), {} test(s): {} passed, {} failed, {} skipped, {} warning(s) -> {}",
+            product.report.summary.suites,
+            product.report.summary.tests,
+            product.report.summary.passed,
+            product.report.summary.failed,
+            product.report.summary.skipped,
+            product.report.warnings.len(),
+            output.display()
+        );
+    } else {
+        print!("{}", product.json);
     }
     Ok(EXIT_OK)
 }

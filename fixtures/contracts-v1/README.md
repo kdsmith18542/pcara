@@ -13,6 +13,8 @@ published schemas (`schemas/`):
 | `extension-protocol-response.valid.json` | `extension-protocol.schema.json` response definition (`protocol_version: 1`) |
 | `cryptosec-audit.valid.json` | `cryptosec-audit.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-bundle.valid.json` | `cryptosec-bundle.schema.json` (`schema_version: 1.0.0`) |
+| `cryptosec-dependencies.valid.json` | `cryptosec-dependencies.schema.json` (`schema_version: 1.0.0`) |
+| `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |
 
 Compatibility rules:
 

@@ -53,6 +53,14 @@ pub const CRYPTOSEC_BUNDLE_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-bundle.schema.json"
 ));
+pub const CRYPTOSEC_DEPENDENCIES_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-dependencies.schema.json"
+));
+pub const CRYPTOSEC_TEST_RESULTS_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-test-results.schema.json"
+));
 pub const SCHEMA_REGISTRY_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/registry.json"
@@ -69,6 +77,8 @@ pub const EVENT_SCHEMA_FILE: &str = "event.schema.json";
 pub const EXTENSION_PROTOCOL_SCHEMA_FILE: &str = "extension-protocol.schema.json";
 pub const CRYPTOSEC_AUDIT_SCHEMA_FILE: &str = "cryptosec-audit.schema.json";
 pub const CRYPTOSEC_BUNDLE_SCHEMA_FILE: &str = "cryptosec-bundle.schema.json";
+pub const CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE: &str = "cryptosec-dependencies.schema.json";
+pub const CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE: &str = "cryptosec-test-results.schema.json";
 pub const SCHEMA_REGISTRY_FILE: &str = "registry.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +143,18 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.0.0",
         file: CRYPTOSEC_BUNDLE_SCHEMA_FILE,
         content: CRYPTOSEC_BUNDLE_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-dependencies",
+        version: "1.0.0",
+        file: CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE,
+        content: CRYPTOSEC_DEPENDENCIES_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-test-results",
+        version: "1.0.0",
+        file: CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE,
+        content: CRYPTOSEC_TEST_RESULTS_SCHEMA,
     },
 ];
 
@@ -2023,6 +2045,16 @@ mod tests {
             (
                 CRYPTOSEC_BUNDLE_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/cryptosec-bundle.valid.json"),
+                "schema_version",
+            ),
+            (
+                CRYPTOSEC_DEPENDENCIES_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-dependencies.valid.json"),
+                "schema_version",
+            ),
+            (
+                CRYPTOSEC_TEST_RESULTS_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-test-results.valid.json"),
                 "schema_version",
             ),
         ];

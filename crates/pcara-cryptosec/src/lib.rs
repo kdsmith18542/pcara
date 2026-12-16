@@ -8,11 +8,13 @@
 
 mod bundle;
 mod compare;
+mod dependencies;
 mod gate;
 mod project;
 mod report;
 mod review;
 mod slither;
+mod test_results;
 mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,12 +43,21 @@ pub use compare::{
     compare_audits, render_comparison_markdown, AuditComparison, ComparedFinding,
     ComparisonSummary, PersistingFinding, COMPARISON_VERSION,
 };
+pub use dependencies::{
+    collect_dependency_metadata, DependencyFile, DependencyMetadataProduct, DependencyProject,
+    DependencyRecord, DependencyReport, DEPENDENCIES_SCHEMA_VERSION,
+};
 pub use ed25519_dalek::{SigningKey, VerifyingKey};
 pub use gate::{
     evaluate_gate, render_gate_text, GateOptions, GateResult, GateSummary, GateViolation,
 };
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
+pub use test_results::{
+    normalize_forge_test_results, TestCaseResult, TestResultInput, TestResultSummary,
+    TestResultTool, TestResultsProduct, TestResultsReport, TestSuiteResult, FORGE_TEST_JSON_FORMAT,
+    MAX_TEST_RESULTS_BYTES, TEST_RESULTS_SCHEMA_VERSION,
+};
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
     CoverageInfo, FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, ScopeFile, ScopeInfo,
@@ -127,6 +138,10 @@ pub enum CryptoSecError {
     InvalidTriage(String),
     #[error("invalid gate policy: {0}")]
     InvalidGate(String),
+    #[error("invalid dependency metadata: {0}")]
+    InvalidDependencies(String),
+    #[error("invalid recorded test results: {0}")]
+    InvalidTestResults(String),
     #[error("invalid Ed25519 key: {0}")]
     InvalidKey(String),
     #[error("invalid report bundle: {0}")]
@@ -754,7 +769,7 @@ pub(crate) fn io_error(path: &Path, error: impl std::fmt::Display) -> CryptoSecE
     }
 }
 
-fn cryptosec_producer() -> ProducerInfo {
+pub(crate) fn cryptosec_producer() -> ProducerInfo {
     ProducerInfo {
         product: CRYPTOSEC_PRODUCT.to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
