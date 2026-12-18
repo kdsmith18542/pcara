@@ -1,8 +1,8 @@
 # CryptoSec EVM end-to-end workflow guide
 
-**Date:** 2026-12-16  
+**Date:** 2026-12-18  
 **Module:** `pcara-cryptosec` (optional first-party module around PCARA core)  
-**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md)
+**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md), [ADR-0020](adr/ADR-0020-cryptosec-audit-sidecars.md)
 
 This guide shows a local, passive workflow from recorded analyzer output to a
 reviewed, gated, signed report bundle and a retest comparison. It never
@@ -45,6 +45,25 @@ limitations; no package manager, build script, test or repository code runs.
 (bounded to 16 MiB) with input digest, tool version, suite/test statuses and
 summary counts. CryptoSec does not execute tests or verify that the recorded
 output matches the current source tree.
+
+Attach either or both sidecars to the audit with `--dependencies` and
+`--test-results`:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec audit . \
+  --slither-json slither.json --slither-version 0.11.5 \
+  --dependencies dependencies.json --test-results test-results.json \
+  --output cryptosec-out --force
+```
+
+Each sidecar is validated against its published schema and copied as
+`dependencies.json` / `test-results.json` beside the report artifacts, with a
+summary and SHA-256 recorded in `audit.json` (`sidecars` plus
+`dependencies-json` / `test-results-json` artifact entries). Sidecars are
+recorded context: they do not change `audit_id`, the static-analysis status,
+findings or gate results, and report sections repeat the static/recorded
+non-claims. In-place triage preserves them; triage with a separate `--output`
+copies the verified sidecar files to the new audit directory.
 
 ## 2. Triage through files or the local loopback review server
 
@@ -125,6 +144,16 @@ without a trusted key; to authenticate signer identity, supply `--public-key`
 or `--trusted-keys`. Key IDs are derived `key:sha256:...` fingerprints, not
 certificates.
 
+When the audit declares attached sidecars, `bundle` includes the verified
+`dependencies.json` and/or `test-results.json` in the archive and in
+`bundle.json.files` (canonical order: `audit.json`, optional
+`dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
+`report.md`, optional `test-results.json`), so `bundle_id` and the optional
+signature cover them. `verify-bundle` checks the exact declared entry set,
+digests and sidecar schemas and rejects missing, extra or tampered sidecars;
+its `files` list reports the bundled sidecar names. Bundles of audits without
+sidecars are unchanged.
+
 ## 5. Re-audit and compare
 
 After fixes, produce a second audit directory using the same passive import
@@ -150,8 +179,13 @@ does not prove fixes or establish absence of vulnerabilities.
 
 ```sh
 set -euo pipefail
+cargo run --quiet --locked -p pcara-cli -- cryptosec dependencies . \
+  --output dependencies.json
+cargo run --quiet --locked -p pcara-cli -- cryptosec test-results forge-test.json \
+  --forge-version 0.2.0 --output test-results.json
 cargo run --quiet --locked -p pcara-cli -- cryptosec audit . \
   --slither-json slither.json --slither-version 0.11.5 \
+  --dependencies dependencies.json --test-results test-results.json \
   --output audit-dir --force
 cargo run --quiet --locked -p pcara-cli -- cryptosec gate audit-dir \
   --fail-on-severity critical --json > /dev/null

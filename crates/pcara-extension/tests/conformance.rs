@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -29,9 +30,23 @@ fn mock_script() -> String {
         .to_string()
 }
 
+fn python_command() -> String {
+    for candidate in ["python3", "python"] {
+        if Command::new(candidate)
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false)
+        {
+            return candidate.to_string();
+        }
+    }
+    "python3".to_string()
+}
+
 fn manifest_value() -> Value {
     let mut manifest = fixture("extension-manifest.valid.json");
-    manifest["entrypoint"] = json!(["python3", mock_script()]);
+    manifest["entrypoint"] = json!([python_command(), mock_script()]);
     manifest
 }
 

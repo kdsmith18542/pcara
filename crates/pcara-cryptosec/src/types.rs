@@ -151,6 +151,76 @@ pub struct AuditDiagnostic {
     pub line: Option<u32>,
 }
 
+/// Manifest summary of an attached, validated `cryptosec-dependencies`
+/// sidecar (`dependencies.json`). Static declarations only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DependencySidecarInfo {
+    pub schema_version: String,
+    pub file: String,
+    pub sha256: String,
+    pub producer: ProducerInfo,
+    pub frameworks: Vec<String>,
+    pub config_file_count: u64,
+    pub dependency_count: u64,
+    pub remapping_count: u64,
+    pub warning_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SidecarTestTool {
+    pub name: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SidecarTestInput {
+    pub file: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SidecarTestSummary {
+    pub suites: u64,
+    pub tests: u64,
+    pub passed: u64,
+    pub failed: u64,
+    pub skipped: u64,
+}
+
+/// Manifest summary of an attached, validated `cryptosec-test-results`
+/// sidecar (`test-results.json`). Externally recorded output only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestResultsSidecarInfo {
+    pub schema_version: String,
+    pub file: String,
+    pub sha256: String,
+    pub producer: ProducerInfo,
+    pub tool: SidecarTestTool,
+    pub input: SidecarTestInput,
+    pub summary: SidecarTestSummary,
+    pub warning_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SidecarsInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependencies: Option<DependencySidecarInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_results: Option<TestResultsSidecarInfo>,
+}
+
+impl SidecarsInfo {
+    pub fn is_empty(&self) -> bool {
+        self.dependencies.is_none() && self.test_results.is_none()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditManifest {
@@ -166,6 +236,8 @@ pub struct AuditManifest {
     pub status: AuditStatus,
     pub findings_summary: FindingsSummary,
     pub artifacts: Vec<ArtifactRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecars: Option<SidecarsInfo>,
     pub limitations: Vec<String>,
     pub unknowns: Vec<String>,
     pub diagnostics: Vec<AuditDiagnostic>,

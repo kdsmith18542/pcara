@@ -1,0 +1,365 @@
+//! Validated dependency-metadata and recorded test-result sidecars.
+//!
+//! Sidecars produced by `cryptosec dependencies` and `cryptosec test-results`
+//! can be attached to an audit. They are validated against their published
+//! schemas, recorded in `audit.json` with SHA-256 digests, written beside the
+//! report artifacts and committed to report bundles. This module parses data
+//! only; it never runs a package manager, compiler, build script, test or
+//! repository code.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use pcara_export::{schema_errors, CRYPTOSEC_DEPENDENCIES_SCHEMA, CRYPTOSEC_TEST_RESULTS_SCHEMA};
+use pcara_semantic::sha256_hex;
+use serde_json::Value;
+
+use crate::dependencies::{DependencyReport, DEPENDENCIES_SCHEMA_VERSION};
+use crate::test_results::{TestResultsReport, TEST_RESULTS_SCHEMA_VERSION};
+use crate::types::{
+    ArtifactRef, AuditManifest, DependencySidecarInfo, SidecarTestInput, SidecarTestSummary,
+    SidecarTestTool, TestResultsSidecarInfo,
+};
+use crate::{io_error, CryptoSecError, CRYPTOSEC_PRODUCT};
+
+/// Canonical file name of an attached dependency-metadata sidecar.
+pub const DEPENDENCIES_SIDECAR_FILE: &str = "dependencies.json";
+/// Canonical file name of an attached recorded test-results sidecar.
+pub const TEST_RESULTS_SIDECAR_FILE: &str = "test-results.json";
+/// Artifact kind of an attached dependency-metadata sidecar.
+pub const DEPENDENCIES_SIDECAR_KIND: &str = "dependencies-json";
+/// Artifact kind of an attached recorded test-results sidecar.
+pub const TEST_RESULTS_SIDECAR_KIND: &str = "test-results-json";
+/// Maximum accepted size of a sidecar input or audit sidecar file.
+pub const MAX_AUDIT_SIDECAR_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone)]
+pub struct DependenciesSidecarProduct {
+    pub info: DependencySidecarInfo,
+    pub json: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct TestResultsSidecarProduct {
+    pub info: TestResultsSidecarInfo,
+    pub json: String,
+}
+
+fn decode_dependencies_report(bytes: &[u8]) -> Result<DependencyReport, CryptoSecError> {
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidDependencies(format!(
+            "dependency metadata sidecar exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        CryptoSecError::InvalidDependencies(format!(
+            "dependency metadata sidecar is not valid JSON: {error}"
+        ))
+    })?;
+    let errors = schema_errors(CRYPTOSEC_DEPENDENCIES_SCHEMA, &value)?;
+    if !errors.is_empty() {
+        return Err(CryptoSecError::InvalidDependencies(format!(
+            "dependency metadata sidecar failed schema validation: {}",
+            errors.join("; ")
+        )));
+    }
+    let report: DependencyReport = serde_json::from_value(value).map_err(|error| {
+        CryptoSecError::InvalidDependencies(format!("dependency metadata sidecar: {error}"))
+    })?;
+    if report.producer.product != CRYPTOSEC_PRODUCT {
+        return Err(CryptoSecError::InvalidDependencies(format!(
+            "dependency metadata sidecar producer must be '{CRYPTOSEC_PRODUCT}', got '{}'",
+            report.producer.product
+        )));
+    }
+    Ok(report)
+}
+
+fn decode_test_results_report(bytes: &[u8]) -> Result<TestResultsReport, CryptoSecError> {
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidTestResults(format!(
+            "recorded test results sidecar exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        CryptoSecError::InvalidTestResults(format!(
+            "recorded test results sidecar is not valid JSON: {error}"
+        ))
+    })?;
+    let errors = schema_errors(CRYPTOSEC_TEST_RESULTS_SCHEMA, &value)?;
+    if !errors.is_empty() {
+        return Err(CryptoSecError::InvalidTestResults(format!(
+            "recorded test results sidecar failed schema validation: {}",
+            errors.join("; ")
+        )));
+    }
+    let report: TestResultsReport = serde_json::from_value(value).map_err(|error| {
+        CryptoSecError::InvalidTestResults(format!("recorded test results sidecar: {error}"))
+    })?;
+    if report.producer.product != CRYPTOSEC_PRODUCT {
+        return Err(CryptoSecError::InvalidTestResults(format!(
+            "recorded test results sidecar producer must be '{CRYPTOSEC_PRODUCT}', got '{}'",
+            report.producer.product
+        )));
+    }
+    Ok(report)
+}
+
+/// Validate a `cryptosec-dependencies` JSON document for attachment to an
+/// audit. Returns the manifest summary and canonical sidecar JSON.
+pub fn parse_dependencies_sidecar(
+    bytes: &[u8],
+) -> Result<DependenciesSidecarProduct, CryptoSecError> {
+    let report = decode_dependencies_report(bytes)?;
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&report)
+            .map_err(|error| CryptoSecError::InvalidDependencies(error.to_string()))?
+    );
+    let info = DependencySidecarInfo {
+        schema_version: report.schema_version.clone(),
+        file: DEPENDENCIES_SIDECAR_FILE.to_string(),
+        sha256: sha256_hex(json.as_bytes()),
+        producer: report.producer,
+        frameworks: report.project.frameworks,
+        config_file_count: report.project.files.len() as u64,
+        dependency_count: report.dependencies.len() as u64,
+        remapping_count: report.remappings.len() as u64,
+        warning_count: report.warnings.len() as u64,
+    };
+    Ok(DependenciesSidecarProduct { info, json })
+}
+
+/// Validate a `cryptosec-test-results` JSON document for attachment to an
+/// audit. Returns the manifest summary and canonical sidecar JSON.
+pub fn parse_test_results_sidecar(
+    bytes: &[u8],
+) -> Result<TestResultsSidecarProduct, CryptoSecError> {
+    let report = decode_test_results_report(bytes)?;
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&report)
+            .map_err(|error| CryptoSecError::InvalidTestResults(error.to_string()))?
+    );
+    let info = TestResultsSidecarInfo {
+        schema_version: report.schema_version.clone(),
+        file: TEST_RESULTS_SIDECAR_FILE.to_string(),
+        sha256: sha256_hex(json.as_bytes()),
+        producer: report.producer,
+        tool: SidecarTestTool {
+            name: report.tool.name,
+            version: report.tool.version,
+        },
+        input: SidecarTestInput {
+            file: report.input.file,
+            sha256: report.input.sha256,
+        },
+        summary: SidecarTestSummary {
+            suites: report.summary.suites,
+            tests: report.summary.tests,
+            passed: report.summary.passed,
+            failed: report.summary.failed,
+            skipped: report.summary.skipped,
+        },
+        warning_count: report.warnings.len() as u64,
+    };
+    Ok(TestResultsSidecarProduct { info, json })
+}
+
+fn check_sidecar_artifacts(
+    artifacts: &[ArtifactRef],
+    label: &str,
+    kind: &str,
+    expected_file: &str,
+    expected_schema_version: &str,
+    declared: Option<(&str, &str, &str)>,
+) -> Result<(), String> {
+    if artifacts
+        .iter()
+        .any(|artifact| artifact.kind != kind && artifact.file == expected_file)
+    {
+        return Err(format!(
+            "audit.json artifact file '{expected_file}' must use kind '{kind}'"
+        ));
+    }
+    let matching: Vec<&ArtifactRef> = artifacts
+        .iter()
+        .filter(|artifact| artifact.kind == kind)
+        .collect();
+    match declared {
+        None => {
+            if !matching.is_empty() {
+                return Err(format!(
+                    "audit.json lists a {kind} artifact but sidecars.{label} is not declared"
+                ));
+            }
+        }
+        Some((file, sha256, schema_version)) => {
+            if schema_version != expected_schema_version {
+                return Err(format!(
+                    "sidecars.{label}.schema_version must be '{expected_schema_version}'"
+                ));
+            }
+            if file != expected_file {
+                return Err(format!("sidecars.{label}.file must be '{expected_file}'"));
+            }
+            if matching.len() != 1 {
+                return Err(format!(
+                    "audit.json must list exactly one {kind} artifact for '{expected_file}'"
+                ));
+            }
+            let artifact = matching[0];
+            if artifact.file != expected_file {
+                return Err(format!(
+                    "the {kind} artifact file must be '{expected_file}'"
+                ));
+            }
+            if artifact.sha256 != sha256 {
+                return Err(format!(
+                    "sidecars.{label}.sha256 does not match the {kind} artifact digest"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Check that `sidecars` summaries and their artifact entries agree. This is
+/// semantic validation applied in addition to the published JSON Schema.
+pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<String> {
+    if let Some(sidecars) = &manifest.sidecars {
+        if sidecars.is_empty() {
+            return Some("sidecars must declare dependencies, test_results or both".to_string());
+        }
+    }
+    let dependencies = manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.dependencies.as_ref());
+    let test_results = manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.test_results.as_ref());
+    let checks = [
+        (
+            "dependencies",
+            DEPENDENCIES_SIDECAR_KIND,
+            DEPENDENCIES_SIDECAR_FILE,
+            DEPENDENCIES_SCHEMA_VERSION,
+            dependencies.map(|info| {
+                (
+                    info.file.as_str(),
+                    info.sha256.as_str(),
+                    info.schema_version.as_str(),
+                )
+            }),
+        ),
+        (
+            "test_results",
+            TEST_RESULTS_SIDECAR_KIND,
+            TEST_RESULTS_SIDECAR_FILE,
+            TEST_RESULTS_SCHEMA_VERSION,
+            test_results.map(|info| {
+                (
+                    info.file.as_str(),
+                    info.sha256.as_str(),
+                    info.schema_version.as_str(),
+                )
+            }),
+        ),
+    ];
+    for (label, kind, expected_file, expected_schema_version, declared) in checks {
+        if let Err(message) = check_sidecar_artifacts(
+            &manifest.artifacts,
+            label,
+            kind,
+            expected_file,
+            expected_schema_version,
+            declared,
+        ) {
+            return Some(message);
+        }
+    }
+    None
+}
+
+fn read_sidecar_bytes(path: &Path, file: &str) -> Result<Vec<u8>, CryptoSecError> {
+    let handle = fs::File::open(path).map_err(|error| io_error(path, error))?;
+    let mut bytes = Vec::new();
+    let mut limited = handle.take(MAX_AUDIT_SIDECAR_BYTES as u64 + 1);
+    limited
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error(path, error))?;
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidAudit(format!(
+            "sidecar {file} exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
+/// Read and verify the sidecar files declared by `manifest` in `audit_dir`.
+/// Digests must match `audit.json` and each sidecar must remain schema-valid.
+pub(crate) fn load_verified_sidecar_files(
+    audit_dir: &Path,
+    manifest: &AuditManifest,
+) -> Result<Vec<(String, Vec<u8>)>, CryptoSecError> {
+    let mut files = Vec::new();
+    let Some(sidecars) = &manifest.sidecars else {
+        return Ok(files);
+    };
+    if let Some(info) = &sidecars.dependencies {
+        let path = audit_dir.join(DEPENDENCIES_SIDECAR_FILE);
+        let bytes = read_sidecar_bytes(&path, DEPENDENCIES_SIDECAR_FILE)?;
+        if sha256_hex(&bytes) != info.sha256 {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{DEPENDENCIES_SIDECAR_FILE} does not match the sidecars.dependencies digest in audit.json"
+            )));
+        }
+        decode_dependencies_report(&bytes).map_err(|error| {
+            CryptoSecError::InvalidAudit(format!(
+                "{DEPENDENCIES_SIDECAR_FILE} is not a valid dependency metadata sidecar: {error}"
+            ))
+        })?;
+        files.push((DEPENDENCIES_SIDECAR_FILE.to_string(), bytes));
+    }
+    if let Some(info) = &sidecars.test_results {
+        let path = audit_dir.join(TEST_RESULTS_SIDECAR_FILE);
+        let bytes = read_sidecar_bytes(&path, TEST_RESULTS_SIDECAR_FILE)?;
+        if sha256_hex(&bytes) != info.sha256 {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{TEST_RESULTS_SIDECAR_FILE} does not match the sidecars.test_results digest in audit.json"
+            )));
+        }
+        decode_test_results_report(&bytes).map_err(|error| {
+            CryptoSecError::InvalidAudit(format!(
+                "{TEST_RESULTS_SIDECAR_FILE} is not a valid recorded test results sidecar: {error}"
+            ))
+        })?;
+        files.push((TEST_RESULTS_SIDECAR_FILE.to_string(), bytes));
+    }
+    Ok(files)
+}
+
+/// Copy the verified sidecar files declared by `manifest` from
+/// `source_audit_dir` into `output_dir`. Used when a triaged audit is written
+/// to a new directory; in-place triage leaves the existing sidecar files
+/// untouched.
+pub fn write_sidecar_files_from_audit(
+    source_audit_dir: &Path,
+    output_dir: &Path,
+    manifest: &AuditManifest,
+) -> Result<Vec<PathBuf>, CryptoSecError> {
+    let sidecars = load_verified_sidecar_files(source_audit_dir, manifest)?;
+    if !sidecars.is_empty() {
+        fs::create_dir_all(output_dir).map_err(|error| io_error(output_dir, error))?;
+    }
+    let mut written = Vec::new();
+    for (file, bytes) in sidecars {
+        let path = output_dir.join(&file);
+        fs::write(&path, &bytes).map_err(|error| io_error(&path, error))?;
+        written.push(path);
+    }
+    Ok(written)
+}

@@ -13,6 +13,7 @@ mod gate;
 mod project;
 mod report;
 mod review;
+mod sidecars;
 mod slither;
 mod test_results;
 mod types;
@@ -35,7 +36,7 @@ pub use bundle::{
     verify_bundle_bytes, verify_bundle_bytes_with_trusted_keys, verify_bundle_file,
     verify_bundle_file_with_trusted_keys, write_bundle_file, BundleFile, BundleManifest,
     BundleProducer, BundleProduct, BundleSignature, BundleVerification, GeneratedKeyPair,
-    BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, BUNDLE_SIGNATURE_ALGORITHM,
+    BUNDLE_ARTIFACT_FILES, BUNDLE_SCHEMA_VERSION, BUNDLE_SIDECAR_FILES, BUNDLE_SIGNATURE_ALGORITHM,
     BUNDLE_SIGNATURE_DOMAIN, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,
     MAX_BUNDLE_UNCOMPRESSED_BYTES,
 };
@@ -53,6 +54,12 @@ pub use gate::{
 };
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
+pub use sidecars::{
+    parse_dependencies_sidecar, parse_test_results_sidecar, write_sidecar_files_from_audit,
+    DependenciesSidecarProduct, TestResultsSidecarProduct, DEPENDENCIES_SIDECAR_FILE,
+    DEPENDENCIES_SIDECAR_KIND, MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE,
+    TEST_RESULTS_SIDECAR_KIND,
+};
 pub use test_results::{
     normalize_forge_test_results, TestCaseResult, TestResultInput, TestResultSummary,
     TestResultTool, TestResultsProduct, TestResultsReport, TestSuiteResult, FORGE_TEST_JSON_FORMAT,
@@ -60,8 +67,9 @@ pub use test_results::{
 };
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
-    CoverageInfo, FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, ScopeFile, ScopeInfo,
-    ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
+    CoverageInfo, DependencySidecarInfo, FindingsSummary, ProducerInfo, ProjectInfo,
+    RepositoryInfo, ScopeFile, ScopeInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool,
+    SidecarsInfo, TestResultsSidecarInfo, ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -177,12 +185,25 @@ pub struct AuditProduct {
     pub findings_json: String,
     pub findings_sarif_json: String,
     pub report_markdown: String,
+    /// Canonical `dependencies.json` sidecar bytes to write when the audit was
+    /// built with a dependency-metadata sidecar. `None` on triage rebuilds,
+    /// where existing sidecar files are preserved in place.
+    pub dependencies_json: Option<String>,
+    /// Canonical `test-results.json` sidecar bytes to write when the audit was
+    /// built with a recorded test-results sidecar.
+    pub test_results_json: Option<String>,
 }
 
 /// Optional inputs for building an audit.
 #[derive(Debug, Clone, Default)]
 pub struct AuditOptions {
     pub threat_model: Option<ThreatModel>,
+    /// Validated `cryptosec-dependencies` JSON bytes to attach as the
+    /// `dependencies.json` sidecar.
+    pub dependencies_sidecar: Option<Vec<u8>>,
+    /// Validated `cryptosec-test-results` JSON bytes to attach as the
+    /// `test-results.json` sidecar.
+    pub test_results_sidecar: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -386,7 +407,7 @@ fn finalize_audit_product(
         serde_json::to_string_pretty(&sarif)
             .map_err(|error| CryptoSecError::InvalidFinding(error.to_string()))?
     );
-    manifest.artifacts = vec![
+    let mut artifacts = vec![
         ArtifactRef {
             kind: "findings-json".to_string(),
             file: "findings.json".to_string(),
@@ -403,6 +424,23 @@ fn finalize_audit_product(
             sha256: "0".repeat(64),
         },
     ];
+    if let Some(sidecars) = &manifest.sidecars {
+        if let Some(dependencies) = &sidecars.dependencies {
+            artifacts.push(ArtifactRef {
+                kind: sidecars::DEPENDENCIES_SIDECAR_KIND.to_string(),
+                file: dependencies.file.clone(),
+                sha256: dependencies.sha256.clone(),
+            });
+        }
+        if let Some(test_results) = &sidecars.test_results {
+            artifacts.push(ArtifactRef {
+                kind: sidecars::TEST_RESULTS_SIDECAR_KIND.to_string(),
+                file: test_results.file.clone(),
+                sha256: test_results.sha256.clone(),
+            });
+        }
+    }
+    manifest.artifacts = artifacts;
     let report_markdown = report::render_markdown(&manifest, findings);
     let report_sha = sha256_hex(report_markdown.as_bytes());
     if let Some(artifact) = manifest
@@ -424,6 +462,8 @@ fn finalize_audit_product(
         findings_json,
         findings_sarif_json,
         report_markdown,
+        dependencies_json: None,
+        test_results_json: None,
     })
 }
 
@@ -440,8 +480,14 @@ pub(crate) fn parse_audit_manifest_bytes(
             errors.join("; ")
         )));
     }
-    serde_json::from_value(audit_value)
-        .map_err(|error| CryptoSecError::InvalidAudit(format!("audit.json: {error}")))
+    let manifest: AuditManifest = serde_json::from_value(audit_value)
+        .map_err(|error| CryptoSecError::InvalidAudit(format!("audit.json: {error}")))?;
+    if let Some(message) = sidecars::sidecar_consistency_error(&manifest) {
+        return Err(CryptoSecError::InvalidAudit(format!(
+            "audit.json is inconsistent: {message}"
+        )));
+    }
+    Ok(manifest)
 }
 
 pub(crate) fn parse_audit_findings_bytes(
@@ -494,6 +540,7 @@ pub fn load_audit_directory(
         ));
     }
     let findings = parse_audit_findings_bytes(&findings_bytes, &manifest)?;
+    sidecars::load_verified_sidecar_files(audit_dir, &manifest)?;
     Ok((manifest, findings))
 }
 
@@ -1027,6 +1074,9 @@ fn validate_manifest(manifest: &AuditManifest) -> Result<(), CryptoSecError> {
     if !errors.is_empty() {
         return Err(CryptoSecError::InvalidManifest(errors.join("; ")));
     }
+    if let Some(message) = sidecars::sidecar_consistency_error(manifest) {
+        return Err(CryptoSecError::InvalidManifest(message));
+    }
     Ok(())
 }
 
@@ -1057,6 +1107,26 @@ pub fn build_audit_with_options(
     options: &AuditOptions,
 ) -> Result<AuditProduct, CryptoSecError> {
     let canonical_root = fs::canonicalize(root).map_err(|error| io_error(root, error))?;
+    let dependencies_sidecar = match &options.dependencies_sidecar {
+        Some(bytes) => Some(sidecars::parse_dependencies_sidecar(bytes)?),
+        None => None,
+    };
+    let test_results_sidecar = match &options.test_results_sidecar {
+        Some(bytes) => Some(sidecars::parse_test_results_sidecar(bytes)?),
+        None => None,
+    };
+    let mut sidecar_info = SidecarsInfo::default();
+    if let Some(parsed) = &dependencies_sidecar {
+        sidecar_info.dependencies = Some(parsed.info.clone());
+    }
+    if let Some(parsed) = &test_results_sidecar {
+        sidecar_info.test_results = Some(parsed.info.clone());
+    }
+    let sidecars = if sidecar_info.is_empty() {
+        None
+    } else {
+        Some(sidecar_info)
+    };
     let classification = project::classify_project(&canonical_root, snapshot)?;
     let producer = cryptosec_producer();
     let mut diagnostics = classification.diagnostics;
@@ -1345,6 +1415,48 @@ pub fn build_audit_with_options(
     }
 
     let mut unknowns = Vec::new();
+    if let Some(info) = sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.dependencies.as_ref())
+    {
+        push_unique(
+            &mut limitations,
+            "Attached dependency metadata was imported from a validated cryptosec-dependencies sidecar; it records declared Foundry/Hardhat configuration statically and does not establish a resolved dependency graph or vulnerability status.",
+        );
+        if info.warning_count > 0 {
+            push_unique(
+                &mut unknowns,
+                format!(
+                    "Attached dependency metadata reported {} warning(s); see dependencies.json.",
+                    info.warning_count
+                ),
+            );
+        }
+    }
+    if let Some(info) = sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.test_results.as_ref())
+    {
+        push_unique(
+            &mut limitations,
+            "Attached recorded test results were imported from a validated cryptosec-test-results sidecar; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree.",
+        );
+        if info.tool.version == "unknown" {
+            push_unique(
+                &mut unknowns,
+                "Attached recorded test results do not identify the Forge version.".to_string(),
+            );
+        }
+        if info.warning_count > 0 {
+            push_unique(
+                &mut unknowns,
+                format!(
+                    "Attached recorded test results reported {} warning(s); see test-results.json.",
+                    info.warning_count
+                ),
+            );
+        }
+    }
     if classification.project.repository.commit_sha.is_none() {
         push_unique(
             &mut unknowns,
@@ -1424,14 +1536,20 @@ pub fn build_audit_with_options(
         status,
         findings_summary: summary,
         artifacts: Vec::new(),
+        sidecars,
         limitations,
         unknowns,
         diagnostics,
     };
-    finalize_audit_product(manifest, &findings)
+    let mut product = finalize_audit_product(manifest, &findings)?;
+    product.dependencies_json = dependencies_sidecar.map(|parsed| parsed.json);
+    product.test_results_json = test_results_sidecar.map(|parsed| parsed.json);
+    Ok(product)
 }
 
-/// Write `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
+/// Write `audit.json`, `findings.json`, `findings.sarif`, `report.md` and any
+/// attached sidecar files (`dependencies.json`, `test-results.json`) carried by
+/// the product.
 pub fn write_audit(
     output_dir: &Path,
     product: &AuditProduct,
@@ -1455,12 +1573,24 @@ pub fn write_audit(
     } else {
         fs::create_dir_all(output_dir).map_err(|error| io_error(output_dir, error))?;
     }
-    let files = [
+    let mut files: Vec<(&str, &str)> = vec![
         ("audit.json", product.manifest_json.as_str()),
         ("findings.json", product.findings_json.as_str()),
         ("findings.sarif", product.findings_sarif_json.as_str()),
         ("report.md", product.report_markdown.as_str()),
     ];
+    if let Some(dependencies_json) = &product.dependencies_json {
+        files.push((
+            sidecars::DEPENDENCIES_SIDECAR_FILE,
+            dependencies_json.as_str(),
+        ));
+    }
+    if let Some(test_results_json) = &product.test_results_json {
+        files.push((
+            sidecars::TEST_RESULTS_SIDECAR_FILE,
+            test_results_json.as_str(),
+        ));
+    }
     let mut written = Vec::new();
     for (name, content) in files {
         let path = output_dir.join(name);

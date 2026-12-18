@@ -12,8 +12,8 @@ use pcara_cryptosec::{
     normalize_forge_test_results, parse_threat_model, parse_triage_decisions, public_key_hex,
     public_key_id, render_comparison_markdown, render_gate_text, render_html, render_markdown,
     render_triage_decisions_json, verify_bundle_file_with_trusted_keys, write_audit,
-    write_bundle_file, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, GateOptions,
-    ReviewServer, MAX_TEST_RESULTS_BYTES,
+    write_bundle_file, write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus,
+    CryptoSecError, GateOptions, ReviewServer, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -305,6 +305,12 @@ struct CryptoSecAuditArgs {
     /// Project-specific threat model JSON (assets/actors/trust_boundaries/assumptions).
     #[arg(long, value_name = "FILE")]
     threat_model: Option<PathBuf>,
+    /// Attach validated dependency metadata JSON produced by `pcara cryptosec dependencies` as a recorded sidecar.
+    #[arg(long, value_name = "FILE")]
+    dependencies: Option<PathBuf>,
+    /// Attach validated recorded test-results JSON produced by `pcara cryptosec test-results` as a recorded sidecar.
+    #[arg(long, value_name = "FILE")]
+    test_results: Option<PathBuf>,
     /// Overwrite a non-empty output directory.
     #[arg(long)]
     force: bool,
@@ -696,9 +702,32 @@ impl From<std::io::Error> for CliError {
     }
 }
 
+/// Parser visitors use a bounded recursion depth, but Windows gives the main
+/// thread a 1 MiB stack by default (versus 8 MiB on Unix). Run the CLI on a
+/// dedicated worker thread with explicit headroom so deeply nested input
+/// reaches the documented partial-analysis path on every platform.
+const CLI_STACK_SIZE_BYTES: usize = 32 * 1024 * 1024;
+
 fn main() {
     let cli = Cli::parse();
-    match run(cli) {
+    let worker = std::thread::Builder::new()
+        .name("pcara-main".to_string())
+        .stack_size(CLI_STACK_SIZE_BYTES)
+        .spawn(move || run(cli));
+    let result = match worker {
+        Ok(handle) => match handle.join() {
+            Ok(result) => result,
+            Err(_) => {
+                eprintln!("pcara: internal error: worker thread panicked");
+                std::process::exit(EXIT_ERROR);
+            }
+        },
+        Err(error) => {
+            eprintln!("pcara: could not start worker thread: {error}");
+            std::process::exit(EXIT_ERROR);
+        }
+    };
+    match result {
         Ok(code) => std::process::exit(code),
         Err(error) => {
             eprintln!("pcara: {error}");
@@ -1667,6 +1696,26 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
     }
 }
 
+fn read_cryptosec_sidecar_input(path: &Path, flag: &str) -> Result<Vec<u8>, CliError> {
+    let metadata = std::fs::metadata(path).map_err(|error| {
+        CliError::Usage(format!("cannot read {flag} {}: {error}", path.display()))
+    })?;
+    if !metadata.is_file() {
+        return Err(CliError::Usage(format!(
+            "{flag} {} is not a file",
+            path.display()
+        )));
+    }
+    if metadata.len() > MAX_AUDIT_SIDECAR_BYTES as u64 {
+        return Err(CliError::Usage(format!(
+            "{flag} {} exceeds the maximum sidecar size of {MAX_AUDIT_SIDECAR_BYTES} bytes",
+            path.display()
+        )));
+    }
+    std::fs::read(path)
+        .map_err(|error| CliError::Usage(format!("cannot read {flag} {}: {error}", path.display())))
+}
+
 fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
     if args.slither_version.is_some() && args.slither_json.is_empty() {
         return Err(CliError::Usage(
@@ -1738,12 +1787,24 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
     } else {
         None
     };
+    let dependencies_sidecar = match &args.dependencies {
+        Some(path) => Some(read_cryptosec_sidecar_input(path, "--dependencies")?),
+        None => None,
+    };
+    let test_results_sidecar = match &args.test_results {
+        Some(path) => Some(read_cryptosec_sidecar_input(path, "--test-results")?),
+        None => None,
+    };
     let product = build_audit_with_options(
         &args.path,
         &scan_result.snapshot,
         scan_result.partial,
         &inputs,
-        &AuditOptions { threat_model },
+        &AuditOptions {
+            threat_model,
+            dependencies_sidecar,
+            test_results_sidecar,
+        },
     )?;
     let written = write_audit(&output_absolute, &product, args.force)?;
     let manifest = &product.manifest;
@@ -1773,6 +1834,27 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             manifest.findings_summary.candidate_count,
             manifest.findings_summary.validated_count
         );
+        if let Some(sidecars) = &manifest.sidecars {
+            if let Some(dependencies) = &sidecars.dependencies {
+                eprintln!(
+                    "  sidecar dependencies: {} declared dependency record(s), {} remapping(s), {} warning(s)",
+                    dependencies.dependency_count,
+                    dependencies.remapping_count,
+                    dependencies.warning_count
+                );
+            }
+            if let Some(test_results) = &sidecars.test_results {
+                eprintln!(
+                    "  sidecar test results: forge@{} recorded {} test(s): {} passed, {} failed, {} skipped, {} warning(s)",
+                    test_results.tool.version,
+                    test_results.summary.tests,
+                    test_results.summary.passed,
+                    test_results.summary.failed,
+                    test_results.summary.skipped,
+                    test_results.warning_count
+                );
+            }
+        }
         for diagnostic in &manifest.diagnostics {
             eprintln!(
                 "  {} [{}] {}",
@@ -1836,7 +1918,14 @@ fn run_cryptosec_triage(args: CryptoSecTriageArgs) -> Result<i32, CliError> {
     } else {
         (audit_input.clone(), true)
     };
-    let written = write_audit(&output_absolute, &product, args.force || in_place)?;
+    let mut written = write_audit(&output_absolute, &product, args.force || in_place)?;
+    if !in_place {
+        written.extend(write_sidecar_files_from_audit(
+            &audit_input,
+            &output_absolute,
+            &product.manifest,
+        )?);
+    }
     let updated = &product.manifest;
     if args.json {
         print!("{}", product.manifest_json);

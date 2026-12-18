@@ -96,6 +96,165 @@
           "minimum": 1
         }
       }
+    },
+    "sidecar_dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of a validated cryptosec-dependencies sidecar attached to this audit as dependencies.json. Static declarations only; no resolved dependency graph or vulnerability status is established.",
+      "required": [
+        "schema_version",
+        "file",
+        "sha256",
+        "producer",
+        "frameworks",
+        "config_file_count",
+        "dependency_count",
+        "remapping_count",
+        "warning_count"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "file": {
+          "const": "dependencies.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "producer": {
+          "$ref": "#/$defs/producer"
+        },
+        "frameworks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "config_file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dependency_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remapping_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warning_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "sidecar_test_results": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of a validated cryptosec-test-results sidecar attached to this audit as test-results.json. Recorded external output only; CryptoSec did not execute tests or verify the output matches the current source tree.",
+      "required": [
+        "schema_version",
+        "file",
+        "sha256",
+        "producer",
+        "tool",
+        "input",
+        "summary",
+        "warning_count"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "file": {
+          "const": "test-results.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "producer": {
+          "$ref": "#/$defs/producer"
+        },
+        "tool": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^/\\\\]+$"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "suites",
+            "tests",
+            "passed",
+            "failed",
+            "skipped"
+          ],
+          "properties": {
+            "suites": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tests": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "warning_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   },
   "required": [
@@ -521,6 +680,7 @@
     "artifacts": {
       "type": "array",
       "minItems": 3,
+      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -535,7 +695,9 @@
             "enum": [
               "findings-json",
               "report-markdown",
-              "findings-sarif"
+              "findings-sarif",
+              "dependencies-json",
+              "test-results-json"
             ]
           },
           "file": {
@@ -546,6 +708,20 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           }
+        }
+      }
+    },
+    "sidecars": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional validated sidecars attached to this audit: static dependency metadata and/or externally recorded test results. Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
+      "minProperties": 1,
+      "properties": {
+        "dependencies": {
+          "$ref": "#/$defs/sidecar_dependencies"
+        },
+        "test_results": {
+          "$ref": "#/$defs/sidecar_test_results"
         }
       }
     },

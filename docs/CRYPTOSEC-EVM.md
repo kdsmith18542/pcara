@@ -1,9 +1,9 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
-**Date:** 2026-12-15  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server and workflow gate/retest tooling implemented and verified; optional first-party module around PCARA core
+**Date:** 2026-12-18  
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling and validated audit sidecars (ADR-0020) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
-**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--output DIR] [--force] [--allow-partial] [--json]`
+**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--require-signed] [--json]`
@@ -196,6 +196,43 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
       statuses and invalid labels are rejected; unknown tool version/kinds and
       empty inputs produce explicit warnings. CryptoSec does not execute tests
       or verify the output matches the current source tree.
+12. **Attaches validated dependency metadata and recorded test-result sidecars**
+    (ADR-0020):
+    - `cryptosec audit --dependencies FILE` and `--test-results FILE` accept
+      sidecars previously produced by `cryptosec dependencies` /
+      `cryptosec test-results`. Each input is bounded to 16 MiB, validated
+      against `cryptosec-dependencies` / `cryptosec-test-results` `1.0.0`,
+      required to name producer `cryptosec`, and canonicalized; invalid or
+      missing inputs are usage errors (exit `2`) before audit artifacts are
+      written. Accepted sidecars are written beside the report artifacts as
+      `dependencies.json` and `test-results.json`.
+    - `audit.json` gains an optional additive `sidecars` object with a summary
+      per attached sidecar (`schema_version`, canonical `file`, `sha256`,
+      `producer`, dependency `frameworks`/file/dependency/remapping/warning
+      counts or test-result `tool`/recorded `input`/`summary` counts and
+      `warning_count`) and `artifacts` entries of kind `dependencies-json` /
+      `test-results-json`. Summary digests, artifact entries and canonical
+      file names must agree; old audits without `sidecars` remain valid.
+    - Sidecars are recorded context only: they do not change `audit_id`,
+      `status`, coverage, findings, gate or comparison results. Manifest
+      `limitations` record the static-declaration and externally-recorded
+      non-claims; sidecar warnings or an unknown Forge version are listed in
+      `unknowns`.
+    - Loading an audit directory verifies sidecar files against `audit.json`
+      digests and schemas. In-place triage and the local review server preserve
+      existing sidecar files and manifest entries; triage with a separate
+      `--output` copies the verified sidecar files from the source audit.
+    - `cryptosec bundle` includes declared sidecars in `bundle.json.files` and
+      the deterministic archive in canonical order (`audit.json`, optional
+      `dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
+      `report.md`, optional `test-results.json`), so `bundle_id` and the
+      optional Ed25519 signature cover them. `verify-bundle` checks the exact
+      declared archive entry set, canonical order, sidecar digests/schemas and
+      that the bundled `audit.json` declaration matches the bundle. Bundles of
+      audits without sidecars are unchanged.
+    - Markdown and HTML reports render an attached-sidecar section with file
+      digests, provenance, counts and the corresponding non-claims, or state
+      that none were attached.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -324,6 +361,18 @@ cargo run --locked -p pcara-cli -- cryptosec test-results forge-test.json \
   --forge-version 0.2.0 --output test-results.json
 ```
 
+Attach either or both validated sidecars to an audit; they are recorded in
+`audit.json`, written as `dependencies.json` / `test-results.json`, shown in
+reports and covered by bundles and their signatures without changing the
+audit's static status, findings or `audit_id`:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec audit . \
+  --slither-json slither.json --slither-version 0.11.5 \
+  --dependencies dependencies.json --test-results test-results.json \
+  --output cryptosec-out --force
+```
+
 Start the local interactive review server for an audit directory (loopback
 only; open the printed token URL in a local browser; Ctrl-C to stop):
 
@@ -398,7 +447,11 @@ This slice does **not**:
 - prove that audit comparison differences mean a vulnerability is fixed or
   converted static candidates into confirmed findings;
 - prove that dependency metadata is complete/resolved or that recorded test
-  results are current, executed by CryptoSec, or proof of security.
+  results are current, executed by CryptoSec, or proof of security;
+- imply that attaching sidecars changed the audit's static status, findings,
+  `audit_id` or gate results, or that a bundle containing sidecars executed or
+  verified the recorded tests/dependencies (the bundle only commits to their
+  bytes and digests).
 
 ## 5. Fixture and verification
 
@@ -426,6 +479,16 @@ document.
   input warnings and empty-repository behavior; recorded Forge test-result
   normalization, counts/kinds/reasons, unknown-version/kind/empty warnings and
   malformed/unsupported input rejection.
+- `crates/pcara-cryptosec/tests/sidecars.rs` (4 tests): attaching validated
+  dependency/test-result sidecars to an audit manifest, artifacts and
+  Markdown/HTML reports; unchanged `audit_id`/static status/findings with
+  digests carried in artifacts; canonical file write/load and tamper/missing/
+  inconsistent-manifest rejection; invalid/oversized/wrong-producer sidecar
+  input rejection and degraded-sidecar warning/unknown surfacing; canonical
+  bundle file order with both/one/no sidecars, deterministic signed bundles,
+  verification and tampered/missing-sidecar archive rejection; triage
+  preservation in place and verified sidecar copy to a separate output
+  directory.
 - `crates/pcara-cryptosec/tests/workflow.rs` (3 tests): gate severity/status/
   review criteria and invalid-policy rejection, gate pass/fail and closed-status
   semantics, new/resolved/persisting/status-change comparison and deterministic
@@ -437,7 +500,7 @@ document.
   rejection, body-size limit, successful decision persistence/idempotency, two
   reviewer history entries via shared triage evidence, schema validity and
   clean shutdown.
-- `crates/pcara-cli/tests/golden.rs` (8 CryptoSec end-to-end tests): audit
+- `crates/pcara-cli/tests/golden.rs` (9 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -456,7 +519,11 @@ document.
   decisions export/output-file, require-reviewed gate, compare JSON/Markdown/
   output-file/invalid format and bundle `--require-signed`; metadata test checks
   dependency and recorded test-result commands, JSON/schema validity, stdout/
-  file equality and missing/invalid input rejection.
+  file equality and missing/invalid input rejection; sidecar test checks
+  `audit --dependencies/--test-results` sidecar artifacts/manifest/report/HTML
+  output, triage `--output` sidecar copying, bundle/`verify-bundle` canonical
+  sidecar file list, recorded-context status preservation and exit-2
+  invalid/missing sidecar rejection.
 - `crates/pcara-export` compatibility fixtures
   `fixtures/contracts-v1/cryptosec-audit.valid.json`,
   `fixtures/contracts-v1/cryptosec-bundle.valid.json`,
@@ -471,6 +538,15 @@ document.
   `ed25519-dalek`), fuzz check locked (including `verify_bundle` and
   `parse_forge_test_results` targets),
   and `cargo package --workspace --allow-dirty` (all 14 crates verify).
+- Windows verification for ADR-0020 and Windows test compatibility
+  (2026-12-18, Python 3.12.10 on `PATH`): `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` and
+  `cargo test --workspace --locked --no-fail-fast` (211 passed, 0 failed).
+  The CLI runs on a dedicated 32 MiB-stack worker thread so bounded-depth
+  parser recursion reaches partial-analysis handling instead of overflowing
+  Windows' 1 MiB default main-thread stack; parity/extension tests discover
+  `python3` with a `python` fallback and normalize Windows paths and
+  module-map keys.
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
   (469 results, 58 Solidity files: 45 source/13 test) was imported. The module
@@ -488,11 +564,12 @@ a self-contained offline HTML/Markdown report with filters/search, and
 deterministic optionally Ed25519-signed report bundles with derived key IDs,
 trusted-key sets and offline verification, policy gates, decision export,
 conservative retest comparisons, static dependency metadata and recorded
-test-result normalization. Remaining product work includes authenticated
-remote/hosted multi-user review, actually running Foundry/build/test/fuzz tools
-in an explicit isolated worker profile, integrating metadata/test-result
-sidecars directly into audit manifests/bundles, optional sandboxed analyzer
-execution, external trusted-key distribution/PKI/revocation UX and
-monetization/licensing packaging. PolyForge integration
+test-result normalization, and validated audit sidecar attachment with
+manifest summaries, report sections and bundle inclusion/verification
+(ADR-0020). Remaining product work includes authenticated remote/hosted
+multi-user review, actually running Foundry/build/test/fuzz tools in an
+explicit isolated worker profile, optional sandboxed analyzer execution,
+external trusted-key distribution/PKI/revocation UX and monetization/licensing
+packaging. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
 and hosted product hardening (Phase 9) remain gated or exploratory.

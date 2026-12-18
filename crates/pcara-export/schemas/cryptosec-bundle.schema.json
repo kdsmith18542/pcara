@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-bundle.schema.json",
   "title": "CryptoSec Report Bundle Manifest",
-  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the audit identity and SHA-256/size of every bundled report artifact; an optional Ed25519 signature signs the domain-separated bundle_id.",
+  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the audit identity and SHA-256/size of every bundled report artifact; an optional Ed25519 signature signs the domain-separated bundle_id. When the audit declares attached sidecars, the canonical file list also includes dependencies.json and/or test-results.json.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {

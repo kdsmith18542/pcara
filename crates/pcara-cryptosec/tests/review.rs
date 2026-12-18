@@ -189,7 +189,8 @@ fn review_server_serves_tokenized_local_ui_and_persists_review_history() {
     assert_eq!(token.len(), 64);
     assert!(token.chars().all(|character| character.is_ascii_hexdigit()));
     assert_eq!(server.audit_id(), initial_manifest.audit_id);
-    assert_eq!(server.audit_dir(), audit_dir.as_path());
+    let canonical_audit_dir = audit_dir.canonicalize().expect("audit dir canonical path");
+    assert_eq!(server.audit_dir(), canonical_audit_dir.as_path());
 
     let stop = Arc::new(AtomicBool::new(false));
     let stop_thread = Arc::clone(&stop);

@@ -17,6 +17,20 @@ fn fixture(name: &str) -> PathBuf {
         .expect("fixture exists")
 }
 
+fn python_command() -> String {
+    for candidate in ["python3", "python"] {
+        if Command::new(candidate)
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false)
+        {
+            return candidate.to_string();
+        }
+    }
+    "python3".to_string()
+}
+
 fn run_scan(fixture_name: &str, output: &Path, extra: &[&str]) -> Output {
     let mut command = pcara();
     command
@@ -770,10 +784,11 @@ fn workspace_scan_verify_backup_export_and_no_service_startup() {
         .as_str()
         .expect("snapshot id")
         .to_string();
-    assert!(summary["workspace_db"]
-        .as_str()
-        .expect("workspace db")
-        .ends_with(".pcara/workspace.db"));
+    let workspace_db = summary["workspace_db"].as_str().expect("workspace db");
+    assert!(
+        Path::new(workspace_db).ends_with(Path::new(".pcara").join("workspace.db")),
+        "unexpected workspace db path: {workspace_db}"
+    );
     assert!(repo.join(".pcara/workspace.db").is_file());
     assert_eq!(summary["cache_hits"], 0);
     assert!(summary["cache_misses"].as_u64().expect("misses") >= 1);
@@ -2466,6 +2481,325 @@ fn cryptosec_dependencies_and_test_results_commands_emit_schema_valid_metadata()
 }
 
 #[test]
+fn cryptosec_audit_sidecar_bundle_and_triage_commands_work_end_to_end() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let metadata_fixture = fixture("cryptosec-evm-metadata");
+    let basic_fixture = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let forge_fixture = fixture("cryptosec-evm-metadata/forge-test.json");
+
+    let deps_path = temp.path().join("dependencies.json");
+    let deps = pcara()
+        .arg("cryptosec")
+        .arg("dependencies")
+        .arg(&metadata_fixture)
+        .arg("--output")
+        .arg(&deps_path)
+        .output()
+        .expect("collect dependencies");
+    assert!(deps.status.success());
+    let results_path = temp.path().join("test-results.json");
+    let results = pcara()
+        .arg("cryptosec")
+        .arg("test-results")
+        .arg(&forge_fixture)
+        .arg("--forge-version")
+        .arg("0.2.0")
+        .arg("--output")
+        .arg(&results_path)
+        .output()
+        .expect("normalize test results");
+    assert!(results.status.success());
+
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&basic_fixture)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--dependencies")
+        .arg(&deps_path)
+        .arg("--test-results")
+        .arg(&results_path)
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .output()
+        .expect("run cryptosec audit with sidecars");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+    let audit_stderr = String::from_utf8_lossy(&audit.stderr);
+    assert!(audit_stderr.contains("sidecar dependencies: 6 declared dependency record(s)"));
+    assert!(audit_stderr.contains("sidecar test results: forge@0.2.0 recorded 3 test(s)"));
+    let manifest = read_json(&audit_dir.join("audit.json"));
+    let errors = pcara_export::schema_errors(pcara_export::CRYPTOSEC_AUDIT_SCHEMA, &manifest)
+        .expect("audit schema compiles");
+    assert!(errors.is_empty(), "invalid audit manifest: {errors:?}");
+    assert_eq!(manifest["status"], "static-analysis-imported");
+    assert_eq!(
+        manifest["sidecars"]["dependencies"]["file"],
+        "dependencies.json"
+    );
+    assert_eq!(manifest["sidecars"]["dependencies"]["dependency_count"], 6);
+    assert_eq!(
+        manifest["sidecars"]["dependencies"]["frameworks"],
+        serde_json::json!(["foundry", "hardhat"])
+    );
+    assert_eq!(manifest["sidecars"]["dependencies"]["remapping_count"], 3);
+    assert_eq!(
+        manifest["sidecars"]["test_results"]["file"],
+        "test-results.json"
+    );
+    assert_eq!(
+        manifest["sidecars"]["test_results"]["tool"]["name"],
+        "forge"
+    );
+    assert_eq!(
+        manifest["sidecars"]["test_results"]["tool"]["version"],
+        "0.2.0"
+    );
+    assert_eq!(manifest["sidecars"]["test_results"]["summary"]["tests"], 3);
+    assert_eq!(manifest["sidecars"]["test_results"]["summary"]["passed"], 1);
+    assert_eq!(manifest["sidecars"]["test_results"]["summary"]["failed"], 1);
+    assert_eq!(
+        manifest["sidecars"]["test_results"]["summary"]["skipped"],
+        1
+    );
+    let artifact_kinds: Vec<&str> = manifest["artifacts"]
+        .as_array()
+        .expect("artifacts")
+        .iter()
+        .map(|artifact| artifact["kind"].as_str().expect("artifact kind"))
+        .collect();
+    assert_eq!(
+        artifact_kinds,
+        vec![
+            "findings-json",
+            "findings-sarif",
+            "report-markdown",
+            "dependencies-json",
+            "test-results-json"
+        ]
+    );
+    assert_eq!(
+        fs::read(audit_dir.join("dependencies.json")).expect("audit dependencies file"),
+        fs::read(&deps_path).expect("input dependencies file")
+    );
+    assert_eq!(
+        fs::read(audit_dir.join("test-results.json")).expect("audit test results file"),
+        fs::read(&results_path).expect("input test results file")
+    );
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("report");
+    assert!(report.contains("## Recorded sidecars (dependency metadata and test results)"));
+    assert!(report.contains("Dependency metadata: attached"));
+    assert!(report.contains("Recorded test results: attached"));
+    assert!(report.contains("- Tool: `forge@0.2.0`"));
+    assert!(report.contains("- Declared dependencies: 6"));
+
+    let html = pcara()
+        .arg("cryptosec")
+        .arg("report")
+        .arg(&audit_dir)
+        .arg("--format")
+        .arg("html")
+        .output()
+        .expect("render html report");
+    assert!(html.status.success());
+    let html_text = String::from_utf8_lossy(&html.stdout);
+    assert!(html_text.contains("Dependency metadata: attached"));
+    assert!(html_text.contains("Recorded test results: attached"));
+    assert!(html_text.contains("Passed / failed / skipped"));
+
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let finding_id = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|finding| finding["rule_id"] == "CRYPTOSEC.SLITHER.REENTRANCY-ETH")
+        .expect("reentrancy finding")["finding_id"]
+        .as_str()
+        .expect("finding id")
+        .to_string();
+    let decisions_path = temp.path().join("decisions.json");
+    fs::write(
+        &decisions_path,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "decisions": [{
+                "finding_id": finding_id,
+                "status": "needs-review",
+                "reviewer": "golden-reviewer",
+                "rationale": "Check call ordering with a regression test.",
+                "evidence_refs": ["test/Vault.t.sol"]
+            }]
+        }))
+        .expect("decisions JSON"),
+    )
+    .expect("write decisions");
+    let triaged_dir = temp.path().join("triaged");
+    let triage = pcara()
+        .arg("cryptosec")
+        .arg("triage")
+        .arg(&audit_dir)
+        .arg("--decisions")
+        .arg(&decisions_path)
+        .arg("--output")
+        .arg(&triaged_dir)
+        .arg("--json")
+        .output()
+        .expect("run cryptosec triage");
+    assert!(
+        triage.status.success(),
+        "{}",
+        String::from_utf8_lossy(&triage.stderr)
+    );
+    let triaged_manifest: serde_json::Value =
+        serde_json::from_slice(&triage.stdout).expect("triaged manifest");
+    assert_eq!(triaged_manifest["sidecars"], manifest["sidecars"]);
+    assert_eq!(triaged_manifest["audit_id"], manifest["audit_id"]);
+    assert_eq!(
+        fs::read(triaged_dir.join("dependencies.json")).expect("triaged dependencies file"),
+        fs::read(&deps_path).expect("input dependencies file")
+    );
+    assert_eq!(
+        fs::read(triaged_dir.join("test-results.json")).expect("triaged results file"),
+        fs::read(&results_path).expect("input test results file")
+    );
+    let triaged_report = fs::read_to_string(triaged_dir.join("report.md")).expect("report");
+    assert!(triaged_report.contains("Dependency metadata: attached"));
+    assert!(triaged_report.contains("Recorded test results: attached"));
+
+    let bundle_path = temp.path().join("report.tar.gz");
+    let bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&triaged_dir)
+        .arg("--output")
+        .arg(&bundle_path)
+        .output()
+        .expect("build bundle");
+    assert!(
+        bundle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bundle.stderr)
+    );
+    let verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_path)
+        .arg("--json")
+        .output()
+        .expect("verify bundle");
+    assert!(
+        verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let verification: serde_json::Value =
+        serde_json::from_slice(&verify.stdout).expect("verification JSON");
+    let files: Vec<&str> = verification["files"]
+        .as_array()
+        .expect("verified files")
+        .iter()
+        .map(|file| file.as_str().expect("file name"))
+        .collect();
+    assert_eq!(
+        files,
+        vec![
+            "audit.json",
+            "dependencies.json",
+            "findings.json",
+            "findings.sarif",
+            "report.html",
+            "report.md",
+            "test-results.json"
+        ]
+    );
+    assert_eq!(verification["signed"], false);
+
+    // Sidecars are recorded context; without analyzer inputs the static
+    // analysis status remains honestly "not run".
+    let metadata_audit_dir = temp.path().join("metadata-audit");
+    let metadata_audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&metadata_fixture)
+        .arg("--dependencies")
+        .arg(&deps_path)
+        .arg("--output")
+        .arg(&metadata_audit_dir)
+        .arg("--force")
+        .arg("--allow-partial")
+        .arg("--json")
+        .output()
+        .expect("run metadata audit");
+    assert!(
+        metadata_audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metadata_audit.stderr)
+    );
+    let metadata_manifest: serde_json::Value =
+        serde_json::from_slice(&metadata_audit.stdout).expect("metadata manifest");
+    assert_eq!(metadata_manifest["status"], "static-analysis-not-run");
+    assert_eq!(
+        metadata_manifest["sidecars"]["dependencies"]["dependency_count"],
+        6
+    );
+    assert!(metadata_manifest["sidecars"].get("test_results").is_none());
+    assert!(metadata_manifest["sidecars"]["dependencies"]["file"] == "dependencies.json");
+    assert!(!metadata_audit_dir.join("test-results.json").exists());
+    assert!(metadata_audit_dir.join("dependencies.json").exists());
+
+    let bad_sidecar = temp.path().join("bad-sidecar.json");
+    fs::write(&bad_sidecar, b"{}").expect("bad sidecar");
+    for (flag, value, expected) in [
+        (
+            "--dependencies",
+            bad_sidecar.clone(),
+            "invalid dependency metadata",
+        ),
+        (
+            "--test-results",
+            bad_sidecar.clone(),
+            "invalid recorded test results",
+        ),
+        (
+            "--dependencies",
+            temp.path().join("missing-deps.json"),
+            "cannot read --dependencies",
+        ),
+        (
+            "--test-results",
+            temp.path().join("missing-results.json"),
+            "cannot read --test-results",
+        ),
+    ] {
+        let output = pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(&metadata_fixture)
+            .arg(flag)
+            .arg(&value)
+            .arg("--output")
+            .arg(temp.path().join("bad-audit"))
+            .arg("--force")
+            .output()
+            .expect("run invalid sidecar audit");
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected),
+            "expected {expected:?} in stderr: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");
@@ -2942,7 +3276,7 @@ fn extension_validate_and_run_commands_preserve_protocol_and_provenance() {
     let mock = repo_root.join("crates/pcara-extension/tests/fixtures/mock_adapter.py");
     let mut runnable_manifest = manifest;
     runnable_manifest["entrypoint"] = serde_json::json!([
-        "python3",
+        python_command(),
         mock.canonicalize().expect("mock adapter").to_string_lossy()
     ]);
     let manifest_path = temp.path().join("manifest.json");

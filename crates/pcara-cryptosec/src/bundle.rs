@@ -22,7 +22,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tar::{Archive, Builder, EntryType, Header};
 
-use crate::{io_error, render_html, AuditManifest, CryptoSecError, CRYPTOSEC_PRODUCT};
+use crate::{
+    io_error, render_html, AuditManifest, CryptoSecError, CRYPTOSEC_PRODUCT,
+    DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND, TEST_RESULTS_SIDECAR_FILE,
+    TEST_RESULTS_SIDECAR_KIND,
+};
 
 pub const BUNDLE_SCHEMA_VERSION: &str = "1.0.0";
 pub const BUNDLE_SIGNATURE_ALGORITHM: &str = "ed25519";
@@ -37,6 +41,9 @@ pub const BUNDLE_ARTIFACT_FILES: [&str; 5] = [
     "report.html",
     "report.md",
 ];
+
+/// Optional sidecar files a bundle also contains when the audit declares them.
+pub const BUNDLE_SIDECAR_FILES: [&str; 2] = [DEPENDENCIES_SIDECAR_FILE, TEST_RESULTS_SIDECAR_FILE];
 
 const ARCHIVE_FILES: [&str; 6] = [
     "audit.json",
@@ -451,6 +458,23 @@ fn bundle_signature_message(bundle_id: &str) -> String {
     format!("{BUNDLE_SIGNATURE_DOMAIN}{bundle_id}")
 }
 
+fn canonical_bundle_files(has_dependencies: bool, has_test_results: bool) -> Vec<&'static str> {
+    let mut files = vec!["audit.json"];
+    if has_dependencies {
+        files.push(DEPENDENCIES_SIDECAR_FILE);
+    }
+    files.extend([
+        "findings.json",
+        "findings.sarif",
+        "report.html",
+        "report.md",
+    ]);
+    if has_test_results {
+        files.push(TEST_RESULTS_SIDECAR_FILE);
+    }
+    files
+}
+
 fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), CryptoSecError> {
     if manifest.schema_version != BUNDLE_SCHEMA_VERSION {
         return Err(bundle_error(format!(
@@ -458,15 +482,35 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
             manifest.schema_version
         )));
     }
-    if manifest.files.len() != BUNDLE_ARTIFACT_FILES.len()
+    for file in &manifest.files {
+        if file.path.contains("..")
+            || (!BUNDLE_ARTIFACT_FILES.contains(&file.path.as_str())
+                && !BUNDLE_SIDECAR_FILES.contains(&file.path.as_str()))
+        {
+            return Err(bundle_error(format!(
+                "bundle.json lists an unsafe or unexpected file path '{}'",
+                file.path
+            )));
+        }
+    }
+    let has_dependencies = manifest
+        .files
+        .iter()
+        .any(|file| file.path == DEPENDENCIES_SIDECAR_FILE);
+    let has_test_results = manifest
+        .files
+        .iter()
+        .any(|file| file.path == TEST_RESULTS_SIDECAR_FILE);
+    let expected_files = canonical_bundle_files(has_dependencies, has_test_results);
+    if manifest.files.len() != expected_files.len()
         || manifest
             .files
             .iter()
-            .zip(BUNDLE_ARTIFACT_FILES)
-            .any(|(file, expected)| file.path != expected)
+            .zip(&expected_files)
+            .any(|(file, expected)| file.path != *expected)
     {
         return Err(bundle_error(format!(
-            "bundle files must be exactly [{}] in canonical order",
+            "bundle files must be the canonical report artifacts [{}] (plus dependencies.json and/or test-results.json when attached) in order",
             BUNDLE_ARTIFACT_FILES.join(", ")
         )));
     }
@@ -583,14 +627,24 @@ pub fn build_bundle(
     let report_md_bytes =
         read_verified_audit_file(audit_dir, &audit, "report-markdown", "report.md")?;
     let report_html_bytes = render_html(&audit, &findings).into_bytes();
+    let sidecar_files = crate::sidecars::load_verified_sidecar_files(audit_dir, &audit)
+        .map_err(|error| bundle_error(format!("could not load audit sidecars: {error}")))?;
+    let mut sidecar_map: BTreeMap<String, Vec<u8>> = sidecar_files.into_iter().collect();
+    let dependencies_bytes = sidecar_map.remove(DEPENDENCIES_SIDECAR_FILE);
+    let test_results_bytes = sidecar_map.remove(TEST_RESULTS_SIDECAR_FILE);
 
-    let artifact_bytes: [(&str, &[u8]); 5] = [
-        ("audit.json", audit_bytes.as_slice()),
-        ("findings.json", findings_bytes.as_slice()),
-        ("findings.sarif", findings_sarif_bytes.as_slice()),
-        ("report.html", report_html_bytes.as_slice()),
-        ("report.md", report_md_bytes.as_slice()),
-    ];
+    let mut artifact_bytes: Vec<(&str, &[u8])> = Vec::new();
+    artifact_bytes.push(("audit.json", audit_bytes.as_slice()));
+    if let Some(bytes) = &dependencies_bytes {
+        artifact_bytes.push((DEPENDENCIES_SIDECAR_FILE, bytes.as_slice()));
+    }
+    artifact_bytes.push(("findings.json", findings_bytes.as_slice()));
+    artifact_bytes.push(("findings.sarif", findings_sarif_bytes.as_slice()));
+    artifact_bytes.push(("report.html", report_html_bytes.as_slice()));
+    artifact_bytes.push(("report.md", report_md_bytes.as_slice()));
+    if let Some(bytes) = &test_results_bytes {
+        artifact_bytes.push((TEST_RESULTS_SIDECAR_FILE, bytes.as_slice()));
+    }
     let files: Vec<BundleFile> = artifact_bytes
         .iter()
         .map(|(path, bytes)| BundleFile {
@@ -633,14 +687,10 @@ pub fn build_bundle(
         serde_json::to_string_pretty(&manifest)
             .map_err(|error| bundle_error(format!("could not serialize bundle.json: {error}")))?
     );
-    let archive = encode_bundle_archive(&[
-        ("audit.json", audit_bytes.as_slice()),
-        ("bundle.json", manifest_json.as_bytes()),
-        ("findings.json", findings_bytes.as_slice()),
-        ("findings.sarif", findings_sarif_bytes.as_slice()),
-        ("report.html", report_html_bytes.as_slice()),
-        ("report.md", report_md_bytes.as_slice()),
-    ])?;
+    let mut archive_entries: Vec<(&str, &[u8])> = artifact_bytes.clone();
+    archive_entries.push(("bundle.json", manifest_json.as_bytes()));
+    archive_entries.sort_by(|left, right| left.0.cmp(right.0));
+    let archive = encode_bundle_archive(&archive_entries)?;
     Ok(BundleProduct {
         manifest,
         manifest_json,
@@ -706,7 +756,8 @@ fn decode_bundle_archive(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Cryp
                 .map_err(|_| bundle_error("bundle archive contains a non-UTF-8 path"))?;
             path.to_string()
         };
-        if !ARCHIVE_FILES.contains(&path.as_str()) {
+        if !ARCHIVE_FILES.contains(&path.as_str()) && !BUNDLE_SIDECAR_FILES.contains(&path.as_str())
+        {
             return Err(bundle_error(format!(
                 "bundle archive contains an unsafe or unexpected path '{path}'"
             )));
@@ -796,6 +847,68 @@ fn validate_bundled_audit(
             return Err(bundle_error(format!(
                 "bundled '{file}' does not match the {kind} artifact digest in audit.json"
             )));
+        }
+    }
+    let sidecar_checks = [
+        (
+            DEPENDENCIES_SIDECAR_KIND,
+            DEPENDENCIES_SIDECAR_FILE,
+            audit
+                .sidecars
+                .as_ref()
+                .and_then(|sidecars| sidecars.dependencies.as_ref())
+                .is_some(),
+        ),
+        (
+            TEST_RESULTS_SIDECAR_KIND,
+            TEST_RESULTS_SIDECAR_FILE,
+            audit
+                .sidecars
+                .as_ref()
+                .and_then(|sidecars| sidecars.test_results.as_ref())
+                .is_some(),
+        ),
+    ];
+    for (kind, file, declared) in sidecar_checks {
+        let in_bundle = bundle.files.iter().any(|entry| entry.path == file);
+        if declared != in_bundle {
+            return Err(bundle_error(format!(
+                "bundled audit.json {} the {kind} sidecar but bundle.json {} include '{file}'",
+                if declared {
+                    "declares"
+                } else {
+                    "does not declare"
+                },
+                if in_bundle { "does" } else { "does not" },
+            )));
+        }
+        if declared {
+            let bytes = entries.get(file).ok_or_else(|| {
+                bundle_error(format!("bundle archive is missing required file '{file}'"))
+            })?;
+            let artifact = audit
+                .artifacts
+                .iter()
+                .find(|artifact| artifact.kind == kind && artifact.file == file)
+                .ok_or_else(|| {
+                    bundle_error(format!(
+                        "bundled audit.json is missing the {kind} artifact entry for {file}"
+                    ))
+                })?;
+            if artifact.sha256 != sha256_hex(bytes) {
+                return Err(bundle_error(format!(
+                    "bundled '{file}' does not match the {kind} artifact digest in audit.json"
+                )));
+            }
+            if kind == DEPENDENCIES_SIDECAR_KIND {
+                crate::sidecars::parse_dependencies_sidecar(bytes).map_err(|error| {
+                    bundle_error(format!("bundled '{file}' is invalid: {error}"))
+                })?;
+            } else {
+                crate::sidecars::parse_test_results_sidecar(bytes).map_err(|error| {
+                    bundle_error(format!("bundled '{file}' is invalid: {error}"))
+                })?;
+            }
         }
     }
     let findings_bytes = entries
@@ -910,6 +1023,18 @@ pub fn verify_bundle_bytes_with_trusted_keys(
         .get("bundle.json")
         .ok_or_else(|| bundle_error("bundle archive is missing required file 'bundle.json'"))?;
     let manifest = parse_bundle_manifest(manifest_bytes)?;
+    let mut expected_paths: BTreeSet<&str> = manifest
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    expected_paths.insert("bundle.json");
+    let actual_paths: BTreeSet<&str> = entries.keys().map(String::as_str).collect();
+    if actual_paths != expected_paths {
+        return Err(bundle_error(
+            "bundle archive entries do not match the file list declared in bundle.json",
+        ));
+    }
     for file in &manifest.files {
         let data = entries.get(&file.path).ok_or_else(|| {
             bundle_error(format!(

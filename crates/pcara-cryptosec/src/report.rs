@@ -319,6 +319,123 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     }
     let _ = writeln!(out);
 
+    let _ = writeln!(
+        out,
+        "## Recorded sidecars (dependency metadata and test results)"
+    );
+    let _ = writeln!(out);
+    match &manifest.sidecars {
+        None => {
+            let _ = writeln!(
+                out,
+                "No dependency metadata or recorded test-result sidecars were attached to this audit."
+            );
+            let _ = writeln!(out);
+        }
+        Some(sidecars) => {
+            match &sidecars.dependencies {
+                None => {
+                    let _ = writeln!(out, "### Dependency metadata: not attached");
+                    let _ = writeln!(out);
+                }
+                Some(dependencies) => {
+                    let _ = writeln!(out, "### Dependency metadata: attached");
+                    let _ = writeln!(out);
+                    let _ = writeln!(out, "- File: `{}`", cell(&dependencies.file));
+                    let _ = writeln!(
+                        out,
+                        "- Schema version: `{}`",
+                        cell(&dependencies.schema_version)
+                    );
+                    let _ = writeln!(out, "- SHA-256: `{}`", dependencies.sha256);
+                    let _ = writeln!(
+                        out,
+                        "- Producer: `{}@{}`",
+                        cell(&dependencies.producer.product),
+                        cell(&dependencies.producer.version)
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Declared frameworks: {}",
+                        joined_or_unknown(&dependencies.frameworks)
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Configuration files parsed: {}",
+                        dependencies.config_file_count
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Declared dependencies: {}",
+                        dependencies.dependency_count
+                    );
+                    let _ = writeln!(out, "- Remappings: {}", dependencies.remapping_count);
+                    let _ = writeln!(out, "- Warnings: {}", dependencies.warning_count);
+                    let _ = writeln!(out);
+                    let _ = writeln!(
+                        out,
+                        "Dependency metadata is recorded by static file parsing only; no package manager, compiler, build script, test or repository code was executed, and no resolved dependency graph or vulnerability status is established."
+                    );
+                    let _ = writeln!(out);
+                }
+            }
+            match &sidecars.test_results {
+                None => {
+                    let _ = writeln!(out, "### Recorded test results: not attached");
+                    let _ = writeln!(out);
+                }
+                Some(test_results) => {
+                    let _ = writeln!(out, "### Recorded test results: attached");
+                    let _ = writeln!(out);
+                    let _ = writeln!(out, "- File: `{}`", cell(&test_results.file));
+                    let _ = writeln!(
+                        out,
+                        "- Schema version: `{}`",
+                        cell(&test_results.schema_version)
+                    );
+                    let _ = writeln!(out, "- SHA-256: `{}`", test_results.sha256);
+                    let _ = writeln!(
+                        out,
+                        "- Producer: `{}@{}`",
+                        cell(&test_results.producer.product),
+                        cell(&test_results.producer.version)
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Tool: `{}@{}`",
+                        cell(&test_results.tool.name),
+                        cell(&test_results.tool.version)
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Recorded input: `{}` (SHA-256 `{}`)",
+                        cell(&test_results.input.file),
+                        test_results.input.sha256
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Suites: {}; tests: {}",
+                        test_results.summary.suites, test_results.summary.tests
+                    );
+                    let _ = writeln!(
+                        out,
+                        "- Passed / failed / skipped: {} / {} / {}",
+                        test_results.summary.passed,
+                        test_results.summary.failed,
+                        test_results.summary.skipped
+                    );
+                    let _ = writeln!(out, "- Warnings: {}", test_results.warning_count);
+                    let _ = writeln!(out);
+                    let _ = writeln!(
+                        out,
+                        "Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities."
+                    );
+                    let _ = writeln!(out);
+                }
+            }
+        }
+    }
+
     let _ = writeln!(out, "## Findings summary");
     let _ = writeln!(out);
     let (reviewed_findings, unreviewed_findings) = review_progress(findings);
@@ -1068,6 +1185,124 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
             );
         }
         out.push_str("</tbody></table>\n");
+    }
+    out.push_str("</div>\n");
+
+    out.push_str(
+        "<h2>Recorded sidecars (dependency metadata and test results)</h2>\n<div class=\"card\">\n",
+    );
+    match &manifest.sidecars {
+        None => {
+            out.push_str("<p class=\"muted\">No dependency metadata or recorded test-result sidecars were attached to this audit.</p>\n");
+        }
+        Some(sidecars) => {
+            match &sidecars.dependencies {
+                None => {
+                    out.push_str("<p><strong>Dependency metadata:</strong> not attached.</p>\n")
+                }
+                Some(dependencies) => {
+                    let _ = writeln!(
+                        out,
+                        "<h3>Dependency metadata: attached</h3>\n<table><tbody>"
+                    );
+                    let frameworks = if dependencies.frameworks.is_empty() {
+                        "unknown".to_string()
+                    } else {
+                        dependencies.frameworks.join(", ")
+                    };
+                    for (label, value) in [
+                        ("File", dependencies.file.clone()),
+                        ("Schema version", dependencies.schema_version.clone()),
+                        ("SHA-256", dependencies.sha256.clone()),
+                        (
+                            "Producer",
+                            format!(
+                                "{}@{}",
+                                dependencies.producer.product, dependencies.producer.version
+                            ),
+                        ),
+                        ("Declared frameworks", frameworks),
+                        (
+                            "Configuration files parsed",
+                            dependencies.config_file_count.to_string(),
+                        ),
+                        (
+                            "Declared dependencies",
+                            dependencies.dependency_count.to_string(),
+                        ),
+                        ("Remappings", dependencies.remapping_count.to_string()),
+                        ("Warnings", dependencies.warning_count.to_string()),
+                    ] {
+                        let _ = writeln!(
+                            out,
+                            "<tr><th>{}</th><td><code>{}</code></td></tr>",
+                            html_escape(label),
+                            html_escape(&value)
+                        );
+                    }
+                    out.push_str("</tbody></table>\n<p class=\"muted\">Dependency metadata is recorded by static file parsing only; no package manager, compiler, build script, test or repository code was executed, and no resolved dependency graph or vulnerability status is established.</p>\n");
+                }
+            }
+            match &sidecars.test_results {
+                None => {
+                    out.push_str("<p><strong>Recorded test results:</strong> not attached.</p>\n")
+                }
+                Some(test_results) => {
+                    let _ = writeln!(
+                        out,
+                        "<h3>Recorded test results: attached</h3>\n<table><tbody>"
+                    );
+                    for (label, value) in [
+                        ("File", test_results.file.clone()),
+                        ("Schema version", test_results.schema_version.clone()),
+                        ("SHA-256", test_results.sha256.clone()),
+                        (
+                            "Producer",
+                            format!(
+                                "{}@{}",
+                                test_results.producer.product, test_results.producer.version
+                            ),
+                        ),
+                        (
+                            "Tool",
+                            format!("{}@{}", test_results.tool.name, test_results.tool.version),
+                        ),
+                        (
+                            "Recorded input",
+                            format!(
+                                "{} (SHA-256 {})",
+                                test_results.input.file, test_results.input.sha256
+                            ),
+                        ),
+                        (
+                            "Suites / tests",
+                            format!(
+                                "{} / {}",
+                                test_results.summary.suites, test_results.summary.tests
+                            ),
+                        ),
+                        (
+                            "Passed / failed / skipped",
+                            format!(
+                                "{} / {} / {}",
+                                test_results.summary.passed,
+                                test_results.summary.failed,
+                                test_results.summary.skipped
+                            ),
+                        ),
+                        ("Warnings", test_results.warning_count.to_string()),
+                    ] {
+                        let _ = writeln!(
+                            out,
+                            "<tr><th>{}</th><td><code>{}</code></td></tr>",
+                            html_escape(label),
+                            html_escape(&value)
+                        );
+                    }
+                    out.push_str("</tbody></table>\n<p class=\"muted\">Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities.</p>\n");
+                }
+            }
+        }
     }
     out.push_str("</div>\n");
 

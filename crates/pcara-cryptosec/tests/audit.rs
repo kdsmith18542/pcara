@@ -579,6 +579,7 @@ fn threat_model_input_is_validated_and_reflected_in_manifest_and_report() {
         &[],
         &AuditOptions {
             threat_model: Some(threats.clone()),
+            ..AuditOptions::default()
         },
     )
     .expect("audit builds with threat model");
@@ -873,6 +874,7 @@ fn html_report_is_self_contained_escaped_and_deterministic() {
         )],
         &AuditOptions {
             threat_model: Some(malicious_threat_model),
+            ..AuditOptions::default()
         },
     )
     .expect("audit builds");

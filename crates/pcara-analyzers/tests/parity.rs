@@ -27,6 +27,20 @@ fn fixture_root() -> PathBuf {
         .expect("parity fixture")
 }
 
+fn python_command() -> String {
+    for candidate in ["python3", "python"] {
+        if Command::new(candidate)
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false)
+        {
+            return candidate.to_string();
+        }
+    }
+    "python3".to_string()
+}
+
 fn run_legacy_analyzer(root: &Path) -> Value {
     let module_dir = repo_root().join("services/analyzers/python");
     let script = r#"
@@ -37,7 +51,7 @@ analysis_types = sys.argv[3].split(",")
 result = PythonAnalyzer().analyze_repository(sys.argv[2], analysis_types)
 print(json.dumps(result, sort_keys=True))
 "#;
-    let output = Command::new("python3")
+    let output = Command::new(python_command())
         .arg("-c")
         .arg(script)
         .arg(module_dir)
@@ -54,11 +68,13 @@ print(json.dumps(result, sort_keys=True))
 }
 
 fn normalize_path_string(value: &str, root: &str) -> String {
-    let prefix = format!("{root}/");
-    value
+    let normalized = value.replace('\\', "/");
+    let root = root.replace('\\', "/");
+    let prefix = format!("{}/", root.trim_end_matches('/'));
+    normalized
         .strip_prefix(&prefix)
-        .unwrap_or(value)
-        .replace('\\', "/")
+        .unwrap_or(&normalized)
+        .to_string()
 }
 
 fn normalize_legacy(mut value: Value, root: &str) -> Value {
@@ -66,10 +82,16 @@ fn normalize_legacy(mut value: Value, root: &str) -> Value {
         match node {
             Value::Object(map) => {
                 if key == Some("module_map") {
-                    for value in map.values_mut() {
+                    let old = std::mem::take(map);
+                    for (name, mut value) in old {
                         if let Some(text) = value.as_str() {
-                            *value = Value::String(normalize_path_string(text, root));
+                            value = Value::String(normalize_path_string(text, root));
                         }
+                        // The legacy analyzer derives module names with
+                        // `rel_path.replace('/', '.')`; on Windows `rel_path`
+                        // uses backslashes, so normalize separators in keys.
+                        let normalized_name = name.replace(['\\', '/'], ".");
+                        map.insert(normalized_name, value);
                     }
                     return;
                 }
