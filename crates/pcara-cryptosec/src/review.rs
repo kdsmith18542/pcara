@@ -784,6 +784,41 @@ fn render_review_html(manifest: &AuditManifest, findings: &[Value], token: &str)
         out,
         "<p class=\"muted\">Local review server: loopback-only, no external assets or network calls. Decisions update this audit directory in place and preserve review history. <a href=\"{base_escaped}report\">Download current HTML report</a></p>"
     );
+    match &manifest.sidecars {
+        None => {
+            out.push_str("<p class=\"muted\">Attached sidecars: none.</p>\n");
+        }
+        Some(sidecars) => {
+            let mut parts = Vec::new();
+            if let Some(dependencies) = &sidecars.dependencies {
+                parts.push(format!(
+                    "dependency metadata `{}` ({} declared dependencies, {} remappings, {} warnings)",
+                    dependencies.file,
+                    dependencies.dependency_count,
+                    dependencies.remapping_count,
+                    dependencies.warning_count
+                ));
+            }
+            if let Some(test_results) = &sidecars.test_results {
+                parts.push(format!(
+                    "recorded test results `{}` ({}@{}: {} tests, {} passed, {} failed, {} skipped, {} warnings)",
+                    test_results.file,
+                    test_results.tool.name,
+                    test_results.tool.version,
+                    test_results.summary.tests,
+                    test_results.summary.passed,
+                    test_results.summary.failed,
+                    test_results.summary.skipped,
+                    test_results.warning_count
+                ));
+            }
+            let _ = writeln!(
+                out,
+                "<p><strong>Attached sidecars:</strong> {}. Sidecars are recorded context only; CryptoSec did not execute tests or repository code.</p>",
+                html_escape(&parts.join("; "))
+            );
+        }
+    }
     out.push_str("<div class=\"card\">\n<div class=\"toolbar\">\n");
     out.push_str("<label>Search <input id=\"filter-search\" type=\"search\" placeholder=\"rule, file, reviewer, evidence\"></label>\n");
     out.push_str("<label>Status <select id=\"filter-status\"><option value=\"\">All</option>");

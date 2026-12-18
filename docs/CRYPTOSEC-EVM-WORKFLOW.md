@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18  
 **Module:** `pcara-cryptosec` (optional first-party module around PCARA core)  
-**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md), [ADR-0020](adr/ADR-0020-cryptosec-audit-sidecars.md)
+**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md), [ADR-0020](adr/ADR-0020-cryptosec-audit-sidecars.md), [ADR-0021](adr/ADR-0021-cryptosec-key-revocation.md)
 
 This guide shows a local, passive workflow from recorded analyzer output to a
 reviewed, gated, signed report bundle and a retest comparison. It never
@@ -144,6 +144,27 @@ without a trusted key; to authenticate signer identity, supply `--public-key`
 or `--trusted-keys`. Key IDs are derived `key:sha256:...` fingerprints, not
 certificates.
 
+`--revoked-keys FILE` rejects bundles signed by a compromised or retired key
+even while that key is still trusted. The file is bounded to 64 KiB; blank
+lines and `#` comments are ignored, and each remaining line is either a 64-hex
+Ed25519 public key or a derived `key:sha256:...` key ID (case-insensitive hex;
+at least one unique entry is required). Revocation wins over trust. A rotation
+overlap is therefore: keep both old and new public keys in `trusted.keys`, add
+the old key (public key or key ID from `keygen --json`/`inspect-key`) to
+`revoked.keys`, and verify with both flags:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
+  cryptosec-report.tar.gz --trusted-keys trusted.keys \
+  --revoked-keys revoked.keys --json
+```
+
+Bundles signed by the new key continue to verify; bundles signed by the
+revoked key fail with `is revoked; refusing to verify`. Unsigned bundles have
+no signer to revoke and keep their existing unsigned-warning behavior. The
+revocation list is an offline operator-managed file, not a hosted PKI/CRL
+service.
+
 When the audit declares attached sidecars, `bundle` includes the verified
 `dependencies.json` and/or `test-results.json` in the archive and in
 `bundle.json.files` (canonical order: `audit.json`, optional
@@ -198,6 +219,12 @@ cargo run --quiet --locked -p pcara-cli -- cryptosec bundle audit-dir \
   --signing-key signing.key --output report.tar.gz --force
 cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
   report.tar.gz --public-key signing.pub --require-signed --json > /dev/null
+if cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
+  report.tar.gz --public-key signing.pub --revoked-keys signing.pub \
+  > /dev/null 2>&1; then
+  echo "revoked signer unexpectedly verified"
+  exit 1
+fi
 ```
 
 ## Non-claims
@@ -206,4 +233,6 @@ All findings remain static-analysis candidates or explicit manual-review
 annotations unless independently verified. Passing a gate, comparing audits,
 signing a bundle or verifying a signature does not make an output a completed
 professional audit, proof of exploitability, or proof of absence of
-vulnerabilities.
+vulnerabilities. Offline revocation lists are operator-managed files and do
+not provide certificates, trusted timestamps, network revocation distribution
+or hosted key management.

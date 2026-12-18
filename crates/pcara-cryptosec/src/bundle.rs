@@ -60,6 +60,7 @@ pub const MAX_BUNDLE_ENTRY_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_BUNDLE_ENTRIES: usize = 16;
 const MAX_KEY_FILE_BYTES: usize = 4096;
 const MAX_TRUSTED_KEYS_FILE_BYTES: usize = 64 * 1024;
+const MAX_REVOKED_KEYS_FILE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -241,6 +242,68 @@ pub fn load_trusted_keys_file(path: &Path) -> Result<Vec<VerifyingKey>, CryptoSe
         )));
     }
     parse_trusted_keys_bytes(&bytes)
+}
+
+fn parse_revoked_key_line(line: &str) -> Result<String, String> {
+    if let Some(rest) = line.strip_prefix("key:") {
+        let Some(hex_part) = rest.strip_prefix("sha256:") else {
+            return Err("key ID must start with key:sha256:".to_string());
+        };
+        if hex_part.len() != 64 || !hex_part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("key ID must be key:sha256: followed by 64 hex characters".to_string());
+        }
+        return Ok(format!("key:sha256:{}", hex_part.to_ascii_lowercase()));
+    }
+    let key = parse_public_key_hex(line).map_err(|error| error.to_string())?;
+    Ok(public_key_id(&key))
+}
+
+/// Parse a revoked-keys text file: blank lines and `#` comments are ignored;
+/// each remaining line must be either one Ed25519 public key (64 hex
+/// characters) or a derived key ID (`key:sha256:` plus 64 hex characters).
+/// Entries are normalized to derived key IDs, at least one entry is required,
+/// and duplicates (including a public key and its key ID) are rejected.
+pub fn parse_revoked_keys_bytes(bytes: &[u8]) -> Result<Vec<String>, CryptoSecError> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| key_error("revoked keys file must be UTF-8 text"))?;
+    let mut revoked = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (index, raw_line) in text.lines().enumerate() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let key_id = parse_revoked_key_line(line)
+            .map_err(|error| key_error(format!("revoked keys file line {}: {error}", index + 1)))?;
+        if !seen.insert(key_id.clone()) {
+            return Err(key_error(format!(
+                "revoked keys file line {} duplicates {key_id}",
+                index + 1
+            )));
+        }
+        revoked.push(key_id);
+    }
+    if revoked.is_empty() {
+        return Err(key_error("revoked keys file contains no revoked keys"));
+    }
+    Ok(revoked)
+}
+
+/// Load revoked signer key public keys/key IDs from a bounded text file.
+pub fn load_revoked_keys_file(path: &Path) -> Result<Vec<String>, CryptoSecError> {
+    let file = fs::File::open(path).map_err(|error| io_error(path, error))?;
+    let mut bytes = Vec::new();
+    let mut limited = file.take(MAX_REVOKED_KEYS_FILE_BYTES as u64 + 1);
+    limited
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error(path, error))?;
+    if bytes.len() > MAX_REVOKED_KEYS_FILE_BYTES {
+        return Err(key_error(format!(
+            "revoked keys file {} exceeds the maximum size of {MAX_REVOKED_KEYS_FILE_BYTES} bytes",
+            path.display()
+        )));
+    }
+    parse_revoked_keys_bytes(&bytes)
 }
 
 /// Parse an Ed25519 signing key from 64 hex characters (32 bytes) with
@@ -931,6 +994,7 @@ struct SignatureCheck {
 fn verify_bundle_signature(
     manifest: &BundleManifest,
     trusted_keys: &[VerifyingKey],
+    revoked_key_ids: &[String],
 ) -> Result<SignatureCheck, CryptoSecError> {
     let Some(signature) = &manifest.signature else {
         if !trusted_keys.is_empty() {
@@ -963,6 +1027,14 @@ fn verify_bundle_signature(
     })?;
     let signer_hex = public_key_hex(&verifying_key);
     let signer_key_id = public_key_id(&verifying_key);
+    if revoked_key_ids
+        .iter()
+        .any(|revoked| revoked == &signer_key_id)
+    {
+        return Err(signature_error(format!(
+            "bundle signer key {signer_hex} ({signer_key_id}) is revoked; refusing to verify"
+        )));
+    }
     if !trusted_keys.is_empty()
         && !trusted_keys
             .iter()
@@ -1013,10 +1085,12 @@ fn verify_bundle_signature(
 
 /// Verify a report bundle from raw `.tar.gz` bytes without extracting files to
 /// disk. Checks archive safety/bounds, manifest schema, file digests/sizes,
-/// audit/artifact consistency, recomputed `bundle_id`, and signature integrity.
-pub fn verify_bundle_bytes_with_trusted_keys(
+/// audit/artifact consistency, recomputed `bundle_id`, signer revocation
+/// (revocation wins over trust) and signature integrity.
+pub fn verify_bundle_bytes_with_revocations(
     bytes: &[u8],
     trusted_keys: &[VerifyingKey],
+    revoked_key_ids: &[String],
 ) -> Result<BundleVerification, CryptoSecError> {
     let entries = decode_bundle_archive(bytes)?;
     let manifest_bytes = entries
@@ -1068,7 +1142,7 @@ pub fn verify_bundle_bytes_with_trusted_keys(
         )));
     }
     validate_bundled_audit(&entries, &manifest)?;
-    let signature = verify_bundle_signature(&manifest, trusted_keys)?;
+    let signature = verify_bundle_signature(&manifest, trusted_keys, revoked_key_ids)?;
     Ok(BundleVerification {
         schema_version: manifest.schema_version.clone(),
         bundle_id: manifest.bundle_id.clone(),
@@ -1089,6 +1163,16 @@ pub fn verify_bundle_bytes_with_trusted_keys(
     })
 }
 
+/// Verify a report bundle from raw bytes, accepting any key in `trusted_keys`
+/// as authenticated signer and rejecting any signer whose derived key ID is in
+/// `revoked_key_ids` (revocation wins even when the key is also trusted).
+pub fn verify_bundle_bytes_with_trusted_keys(
+    bytes: &[u8],
+    trusted_keys: &[VerifyingKey],
+) -> Result<BundleVerification, CryptoSecError> {
+    verify_bundle_bytes_with_revocations(bytes, trusted_keys, &[])
+}
+
 /// Verify a bundle and require its signer to be one of `expected_public_key`
 /// when supplied.
 pub fn verify_bundle_bytes(
@@ -1101,12 +1185,12 @@ pub fn verify_bundle_bytes(
     }
 }
 
-/// Read a bounded bundle file and verify it, accepting any key in
-/// `trusted_keys` as authenticated signer (or requiring no signature when the
-/// set is empty).
-pub fn verify_bundle_file_with_trusted_keys(
+/// Read a bounded bundle file and verify it with trusted keys, rejecting
+/// revoked signer key IDs.
+pub fn verify_bundle_file_with_revocations(
     bundle_path: &Path,
     trusted_keys: &[VerifyingKey],
+    revoked_key_ids: &[String],
 ) -> Result<BundleVerification, CryptoSecError> {
     let file = fs::File::open(bundle_path).map_err(|error| io_error(bundle_path, error))?;
     let metadata = file
@@ -1127,7 +1211,17 @@ pub fn verify_bundle_file_with_trusted_keys(
             "bundle archive exceeds maximum compressed size of {MAX_BUNDLE_COMPRESSED_BYTES} bytes"
         )));
     }
-    verify_bundle_bytes_with_trusted_keys(&bytes, trusted_keys)
+    verify_bundle_bytes_with_revocations(&bytes, trusted_keys, revoked_key_ids)
+}
+
+/// Read a bounded bundle file and verify it, accepting any key in
+/// `trusted_keys` as authenticated signer (or requiring no signature when the
+/// set is empty).
+pub fn verify_bundle_file_with_trusted_keys(
+    bundle_path: &Path,
+    trusted_keys: &[VerifyingKey],
+) -> Result<BundleVerification, CryptoSecError> {
+    verify_bundle_file_with_revocations(bundle_path, trusted_keys, &[])
 }
 
 /// Read a bounded bundle file and verify it against an optional expected

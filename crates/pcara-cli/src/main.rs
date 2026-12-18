@@ -8,12 +8,13 @@ use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanCon
 use pcara_cryptosec::{
     apply_triage, build_audit_with_options, build_bundle, collect_dependency_metadata,
     compare_audits, evaluate_gate, export_triage_decisions, generate_keypair_files,
-    load_audit_directory, load_public_key_file, load_signing_key_file, load_trusted_keys_file,
-    normalize_forge_test_results, parse_threat_model, parse_triage_decisions, public_key_hex,
-    public_key_id, render_comparison_markdown, render_gate_text, render_html, render_markdown,
-    render_triage_decisions_json, verify_bundle_file_with_trusted_keys, write_audit,
-    write_bundle_file, write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus,
-    CryptoSecError, GateOptions, ReviewServer, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
+    load_audit_directory, load_public_key_file, load_revoked_keys_file, load_signing_key_file,
+    load_trusted_keys_file, normalize_forge_test_results, parse_threat_model,
+    parse_triage_decisions, public_key_hex, public_key_id, render_comparison_markdown,
+    render_gate_text, render_html, render_markdown, render_triage_decisions_json,
+    verify_bundle_file_with_revocations, write_audit, write_bundle_file,
+    write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
+    GateOptions, ReviewServer, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -270,7 +271,7 @@ enum CryptoSecCommand {
     InspectKey(CryptoSecInspectKeyArgs),
     /// Build a deterministic, optionally signed report bundle from an audit.
     Bundle(CryptoSecBundleArgs),
-    /// Verify a CryptoSec report bundle manifest, file digests and signature.
+    /// Verify a CryptoSec report bundle manifest, file digests, signature and optional revocation list.
     VerifyBundle(CryptoSecVerifyBundleArgs),
     /// Start a loopback-only interactive review server for an audit directory.
     Review(CryptoSecReviewArgs),
@@ -403,6 +404,9 @@ struct CryptoSecVerifyBundleArgs {
     /// Trusted keys text file (one 64-hex Ed25519 public key per line, `#` comments allowed); any key in the set may sign.
     #[arg(long, value_name = "FILE")]
     trusted_keys: Option<PathBuf>,
+    /// Revoked keys text file (one 64-hex Ed25519 public key or `key:sha256:...` key ID per line, `#` comments allowed); signers in this list are rejected even if trusted.
+    #[arg(long, value_name = "FILE")]
+    revoked_keys: Option<PathBuf>,
     /// Reject unsigned bundles even without an expected public key.
     #[arg(long)]
     require_signed: bool,
@@ -2123,7 +2127,13 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
                 .map_err(|error| map_key_file_error(error, "--trusted-keys", path))?,
         );
     }
-    let verification = verify_bundle_file_with_trusted_keys(&bundle_path, &trusted_keys)?;
+    let mut revoked_key_ids = Vec::new();
+    if let Some(path) = &args.revoked_keys {
+        revoked_key_ids = load_revoked_keys_file(path)
+            .map_err(|error| map_key_file_error(error, "--revoked-keys", path))?;
+    }
+    let verification =
+        verify_bundle_file_with_revocations(&bundle_path, &trusted_keys, &revoked_key_ids)?;
     if args.require_signed && !verification.signed {
         return Err(CliError::CryptoSec(CryptoSecError::InvalidSignature(
             "bundle is unsigned (--require-signed)".to_string(),
@@ -2157,6 +2167,12 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
         }
         if verification.trusted_public_key {
             eprintln!("  signer identity: matched trusted public key");
+        }
+        if !revoked_key_ids.is_empty() {
+            eprintln!(
+                "  revocation list: checked {} revoked key(s)",
+                revoked_key_ids.len()
+            );
         }
         for warning in &verification.warnings {
             eprintln!("  warning: {warning}");

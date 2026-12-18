@@ -3048,6 +3048,234 @@ fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
 }
 
 #[test]
+fn cryptosec_verify_bundle_enforces_revoked_keys_and_supports_rotation() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let fixture_root = fixture("cryptosec-evm-basic");
+    let slither_fixture = fixture("cryptosec-evm-basic/slither.json");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(&fixture_root)
+        .arg("--slither-json")
+        .arg(&slither_fixture)
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .output()
+        .expect("audit");
+    assert!(audit.status.success());
+
+    let generate_key = |name: &str| {
+        let private = temp.path().join(format!("{name}.key"));
+        let public = temp.path().join(format!("{name}.pub"));
+        let output = pcara()
+            .arg("cryptosec")
+            .arg("keygen")
+            .arg("--private-key")
+            .arg(&private)
+            .arg("--public-key")
+            .arg(&public)
+            .arg("--json")
+            .output()
+            .expect("keygen");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let info: serde_json::Value = serde_json::from_slice(&output.stdout).expect("keygen JSON");
+        (
+            private,
+            info["public_key"].as_str().expect("public key").to_string(),
+            info["key_id"].as_str().expect("key id").to_string(),
+        )
+    };
+    let (private_a, public_a, key_id_a) = generate_key("a");
+    let (private_b, public_b, key_id_b) = generate_key("b");
+
+    let trusted_path = temp.path().join("trusted.keys");
+    fs::write(
+        &trusted_path,
+        format!("# release rotation overlap\n{public_a}\n{public_b}\n"),
+    )
+    .expect("write trusted keys");
+    let revoked_by_public = temp.path().join("revoked-public.keys");
+    fs::write(
+        &revoked_by_public,
+        format!("# retired key\n\n{public_a} # old release key\n"),
+    )
+    .expect("write revoked keys by public key");
+    let revoked_by_id = temp.path().join("revoked-id.keys");
+    fs::write(&revoked_by_id, format!("{key_id_a}\n")).expect("write revoked keys by key id");
+    let revoked_b = temp.path().join("revoked-b.keys");
+    fs::write(&revoked_b, format!("{key_id_b}\n")).expect("write revoked key b");
+
+    let bundle_a = temp.path().join("bundle-a.tar.gz");
+    let bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_a)
+        .arg("--output")
+        .arg(&bundle_a)
+        .output()
+        .expect("bundle signed by a");
+    assert!(bundle.status.success());
+
+    for revoked_path in [&revoked_by_public, &revoked_by_id] {
+        let rejected = pcara()
+            .arg("cryptosec")
+            .arg("verify-bundle")
+            .arg(&bundle_a)
+            .arg("--trusted-keys")
+            .arg(&trusted_path)
+            .arg("--revoked-keys")
+            .arg(revoked_path)
+            .arg("--json")
+            .output()
+            .expect("verify revoked signer");
+        assert_eq!(rejected.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&rejected.stderr);
+        assert!(stderr.contains("is revoked"), "stderr: {stderr}");
+        assert!(stderr.contains(&key_id_a), "stderr: {stderr}");
+        assert!(stderr.contains("refusing to verify"), "stderr: {stderr}");
+    }
+
+    let without_trust = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_a)
+        .arg("--revoked-keys")
+        .arg(&revoked_by_public)
+        .output()
+        .expect("verify revoked signer without trusted keys");
+    assert_eq!(without_trust.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&without_trust.stderr).contains("is revoked"));
+
+    let allowed = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_a)
+        .arg("--trusted-keys")
+        .arg(&trusted_path)
+        .arg("--revoked-keys")
+        .arg(&revoked_b)
+        .output()
+        .expect("verify with unrelated revoked key");
+    assert!(
+        allowed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+    let allowed_stderr = String::from_utf8_lossy(&allowed.stderr);
+    assert!(allowed_stderr.contains("revocation list: checked 1 revoked key(s)"));
+    assert!(allowed_stderr.contains("signer identity: matched trusted public key"));
+
+    let bundle_b = temp.path().join("bundle-b.tar.gz");
+    let rotate = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--signing-key")
+        .arg(&private_b)
+        .arg("--output")
+        .arg(&bundle_b)
+        .output()
+        .expect("bundle signed by b");
+    assert!(rotate.status.success());
+    let rotated = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_b)
+        .arg("--trusted-keys")
+        .arg(&trusted_path)
+        .arg("--revoked-keys")
+        .arg(&revoked_by_public)
+        .arg("--json")
+        .output()
+        .expect("verify rotated signer");
+    assert!(
+        rotated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rotated.stderr)
+    );
+    let rotated_json: serde_json::Value =
+        serde_json::from_slice(&rotated.stdout).expect("verify JSON");
+    assert_eq!(rotated_json["signed"], true);
+    assert_eq!(rotated_json["signature_verified"], true);
+    assert_eq!(rotated_json["trusted_public_key"], true);
+    assert_eq!(rotated_json["signer_key_id"], key_id_b);
+
+    let bundle_unsigned = temp.path().join("bundle-unsigned.tar.gz");
+    let unsigned = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&bundle_unsigned)
+        .output()
+        .expect("unsigned bundle");
+    assert!(unsigned.status.success());
+    let unsigned_with_revocations = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_unsigned)
+        .arg("--revoked-keys")
+        .arg(&revoked_by_public)
+        .arg("--json")
+        .output()
+        .expect("verify unsigned bundle with revoked keys");
+    assert!(
+        unsigned_with_revocations.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unsigned_with_revocations.stderr)
+    );
+    let unsigned_json: serde_json::Value =
+        serde_json::from_slice(&unsigned_with_revocations.stdout).expect("unsigned JSON");
+    assert_eq!(unsigned_json["signed"], false);
+
+    let malformed_revoked = temp.path().join("malformed.keys");
+    fs::write(&malformed_revoked, "not-a-key\n").expect("malformed revoked keys");
+    let malformed = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_a)
+        .arg("--revoked-keys")
+        .arg(&malformed_revoked)
+        .output()
+        .expect("verify malformed revoked keys");
+    assert_eq!(malformed.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&malformed.stderr).contains("revoked keys file line 1"));
+    let empty_revoked = temp.path().join("empty-revoked.keys");
+    fs::write(&empty_revoked, "# nothing revoked\n").expect("empty revoked keys");
+    let empty = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_a)
+        .arg("--revoked-keys")
+        .arg(&empty_revoked)
+        .output()
+        .expect("verify empty revoked keys");
+    assert_eq!(empty.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&empty.stderr).contains("contains no revoked keys"));
+    let missing = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_a)
+        .arg("--revoked-keys")
+        .arg(temp.path().join("missing-revoked.keys"))
+        .output()
+        .expect("verify missing revoked keys");
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot read --revoked-keys"));
+    let _ = private_b;
+}
+
+#[test]
 fn cryptosec_review_command_serves_local_ui_and_persists_triage_decisions() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");

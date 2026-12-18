@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
-    apply_triage, build_audit, load_audit_directory, parse_triage_decisions, write_audit,
-    AnalyzerInput, InputFormat, ReviewServer,
+    apply_triage, build_audit, build_audit_with_options, collect_dependency_metadata,
+    load_audit_directory, normalize_forge_test_results, parse_triage_decisions, write_audit,
+    AnalyzerInput, AuditOptions, InputFormat, ReviewServer,
 };
 use pcara_export::FINDING_SCHEMA;
 use serde_json::{json, Value};
@@ -218,6 +219,7 @@ fn review_server_serves_tokenized_local_ui_and_persists_review_history() {
     assert!(page_text.starts_with("<!DOCTYPE html>"));
     assert!(page_text.contains("Content-Security-Policy"));
     assert!(page_text.contains("Static-analysis warning:"));
+    assert!(page_text.contains("Attached sidecars: none."));
     assert!(page_text.contains("CRYPTOSEC.SLITHER.REENTRANCY-ETH"));
     assert!(page_text.contains("class=\"review-form\""));
     assert!(page_text.contains("name=\"reviewer\""));
@@ -487,4 +489,87 @@ fn review_server_serves_tokenized_local_ui_and_persists_review_history() {
     stop.store(true, Ordering::SeqCst);
     let server_result = handle.join().expect("server thread join");
     server_result.expect("server shutdown clean");
+}
+
+#[test]
+fn review_page_lists_attached_sidecars() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan(&root, &ScanConfig::default()).expect("fixture scan");
+    let metadata_root = fixture_path("cryptosec-evm-metadata");
+    let dependencies = collect_dependency_metadata(&metadata_root)
+        .expect("dependency metadata")
+        .json
+        .into_bytes();
+    let forge_bytes = fixture_bytes("cryptosec-evm-metadata/forge-test.json");
+    let test_results = normalize_forge_test_results("forge-test.json", &forge_bytes, Some("0.2.0"))
+        .expect("test results")
+        .json
+        .into_bytes();
+    let input = AnalyzerInput {
+        format: InputFormat::SlitherJson,
+        file_name: "slither.json".to_string(),
+        bytes: fixture_bytes("cryptosec-evm-basic/slither.json"),
+        tool_version: Some("0.11.5".to_string()),
+    };
+    let product = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[input],
+        &AuditOptions {
+            dependencies_sidecar: Some(dependencies.clone()),
+            test_results_sidecar: Some(test_results.clone()),
+            ..AuditOptions::default()
+        },
+    )
+    .expect("audit with sidecars builds");
+    let audit_dir = temp.path().join("audit");
+    write_audit(&audit_dir, &product, true).expect("write audit");
+
+    let server = ReviewServer::bind(&audit_dir, IpAddr::V4(Ipv4Addr::LOCALHOST), 0)
+        .expect("bind review server");
+    let addr = server.local_addr();
+    let url = server.url();
+    let token = url
+        .strip_prefix(&format!("http://{addr}/review/"))
+        .expect("url prefix")
+        .trim_end_matches('/')
+        .to_string();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = Arc::clone(&stop);
+    let handle = thread::spawn(move || server.serve_with_shutdown(stop_thread));
+    let base = format!("/review/{token}/");
+
+    let page = http_request(addr, "GET", &base, &[], &[]);
+    assert_eq!(page.status, 200);
+    let text = page.text();
+    assert!(text.contains("Attached sidecars:"));
+    assert!(text.contains(
+        "dependency metadata `dependencies.json` (6 declared dependencies, 3 remappings, 0 warnings)"
+    ));
+    assert!(text.contains(
+        "recorded test results `test-results.json` (forge@0.2.0: 3 tests, 1 passed, 1 failed, 1 skipped, 0 warnings)"
+    ));
+    assert!(text.contains("did not execute tests or repository code"));
+
+    let report = http_request(addr, "GET", &format!("{base}report"), &[], &[]);
+    assert_eq!(report.status, 200);
+    let report_text = report.text();
+    assert!(report_text.contains("Dependency metadata: attached"));
+    assert!(report_text.contains("Recorded test results: attached"));
+
+    stop.store(true, Ordering::SeqCst);
+    handle
+        .join()
+        .expect("server thread join")
+        .expect("server shutdown clean");
+    assert_eq!(
+        fs::read(audit_dir.join("dependencies.json")).expect("dependencies sidecar"),
+        dependencies
+    );
+    assert_eq!(
+        fs::read(audit_dir.join("test-results.json")).expect("test results sidecar"),
+        test_results
+    );
 }

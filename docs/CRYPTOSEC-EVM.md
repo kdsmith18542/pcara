@@ -1,12 +1,12 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-18  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling and validated audit sidecars (ADR-0020) implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020) and offline key revocation lists (ADR-0021) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--require-signed] [--json]`
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
@@ -110,7 +110,7 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
      artifact paths, SHA-256 digests and sizes. The optional Ed25519 signature
      signs the domain-separated message `cryptosec-bundle-v1\n{bundle_id}`
      (the signature itself is not part of `bundle_id`).
-   - `cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--json]` checks the
+   - `cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--json]` checks the
      archive safety/size bounds (64 MiB compressed, 256 MiB uncompressed,
      128 MiB per entry, at most 16 entries, regular files only, exact expected
      paths, no duplicates/traversal), manifest schema, file digests/sizes,
@@ -124,6 +124,17 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
      `trusted_public_key`. Without any expected/trusted key a valid signature
      only proves internal consistency with the embedded key and emits a warning
      that signer identity is not authenticated.
+   - `--revoked-keys FILE` (ADR-0021) accepts a bounded UTF-8 text file
+     (64 KiB maximum; blank lines and `#` comments ignored) whose remaining
+     lines are either 64-hex Ed25519 public keys or derived key IDs
+     (`key:sha256:` plus 64 hex characters, case-insensitive). Entries are
+     normalized to derived key IDs; at least one entry is required and
+     duplicates (including a public key and its own key ID) are rejected with
+     the line number. Revocation wins over trust: a bundle signed by a listed
+     key is rejected with `... is revoked; refusing to verify` even when that
+     key is also supplied via `--public-key` or `--trusted-keys`. This supports
+     rotation overlap (new key trusted, old key revoked) offline without a
+     hosted PKI or changing the bundle schema.
    - Identical audit inputs and signing key produce byte-identical bundles
      (sorted tar entries, mode `0644`, uid/gid `0`, mtime `0`, gzip mtime `0`
      and neutral OS byte).
@@ -232,7 +243,8 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
       audits without sidecars are unchanged.
     - Markdown and HTML reports render an attached-sidecar section with file
       digests, provenance, counts and the corresponding non-claims, or state
-      that none were attached.
+      that none were attached; the local review page also summarizes attached
+      sidecars (or states none) and preserves the sidecar files.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -316,6 +328,22 @@ cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
 remaining line is one 64-hex Ed25519 public key. Key IDs are deterministic
 `key:sha256:...` fingerprints (not certificates or identity proof), and
 trusted-key distribution remains the operator's responsibility.
+
+Reject a compromised or retired signer offline with `--revoked-keys FILE`
+(each line is a 64-hex public key or a `key:sha256:...` key ID; comments and
+blank lines allowed). Revocation wins over trust even during a rotation
+overlap:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
+  cryptosec-report.tar.gz --trusted-keys trusted.keys \
+  --revoked-keys revoked.keys --json
+```
+
+For rotation, add the new key to `trusted.keys`, add the retired key's public
+key or key ID (from `keygen --json`/`inspect-key`) to `revoked.keys`, and
+verify bundles signed by either key: the new signer passes while the revoked
+signer is rejected.
 
 Keep `signing.key` secret (the keypair command refuses to overwrite existing
 files unless `--force` is supplied). Omitting `--signing-key` produces a valid
@@ -440,8 +468,9 @@ This slice does **not**:
 - bundle or link Slither (AGPL-3.0) or any other static analyzer; it only reads
   recorded SARIF/Slither JSON data;
 - make a bundle signature a legal/security certification or PKI/key-management
-  service (key IDs are local fingerprints, trusted-key files are operator
-  managed, and there is no certificate/revocation infrastructure);
+  service (key IDs are local fingerprints, trusted-key and revoked-key files
+  are operator-managed offline files, and there is no certificate authority,
+  network key distribution, revocation-date policy or hosted key management);
 - provide authenticated remote/hosted multi-user review, TLS termination or
   multi-tenant access control (the local review server is loopback-only);
 - prove that audit comparison differences mean a vulnerability is fixed or
@@ -479,6 +508,13 @@ document.
   input warnings and empty-repository behavior; recorded Forge test-result
   normalization, counts/kinds/reasons, unknown-version/kind/empty warnings and
   malformed/unsupported input rejection.
+- `crates/pcara-cryptosec/tests/revocation.rs` (2 tests): revoked-keys file
+  parsing (public keys, key IDs, case normalization, comments, duplicate
+  public-key/key-ID entries, malformed/non-hex/empty/oversized inputs and
+  file-loading errors); revocation winning over trusted keys, key-rotation
+  overlap acceptance of the replacement signer, unrelated-key revocation,
+  revoked-signer rejection with and without trusted keys, file-level
+  verification and unsigned-bundle behavior.
 - `crates/pcara-cryptosec/tests/sidecars.rs` (4 tests): attaching validated
   dependency/test-result sidecars to an audit manifest, artifacts and
   Markdown/HTML reports; unchanged `audit_id`/static status/findings with
@@ -494,13 +530,14 @@ document.
   semantics, new/resolved/persisting/status-change comparison and deterministic
   Markdown, decisions export idempotent round-trip, report review-progress
   counts.
-- `crates/pcara-cryptosec/tests/review.rs` (1 test): loopback-only bind refusal,
+- `crates/pcara-cryptosec/tests/review.rs` (2 tests): loopback-only bind refusal,
   tokenized ready URL, redirect, CSP/security headers and fully escaped review
   page, state JSON, report download attachment, Host/Origin/token/content-type
   rejection, body-size limit, successful decision persistence/idempotency, two
   reviewer history entries via shared triage evidence, schema validity and
-  clean shutdown.
-- `crates/pcara-cli/tests/golden.rs` (9 CryptoSec end-to-end tests): audit
+  clean shutdown; attached-sidecar review-page summary (dependencies and
+  recorded test results counts, report sidecar section, sidecar files intact).
+- `crates/pcara-cli/tests/golden.rs` (10 CryptoSec end-to-end tests): audit
   checks schema validity, deterministic artifacts, digests, report warnings,
   no-analyzer honesty, non-EVM failure; triage/threat-model test checks
   `--threat-model`, in-place triage evidence/status/digests/idempotency and
@@ -517,7 +554,11 @@ document.
   Unix insecure-permission refusal; workflow test checks repeated
   `--sarif`/`--slither-json` inputs, gate pass/fail/exit-3/invalid policy,
   decisions export/output-file, require-reviewed gate, compare JSON/Markdown/
-  output-file/invalid format and bundle `--require-signed`; metadata test checks
+  output-file/invalid format and bundle `--require-signed`; revocation test
+  checks `verify-bundle --revoked-keys` rejection by public key and key ID even
+  when trusted, rotation acceptance of a replacement signer, unrelated revoked
+  key allowance, unsigned-bundle handling, text revocation-list notice and
+  malformed/empty/missing revoked-file exit-2 errors; metadata test checks
   dependency and recorded test-result commands, JSON/schema validity, stdout/
   file equality and missing/invalid input rejection; sidecar test checks
   `audit --dependencies/--test-results` sidecar artifacts/manifest/report/HTML
@@ -538,10 +579,10 @@ document.
   `ed25519-dalek`), fuzz check locked (including `verify_bundle` and
   `parse_forge_test_results` targets),
   and `cargo package --workspace --allow-dirty` (all 14 crates verify).
-- Windows verification for ADR-0020 and Windows test compatibility
+- Windows verification for ADR-0020/ADR-0021 and Windows test compatibility
   (2026-12-18, Python 3.12.10 on `PATH`): `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and
-  `cargo test --workspace --locked --no-fail-fast` (211 passed, 0 failed).
+  `cargo test --workspace --locked --no-fail-fast` (215 passed, 0 failed).
   The CLI runs on a dedicated 32 MiB-stack worker thread so bounded-depth
   parser recursion reaches partial-analysis handling instead of overflowing
   Windows' 1 MiB default main-thread stack; parity/extension tests discover
@@ -564,12 +605,13 @@ a self-contained offline HTML/Markdown report with filters/search, and
 deterministic optionally Ed25519-signed report bundles with derived key IDs,
 trusted-key sets and offline verification, policy gates, decision export,
 conservative retest comparisons, static dependency metadata and recorded
-test-result normalization, and validated audit sidecar attachment with
-manifest summaries, report sections and bundle inclusion/verification
-(ADR-0020). Remaining product work includes authenticated remote/hosted
-multi-user review, actually running Foundry/build/test/fuzz tools in an
-explicit isolated worker profile, optional sandboxed analyzer execution,
-external trusted-key distribution/PKI/revocation UX and monetization/licensing
-packaging. PolyForge integration
+test-result normalization, validated audit sidecar attachment with manifest
+summaries, report sections and bundle inclusion/verification (ADR-0020), and
+offline signer revocation lists for trust/rotation workflows (ADR-0021).
+Remaining product work includes authenticated remote/hosted multi-user review,
+actually running Foundry/build/test/fuzz tools in an explicit isolated worker
+profile, optional sandboxed analyzer execution, external trusted-key
+distribution/PKI (hosted key distribution, certificates and revocation-date
+policy), and monetization/licensing packaging. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
 and hosted product hardening (Phase 9) remain gated or exploratory.

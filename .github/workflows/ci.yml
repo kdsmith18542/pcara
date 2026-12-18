@@ -84,6 +84,13 @@ jobs:
             target/ci-scan/cryptosec-report.tar.gz \
             --public-key target/ci-scan/cryptosec-signing.pub \
             --require-signed --json > /dev/null
+          if cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
+            target/ci-scan/cryptosec-report.tar.gz \
+            --public-key target/ci-scan/cryptosec-signing.pub \
+            --revoked-keys target/ci-scan/cryptosec-signing.pub > /dev/null 2>&1; then
+            echo "revoked signer unexpectedly verified"
+            exit 1
+          fi
           cargo run --quiet --locked -p pcara-cli -- cryptosec gate \
             target/ci-scan/cryptosec-audit --fail-on-severity critical --json > /dev/null
           cargo run --quiet --locked -p pcara-cli -- cryptosec decisions \
