@@ -2990,6 +2990,138 @@ fn manifest_fixture_id() -> &'static str {
     "org.pcara.fixture-analyzer"
 }
 
+fn run_check(fixture_name: &str, output: &Path, extra: &[&str]) -> Output {
+    let mut command = pcara();
+    command
+        .arg("check")
+        .arg(fixture(fixture_name))
+        .arg("--output")
+        .arg(output);
+    for argument in extra {
+        command.arg(argument);
+    }
+    command.output().expect("run pcara check")
+}
+
+#[test]
+fn golden_rust_crypto_check() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let result = run_check("rust-crypto", temp.path(), &["--allow-partial"]);
+    assert!(
+        result.status.success(),
+        "check failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let snapshot = normalize_snapshot(read_json(&temp.path().join("snapshot.json")));
+    assert_golden("rust-crypto", "snapshot", &snapshot);
+    assert_golden(
+        "rust-crypto",
+        "graph",
+        &read_json(&temp.path().join("graph.json")),
+    );
+
+    // Findings are a JSON array of schema-1.0.0 findings tied to the snapshot.
+    let findings = read_json(&temp.path().join("findings.json"));
+    let array = findings.as_array().expect("findings.json is an array");
+    assert_eq!(array.len(), 22);
+    for finding in array {
+        assert_eq!(finding["snapshot_id"], snapshot["snapshot_id"]);
+        let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, finding)
+            .expect("finding schema runs");
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+    assert_golden("rust-crypto", "findings", &findings);
+    assert_golden(
+        "rust-crypto",
+        "sarif",
+        &read_json(&temp.path().join("findings.sarif")),
+    );
+
+    // The check report carries coverage, and validates against its schema.
+    let report = read_json(&temp.path().join("check.json"));
+    let errors = pcara_export::schema_errors(pcara_export::CHECK_REPORT_SCHEMA, &report)
+        .expect("check-report schema runs");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(report["snapshot_id"], snapshot["snapshot_id"]);
+    assert_eq!(report["summary"]["findings"], 22);
+    assert!(
+        report["coverage"]["not_checked"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty()),
+        "coverage must say what was not checked"
+    );
+    assert_golden("rust-crypto", "check", &report);
+}
+
+#[test]
+fn check_findings_flow_through_the_shared_sarif_exporter() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let result = run_check("rust-crypto", temp.path(), &["--allow-partial"]);
+    assert!(result.status.success());
+    let exported = temp.path().join("exported.sarif");
+    let output = pcara()
+        .arg("sarif")
+        .arg("export")
+        .arg(temp.path().join("findings.json"))
+        .arg("--output")
+        .arg(&exported)
+        .output()
+        .expect("sarif export");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        read_json(&exported),
+        read_json(&temp.path().join("findings.sarif")),
+        "pcara check and `sarif export` must emit the same SARIF"
+    );
+}
+
+#[test]
+fn check_fail_on_sets_exit_code_and_still_writes_outputs() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let high = run_check(
+        "rust-crypto",
+        &temp.path().join("high"),
+        &["--allow-partial", "--fail-on", "high"],
+    );
+    assert_eq!(
+        high.status.code(),
+        Some(3),
+        "stderr: {}",
+        String::from_utf8_lossy(&high.stderr)
+    );
+    for file in ["findings.json", "findings.sarif", "check.json"] {
+        assert!(temp.path().join("high").join(file).exists(), "{file}");
+    }
+    let critical = run_check(
+        "rust-crypto",
+        &temp.path().join("critical"),
+        &["--allow-partial", "--fail-on", "critical"],
+    );
+    assert_eq!(critical.status.code(), Some(0));
+}
+
+#[test]
+fn check_output_is_deterministic_across_runs() {
+    let first = tempfile::tempdir().expect("temp dir");
+    let second = tempfile::tempdir().expect("temp dir");
+    for dir in [&first, &second] {
+        assert!(run_check("rust-crypto", dir.path(), &["--allow-partial"])
+            .status
+            .success());
+    }
+    for file in ["findings.json", "findings.sarif", "check.json"] {
+        assert_eq!(
+            fs::read(first.path().join(file)).expect("first"),
+            fs::read(second.path().join(file)).expect("second"),
+            "{file} differs between runs"
+        );
+    }
+}
+
 #[test]
 fn schemas_command_writes_published_schema_files() {
     let temp = tempfile::tempdir().expect("temp dir");
@@ -3017,6 +3149,7 @@ fn schemas_command_writes_published_schema_files() {
         "cryptosec-bundle.schema.json",
         "cryptosec-dependencies.schema.json",
         "cryptosec-test-results.schema.json",
+        "check-report.schema.json",
         "registry.json",
     ] {
         assert_eq!(

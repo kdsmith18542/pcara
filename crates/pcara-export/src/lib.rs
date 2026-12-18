@@ -61,6 +61,10 @@ pub const CRYPTOSEC_TEST_RESULTS_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-test-results.schema.json"
 ));
+pub const CHECK_REPORT_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/check-report.schema.json"
+));
 pub const SCHEMA_REGISTRY_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/registry.json"
@@ -79,7 +83,11 @@ pub const CRYPTOSEC_AUDIT_SCHEMA_FILE: &str = "cryptosec-audit.schema.json";
 pub const CRYPTOSEC_BUNDLE_SCHEMA_FILE: &str = "cryptosec-bundle.schema.json";
 pub const CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE: &str = "cryptosec-dependencies.schema.json";
 pub const CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE: &str = "cryptosec-test-results.schema.json";
+pub const CHECK_REPORT_SCHEMA_FILE: &str = "check-report.schema.json";
 pub const SCHEMA_REGISTRY_FILE: &str = "registry.json";
+pub const FINDINGS_FILE: &str = "findings.json";
+pub const FINDINGS_SARIF_FILE: &str = "findings.sarif";
+pub const CHECK_REPORT_FILE: &str = "check.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PublishedSchema {
@@ -155,6 +163,12 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.0.0",
         file: CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE,
         content: CRYPTOSEC_TEST_RESULTS_SCHEMA,
+    },
+    PublishedSchema {
+        name: "check-report",
+        version: "1.0.0",
+        file: CHECK_REPORT_SCHEMA_FILE,
+        content: CHECK_REPORT_SCHEMA,
     },
 ];
 
@@ -417,6 +431,55 @@ pub fn write_scan_output(
     write_json_atomic(&snapshot_path, snapshot)?;
     write_json_atomic(&graph_path, graph)?;
     Ok((snapshot_path, graph_path))
+}
+
+/// Paths written by [`write_check_output`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckOutputPaths {
+    pub findings: PathBuf,
+    pub sarif: PathBuf,
+    pub report: PathBuf,
+}
+
+/// Validate and write the output of a `check` run into an existing output
+/// directory: `findings.json` (a JSON array of `finding` 1.0.0 documents),
+/// `findings.sarif` and `check.json` (the `check-report` document).
+///
+/// Nothing is written unless every document validates against its schema.
+pub fn write_check_output(
+    output_dir: &Path,
+    findings: &[Value],
+    report: &Value,
+    sarif: &Value,
+) -> Result<CheckOutputPaths, ExportError> {
+    let mut errors = Vec::new();
+    for (index, finding) in findings.iter().enumerate() {
+        for error in schema_errors(FINDING_SCHEMA, finding)? {
+            errors.push(format!("finding[{index}]: {error}"));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(ExportError::InvalidArtifact {
+            artifact: "findings",
+            errors,
+        });
+    }
+    let report_errors = schema_errors(CHECK_REPORT_SCHEMA, report)?;
+    if !report_errors.is_empty() {
+        return Err(ExportError::InvalidArtifact {
+            artifact: "check-report",
+            errors: report_errors,
+        });
+    }
+    let paths = CheckOutputPaths {
+        findings: output_dir.join(FINDINGS_FILE),
+        sarif: output_dir.join(FINDINGS_SARIF_FILE),
+        report: output_dir.join(CHECK_REPORT_FILE),
+    };
+    write_json_atomic(&paths.findings, &findings)?;
+    write_json_atomic(&paths.sarif, sarif)?;
+    write_json_atomic(&paths.report, report)?;
+    Ok(paths)
 }
 
 fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), ExportError> {
@@ -2055,6 +2118,11 @@ mod tests {
             (
                 CRYPTOSEC_TEST_RESULTS_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/cryptosec-test-results.valid.json"),
+                "schema_version",
+            ),
+            (
+                CHECK_REPORT_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/check-report.valid.json"),
                 "schema_version",
             ),
         ];

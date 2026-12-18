@@ -15,6 +15,7 @@ published schemas (`schemas/`):
 | `cryptosec-bundle.valid.json` | `cryptosec-bundle.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-dependencies.valid.json` | `cryptosec-dependencies.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |
+| `check-report.valid.json` | `check-report.schema.json` (`schema_version: 1.0.0`) |
 
 Compatibility rules:
 

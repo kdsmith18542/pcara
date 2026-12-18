@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "snapshot_id": "pcara:sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "producer": {
+    "product": "pcara",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "rules_version": "0.1.0",
+  "rules": [
+    {
+      "rule_id": "RUST-UNSAFE-001",
+      "name": "unsafe-code",
+      "category": "memory-safety",
+      "default_severity": "info",
+      "languages": [
+        "rust"
+      ],
+      "summary": "Inventory of unsafe blocks, functions, impls and traits.",
+      "help": "Each unsafe site needs a written safety argument and a reviewer."
+    }
+  ],
+  "coverage": {
+    "rules_run": [
+      "RUST-UNSAFE-001"
+    ],
+    "files_checked": {
+      "rust": 1
+    },
+    "files_skipped": [
+      {
+        "path": "tests/it.rs",
+        "reason": "test code"
+      }
+    ],
+    "manifests_checked": 1,
+    "not_checked": [
+      "call graph: findings are not ranked by reachability"
+    ]
+  },
+  "summary": {
+    "findings": 1,
+    "by_severity": {
+      "info": 1
+    }
+  }
+}

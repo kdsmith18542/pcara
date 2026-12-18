@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — `pcara check`, first open rules and post-quantum inventory (2026-12-17)
+- Added crate `pcara-rules` (ADR-0019, ported from the unmerged PR #5 onto the current engine) and `pcara check <repo>`: a scan followed by deterministic rule checks that read source and never run it. It accepts every `pcara scan` option plus `--fail-on <info|low|medium|high|critical>` (exit `3` when a finding is at or above the threshold; outputs are still written). A partial scan exits `4` unless `--allow-partial`.
+- Rules: `PQC-INV-001` (post-quantum inventory over Cargo manifests and Rust/Python/TypeScript/Solidity imports and `ecrecover`, naming the NIST replacement), `RUST-UNSAFE-001`, `RUST-SECRET-001`, `RUST-ARITH-001`, `RUST-PANIC-001`, `RUST-NONDET-001`. Files are skipped, and listed as skipped, when changed since the scan, unparsable, vendored/generated, non-UTF-8 or Rust test code.
+- Findings are normalized `finding` `1.0.0` documents (status `candidate`, `rule-match` evidence, rule severity/confidence words kept in `extensions.pcara`) written to `findings.json` and `findings.sarif` through the shared SARIF exporter; the SARIF imports into `pcara cryptosec audit --sarif`.
+- Published `check-report.schema.json` `1.0.0` (registry and `pcara-export` mirror) for `check.json`: rules that ran, files checked per language, files skipped with reasons, manifests read, what is not checked, and severity counts. Added `pcara_export::write_check_output`, `fixtures/contracts-v1/check-report.valid.json`, the `fixtures/rust-crypto` workspace (22 expected findings), CLI golden/determinism/exit-code tests and a CI step.
+
 ### Added — Rust and Solidity cross-file references (2026-12-17)
 - Rust `use`/`extern crate` and Solidity `import` directives now record import bindings on the existing schema `0.2.0` model (ADR-0018, replaces the approach of the unmerged PR #4 and its schema `0.3.0`). Python and TypeScript resolution is unchanged.
 - Added `pcara-core::rust_paths`: resolves Rust `use` paths through `crate`/`self`/`super`, inline `mod` blocks, `mod x;` files, workspace crate names (Cargo path dependencies) and `pub use` re-exports. Cargo packages are now discovered before bindings are resolved. Solidity named, aliased and namespace imports resolve through the existing generic pass.

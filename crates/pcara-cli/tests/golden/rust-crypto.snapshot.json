@@ -1,0 +1,2306 @@
+{
+  "analysis": {
+    "engine_version": "0.1.0",
+    "parser_versions": [
+      {
+        "grammar": "tree-sitter-python",
+        "grammar_version": "0.25.0",
+        "language_id": "python",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      {
+        "grammar": "tree-sitter-typescript",
+        "grammar_version": "0.23.2",
+        "language_id": "typescript",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      {
+        "grammar": "tree-sitter-rust",
+        "grammar_version": "0.24.2",
+        "language_id": "rust",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      {
+        "grammar": "tree-sitter-solidity",
+        "grammar_version": "1.2.13",
+        "language_id": "solidity",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      }
+    ]
+  },
+  "artifacts": {
+    "file_manifest_sha256": "dde517570cccc5652345f6310a5fa047f008a2d88bf963a1595a2d0597f35bb8",
+    "graph_sha256": "sha256:24d2182d852b88540f56f8ca7136657025075dca4718d74e3aa9dba69d1fc530"
+  },
+  "bridges": [],
+  "created_at": "1970-01-01T00:00:00Z",
+  "diagnostics": [],
+  "exclusions": [],
+  "files": [
+    {
+      "content_sha256": "71f087b285b2799f5ce62feb83a6f06fb7b64f70836321d92898beb9285be5f1",
+      "file_id": "file:sha256:8ddcf4c42d3ca4da70ccca4933e6b69d62335b61019604c35791f90e724fca07",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "Cargo.toml",
+      "size_bytes": 102,
+      "vendored": false
+    },
+    {
+      "content_sha256": "d5928420134ef5996a50bde528cdcef3d7de48079e8d91d64d3dd4d2c5e8c9f6",
+      "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "README.md",
+      "size_bytes": 860,
+      "vendored": false
+    },
+    {
+      "content_sha256": "b5ee923d4879eeb3145b5eb1da72595a74d5f718eee3a280099f7a93bf7c91bd",
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "generated": false,
+      "language": "typescript",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "client/sign.ts",
+      "size_bytes": 276,
+      "vendored": false
+    },
+    {
+      "content_sha256": "6d123d0851ddbb7180da23f84e0739a097771fb64fd95a25f3088853bd977845",
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "generated": false,
+      "language": "solidity",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "contracts/Permit.sol",
+      "size_bytes": 500,
+      "vendored": false
+    },
+    {
+      "content_sha256": "1f3279015c242653630cc203280a9da970aed325fefe3374dcf51a666b8c5324",
+      "file_id": "file:sha256:69dfc539ae3d59dad1bd138a02b14711839d1e5a906b87de47b49eba20495a76",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "node/Cargo.toml",
+      "size_bytes": 169,
+      "vendored": false
+    },
+    {
+      "content_sha256": "53a56b2ace4160cc459e1632a47bb8d4b0d3a60798e9283c7f253c89befc2d29",
+      "file_id": "file:sha256:d53791e02e1c3387fc877f905d0b62ee6f1953079c278b2cd2ab2c610534d406",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/src/consensus/mod.rs",
+      "size_bytes": 38,
+      "vendored": false
+    },
+    {
+      "content_sha256": "ca99a7c135c3b01847b9e8b49fa84622d5f2fca4c5c8f73b026a23fa26c0f9e3",
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/src/consensus/state.rs",
+      "size_bytes": 1748,
+      "vendored": false
+    },
+    {
+      "content_sha256": "38b47e27750af077992e54e33f6f673457e4b80051883f6de8a0561f86c629a3",
+      "file_id": "file:sha256:7e9f59a261415ca44477ad229efdecc5e4957c276c09c4a3f21e7d5200ee855c",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/src/lib.rs",
+      "size_bytes": 57,
+      "vendored": false
+    },
+    {
+      "content_sha256": "74ff8f0e869fc46177a808a8e092ead7d82aed5755081d2e8f20e05f547d35ab",
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/src/net/handler.rs",
+      "size_bytes": 578,
+      "vendored": false
+    },
+    {
+      "content_sha256": "d37b0b4fa7d411708cddd342112a65a48d35908769287767f715a6c27761e6be",
+      "file_id": "file:sha256:83651dcf6da20b10d84392c43aee7b843afdf9438332a964ac5c5599a6ba1719",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/src/net/mod.rs",
+      "size_bytes": 17,
+      "vendored": false
+    },
+    {
+      "content_sha256": "b56d7061f68c7aec4f538033139b604a619a3b29a16eb887e73e361f1cbe6dfb",
+      "file_id": "file:sha256:ca819276c466427b2b8a97cb37dfcaf2d3bb759901e8e12d4c169203accc3fb4",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "node/tests/state.rs",
+      "size_bytes": 294,
+      "vendored": false
+    },
+    {
+      "content_sha256": "513da36e4e761a4bfe51244027a66c4079655c7d4a27e0c1423dd29f3f124873",
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "generated": false,
+      "language": "python",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "scripts/keys.py",
+      "size_bytes": 230,
+      "vendored": false
+    },
+    {
+      "content_sha256": "d4750b2a71a06efdd223c5446e5f3e13e69a8f11ff99d9ee1893b3bcc29feb4b",
+      "file_id": "file:sha256:d3f38aa42424770d1b4f9c5fac22af9f90fb5a2267ac3d8df8c6316ef95e2c51",
+      "generated": false,
+      "language": null,
+      "parse_errors": [],
+      "parse_status": "skipped",
+      "path": "wallet/Cargo.toml",
+      "size_bytes": 173,
+      "vendored": false
+    },
+    {
+      "content_sha256": "4c9d36fbfc9bc44349ddaed2c05fa14e16a8b9cc52151954be31e8398e04662e",
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "wallet/src/keys.rs",
+      "size_bytes": 661,
+      "vendored": false
+    },
+    {
+      "content_sha256": "8e2ad537ac5b7337da9dc04279927ded458ac754d8c78533a2ac8f3ec0cf55af",
+      "file_id": "file:sha256:197804ebb8086c8f543bb4b2715a4be89f3b98b422f8acb910e2af60723c66e1",
+      "generated": false,
+      "language": "rust",
+      "parse_errors": [],
+      "parse_status": "parsed",
+      "path": "wallet/src/lib.rs",
+      "size_bytes": 46,
+      "vendored": false
+    }
+  ],
+  "imports": [
+    {
+      "bindings": [
+        {
+          "imported": "secp256k1",
+          "kind": "named",
+          "local": "secp256k1",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:5625e246e23141f955422ff85525fded3df1dc6f1e75af3788bd8b214c3cb5d0",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 55,
+        "end_column": 56,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "target": "@noble/curves/secp256k1.js",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "Wallet",
+          "kind": "named",
+          "local": "Wallet",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:b49a5badaabf793ac5388ac742267d83902b08a12e863d3b46a4bdcb39c15095",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 88,
+        "end_column": 33,
+        "end_line": 2,
+        "start_byte": 56,
+        "start_column": 1,
+        "start_line": 2
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "target": "ethers",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "ECDSA",
+          "kind": "named",
+          "local": "ECDSA",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:bab9330670543be509198ea5325944f93e39aa062963d22f104e6c2cce4c1044",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 133,
+        "end_column": 76,
+        "end_line": 4,
+        "start_byte": 58,
+        "start_column": 1,
+        "start_line": 4
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "target": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol",
+      "target_file_id": null
+    },
+    {
+      "bindings": [],
+      "dependency_id": "dep:sha256:37ad15bef09028f3d6d7b4c9b69691de2c54efc6159ecebe532ea7c420a3e703",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "module",
+      "range": {
+        "end_byte": 14,
+        "end_column": 15,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:d53791e02e1c3387fc877f905d0b62ee6f1953079c278b2cd2ab2c610534d406",
+      "target": "state",
+      "target_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "State",
+          "kind": "named",
+          "local": "State",
+          "target_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+          "target_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614"
+        }
+      ],
+      "dependency_id": "dep:sha256:6776a8f14dd0d5d9c51df3ee43032f094411407538e0125bec0563eef83d5af1",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 36,
+        "end_column": 21,
+        "end_line": 3,
+        "start_byte": 24,
+        "start_column": 9,
+        "start_line": 3
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:d53791e02e1c3387fc877f905d0b62ee6f1953079c278b2cd2ab2c610534d406",
+      "target": "state::State",
+      "target_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "BTreeMap",
+          "kind": "named",
+          "local": "BTreeMap",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:d6dbfbdfce8fbe4bde8563dcac7e6f490ce4d1b836c9d314aaaee99f9286cc22",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 31,
+        "end_column": 32,
+        "end_line": 1,
+        "start_byte": 23,
+        "start_column": 24,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "target": "std::collections::BTreeMap",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "HashMap",
+          "kind": "named",
+          "local": "HashMap",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:b6960d890799d866a9aff57f0ecd2432d59e0f7543eaefd98098a55451aa34aa",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 40,
+        "end_column": 41,
+        "end_line": 1,
+        "start_byte": 33,
+        "start_column": 34,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "target": "std::collections::HashMap",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "SystemTime",
+          "kind": "named",
+          "local": "SystemTime",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:9f374d46d3e6c89030d5e38af1ffa98f60aa0f4891f36fe0ba0f88c898372543",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 68,
+        "end_column": 26,
+        "end_line": 2,
+        "start_byte": 47,
+        "start_column": 5,
+        "start_line": 2
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "target": "std::time::SystemTime",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "VerifyingKey",
+          "kind": "named",
+          "local": "VerifyingKey",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:145df4ab1acf42ec13ba0ac066098475f817e29c7857a992a25ddbe65381124f",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 102,
+        "end_column": 32,
+        "end_line": 4,
+        "start_byte": 75,
+        "start_column": 5,
+        "start_line": 4
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "target": "ed25519_dalek::VerifyingKey",
+      "target_file_id": null
+    },
+    {
+      "bindings": [],
+      "dependency_id": "dep:sha256:7c286e7cdbfc4db316c808ab72dcef406bfdf6ead6c98ceb3ffe14f5b5abdc33",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "module",
+      "range": {
+        "end_byte": 18,
+        "end_column": 19,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:7e9f59a261415ca44477ad229efdecc5e4957c276c09c4a3f21e7d5200ee855c",
+      "target": "consensus",
+      "target_file_id": "file:sha256:d53791e02e1c3387fc877f905d0b62ee6f1953079c278b2cd2ab2c610534d406"
+    },
+    {
+      "bindings": [],
+      "dependency_id": "dep:sha256:a6c3c3ef95778125b0dea78587d97b4d127fde5a6ea67ac8d4efe8a07f91efca",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "module",
+      "range": {
+        "end_byte": 31,
+        "end_column": 13,
+        "end_line": 2,
+        "start_byte": 19,
+        "start_column": 1,
+        "start_line": 2
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:7e9f59a261415ca44477ad229efdecc5e4957c276c09c4a3f21e7d5200ee855c",
+      "target": "net",
+      "target_file_id": "file:sha256:83651dcf6da20b10d84392c43aee7b843afdf9438332a964ac5c5599a6ba1719"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "Wallet",
+          "kind": "named",
+          "local": "Wallet",
+          "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+          "target_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+        }
+      ],
+      "dependency_id": "dep:sha256:216645a17245c2c0193974167333c80dec177940079ea3cd80754e80c9b85be0",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 55,
+        "end_column": 23,
+        "end_line": 4,
+        "start_byte": 41,
+        "start_column": 9,
+        "start_line": 4
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:7e9f59a261415ca44477ad229efdecc5e4957c276c09c4a3f21e7d5200ee855c",
+      "target": "wallet::Wallet",
+      "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102"
+    },
+    {
+      "bindings": [],
+      "dependency_id": "dep:sha256:d9f449a85a405656916d585fdc55c886438f27cf58d2294f59f119b8434adc9b",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "module",
+      "range": {
+        "end_byte": 16,
+        "end_column": 17,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:83651dcf6da20b10d84392c43aee7b843afdf9438332a964ac5c5599a6ba1719",
+      "target": "handler",
+      "target_file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "ed25519",
+          "kind": "named",
+          "local": "ed25519",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:9ecdced3667c80e4594e3eed40cba9cfb35ee6cd76c0b934281e03dedbfe28e5",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 61,
+        "end_column": 62,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "target": "cryptography.hazmat.primitives.asymmetric",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "hashlib",
+          "kind": "module",
+          "local": "hashlib",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:1eee64e57e5706994cb6831818031526a99c98989ea03347e4eff005dc272213",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 76,
+        "end_column": 15,
+        "end_line": 2,
+        "start_byte": 62,
+        "start_column": 1,
+        "start_line": 2
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "target": "hashlib",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "SigningKey",
+          "kind": "named",
+          "local": "SigningKey",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:c2db55aaad012a8c65fed5ee2d1d7cec409a27fe4419fdc4e9f16b4b40b83784",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 27,
+        "end_column": 28,
+        "end_line": 1,
+        "start_byte": 4,
+        "start_column": 5,
+        "start_line": 1
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "target": "k256::ecdsa::SigningKey",
+      "target_file_id": null
+    },
+    {
+      "bindings": [
+        {
+          "imported": "Zeroize",
+          "kind": "named",
+          "local": "Zeroize",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
+      "dependency_id": "dep:sha256:49b68e3b4a2ac8b4c2ef496850348ae9d6708e91627c5da698b0b0771be594ac",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 49,
+        "end_column": 21,
+        "end_line": 2,
+        "start_byte": 33,
+        "start_column": 5,
+        "start_line": 2
+      },
+      "resolution": "unresolved",
+      "source_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "target": "zeroize::Zeroize",
+      "target_file_id": null
+    },
+    {
+      "bindings": [],
+      "dependency_id": "dep:sha256:c0500fe849d345f6c6532185f9142347486c9bbc970bfdeb9a17a733393c4a21",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "module",
+      "range": {
+        "end_byte": 9,
+        "end_column": 10,
+        "end_line": 1,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:197804ebb8086c8f543bb4b2715a4be89f3b98b422f8acb910e2af60723c66e1",
+      "target": "keys",
+      "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "PublicKey",
+          "kind": "named",
+          "local": "PublicKey",
+          "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+          "target_symbol_id": "symbol:sha256:43503b9569b44739b16d194879fe5f8b35a4a65f9e14a6fa774c97a2246ec44b"
+        }
+      ],
+      "dependency_id": "dep:sha256:318ddc76be2bff102bde2714be4aadeb5d0f270a45f997af86c552041789d084",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 35,
+        "end_column": 25,
+        "end_line": 3,
+        "start_byte": 26,
+        "start_column": 16,
+        "start_line": 3
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:197804ebb8086c8f543bb4b2715a4be89f3b98b422f8acb910e2af60723c66e1",
+      "target": "keys::PublicKey",
+      "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102"
+    },
+    {
+      "bindings": [
+        {
+          "imported": "Wallet",
+          "kind": "named",
+          "local": "Wallet",
+          "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+          "target_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+        }
+      ],
+      "dependency_id": "dep:sha256:f930a69cab2ea4dbee81a522b3dcedabb50df4f9ca391e4203a2838d21690bd8",
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "kind": "import",
+      "range": {
+        "end_byte": 43,
+        "end_column": 33,
+        "end_line": 3,
+        "start_byte": 37,
+        "start_column": 27,
+        "start_line": 3
+      },
+      "resolution": "resolved",
+      "source_file_id": "file:sha256:197804ebb8086c8f543bb4b2715a4be89f3b98b422f8acb910e2af60723c66e1",
+      "target": "keys::Wallet",
+      "target_file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102"
+    }
+  ],
+  "inventory": {
+    "analyzed_file_count": 11,
+    "completeness": "complete",
+    "file_count": 15,
+    "import_count": 20,
+    "language_ids": [
+      "python",
+      "typescript",
+      "rust",
+      "solidity"
+    ],
+    "reference_count": 16,
+    "symbol_count": 34
+  },
+  "languages": [
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Python",
+      "extensions": [
+        ".py"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-python",
+        "version": "0.25.0"
+      },
+      "language_id": "python",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type inference, call graph or data flow in Phase 1",
+        "dynamic imports and runtime-generated symbols are not extracted"
+      ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "TypeScript / TSX",
+      "extensions": [
+        ".ts",
+        ".tsx"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-typescript",
+        "version": "0.23.2"
+      },
+      "language_id": "typescript",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "no type checker, call graph or data flow in Phase 1",
+        "decorators are parsed as syntax but not interpreted",
+        "plain JavaScript files are not in the Phase 1 scope"
+      ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Rust",
+      "extensions": [
+        ".rs"
+      ],
+      "file_count": 8,
+      "grammar": {
+        "name": "tree-sitter-rust",
+        "version": "0.24.2"
+      },
+      "language_id": "rust",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "macros are not expanded and cfg attributes are not evaluated",
+        "`use` paths stay unresolved; only `mod name;` declarations are linked to files",
+        "Cargo workspaces and crate boundaries are not resolved"
+      ]
+    },
+    {
+      "capabilities": [
+        {
+          "id": "file-detection",
+          "status": "supported"
+        },
+        {
+          "id": "syntax",
+          "status": "supported"
+        },
+        {
+          "id": "symbols",
+          "status": "supported"
+        },
+        {
+          "id": "imports",
+          "status": "supported"
+        },
+        {
+          "id": "references",
+          "status": "heuristic"
+        },
+        {
+          "id": "call-graph",
+          "status": "unsupported"
+        },
+        {
+          "id": "data-flow",
+          "status": "unsupported"
+        },
+        {
+          "id": "bridge-extraction",
+          "status": "unsupported"
+        }
+      ],
+      "display_name": "Solidity",
+      "extensions": [
+        ".sol"
+      ],
+      "file_count": 1,
+      "grammar": {
+        "name": "tree-sitter-solidity",
+        "version": "1.2.13"
+      },
+      "language_id": "solidity",
+      "limitations": [
+        "references are name-based within one file and remain unresolved",
+        "inheritance is not linearised and overloads are not resolved",
+        "modifiers, events and custom errors are reported with kind `other`",
+        "import remappings (Foundry, Hardhat) are not applied",
+        "inline assembly (Yul) is parsed as syntax only"
+      ]
+    }
+  ],
+  "limitations": [
+    "reference-resolution: same-file names are heuristic; imported bindings resolve to top-level target symbols where unambiguous; unresolved references remain visible with resolution=unresolved",
+    "call-graph: unsupported in Phase 1",
+    "data-flow: unsupported in Phase 1",
+    "type-inference: unsupported in Phase 1",
+    "bridge-extraction: Phase 2 extractors cover HTTP/YAML OpenAPI, Protobuf/gRPC (Python/Go/C#/JS servers and TS/JS clients), C-ABI FFI, message queues (Kafka/RabbitMQ/Redis/NATS/SQS patterns), shared config keys and generated-code provenance; unsupported frameworks and dynamic patterns are not guessed",
+    "gitignore-matched paths are respected but not individually enumerated in exclusions",
+    "git dirty state is not computed in Phase 1",
+    "package-manifests: Cargo only; path dependencies resolve inside the repository, registry and git sources stay unresolved, features and cfg targets are not evaluated"
+  ],
+  "packages": [
+    {
+      "dependencies": [
+        {
+          "name": "ed25519-dalek",
+          "package": "ed25519-dalek",
+          "path": null,
+          "requirement": "2",
+          "resolution": "unresolved",
+          "scope": "normal",
+          "target_package_id": null
+        },
+        {
+          "name": "serde",
+          "package": "serde",
+          "path": null,
+          "requirement": "1",
+          "resolution": "unresolved",
+          "scope": "normal",
+          "target_package_id": null
+        },
+        {
+          "name": "wallet",
+          "package": "wallet",
+          "path": "wallet",
+          "requirement": null,
+          "resolution": "resolved",
+          "scope": "normal",
+          "target_package_id": "package:sha256:0b5985b4974384c1dd6d97d3ffc09550e4029b7ed30d8dc3ee296cdd6f7e6c67"
+        },
+        {
+          "name": "x25519-dalek",
+          "package": "x25519-dalek",
+          "path": null,
+          "requirement": "2",
+          "resolution": "unresolved",
+          "scope": "normal",
+          "target_package_id": null
+        }
+      ],
+      "ecosystem": "cargo",
+      "evidence": {
+        "method": "cargo-manifest",
+        "parser": "toml",
+        "parser_version": "0.9.12"
+      },
+      "manifest_file_id": "file:sha256:69dfc539ae3d59dad1bd138a02b14711839d1e5a906b87de47b49eba20495a76",
+      "manifest_path": "node/Cargo.toml",
+      "name": "node",
+      "package_id": "package:sha256:005d1768eecab7f6b4e5a5d87e405020a7e3f812c21929da75c98d2b8cb14d5e",
+      "root": "node",
+      "version": "0.1.0",
+      "workspace_manifest_path": "Cargo.toml"
+    },
+    {
+      "dependencies": [
+        {
+          "name": "k256",
+          "package": "k256",
+          "path": null,
+          "requirement": "0.13",
+          "resolution": "unresolved",
+          "scope": "normal",
+          "target_package_id": null
+        },
+        {
+          "name": "zeroize",
+          "package": "zeroize",
+          "path": null,
+          "requirement": "1",
+          "resolution": "unresolved",
+          "scope": "normal",
+          "target_package_id": null
+        },
+        {
+          "name": "rsa",
+          "package": "rsa",
+          "path": null,
+          "requirement": "0.9",
+          "resolution": "unresolved",
+          "scope": "dev",
+          "target_package_id": null
+        }
+      ],
+      "ecosystem": "cargo",
+      "evidence": {
+        "method": "cargo-manifest",
+        "parser": "toml",
+        "parser_version": "0.9.12"
+      },
+      "manifest_file_id": "file:sha256:d3f38aa42424770d1b4f9c5fac22af9f90fb5a2267ac3d8df8c6316ef95e2c51",
+      "manifest_path": "wallet/Cargo.toml",
+      "name": "wallet",
+      "package_id": "package:sha256:0b5985b4974384c1dd6d97d3ffc09550e4029b7ed30d8dc3ee296cdd6f7e6c67",
+      "root": "wallet",
+      "version": "0.1.0",
+      "workspace_manifest_path": "Cargo.toml"
+    }
+  ],
+  "policy": {
+    "excluded_directory_names": [
+      ".git",
+      ".hg",
+      ".pcara",
+      ".svn",
+      ".venv",
+      ".vscode",
+      ".idea",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "env",
+      "node_modules",
+      "target",
+      "third_party",
+      "third-party",
+      "vendor",
+      "vendored",
+      "venv"
+    ],
+    "exclusions_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "follow_symlinks": false,
+    "include_hidden": false,
+    "max_file_size_bytes": 2097152,
+    "profile_id": "default"
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "product_version": "0.1.0"
+  },
+  "profile": "default",
+  "references": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "from_symbol_id": "symbol:sha256:abdae9926abc053be63ba3b0ce0cd2be744a1cce11bc31468cd761c249ef48f3",
+      "name": "secp256k1",
+      "range": {
+        "end_byte": 178,
+        "end_column": 19,
+        "end_line": 5,
+        "start_byte": 169,
+        "start_column": 10,
+        "start_line": 5
+      },
+      "reference_id": "ref:sha256:b5f942302eeb8acc2176bb65a0b41c394935edb423ac5410cbf3a4ed76b19615",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "from_symbol_id": "symbol:sha256:d611e305476f03b9279f777d506a8b39db77cbeef82d9a222e81c2bad147ad86",
+      "name": "Wallet",
+      "range": {
+        "end_byte": 269,
+        "end_column": 51,
+        "end_line": 8,
+        "start_byte": 263,
+        "start_column": 45,
+        "start_line": 8
+      },
+      "reference_id": "ref:sha256:813477295188fd278187412d11cde91810e3bc5a8bc3096b1d6010530cc7e21e",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "from_symbol_id": "symbol:sha256:b7d41c51749dd3d427e9fb0b2f1925e349d076377bbf676ea626f9eda9d9743f",
+      "name": "ECDSA",
+      "range": {
+        "end_byte": 463,
+        "end_column": 21,
+        "end_line": 14,
+        "start_byte": 458,
+        "start_column": 16,
+        "start_line": 14
+      },
+      "reference_id": "ref:sha256:b984fefe45077563d6802cf86aea680089725e89377b6c77ff2137ab5135dbd0",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "name": "HashMap",
+      "range": {
+        "end_byte": 145,
+        "end_column": 22,
+        "end_line": 7,
+        "start_byte": 138,
+        "start_column": 15,
+        "start_line": 7
+      },
+      "reference_id": "ref:sha256:45c7ab023cfb3fb0a51f61bea3d59cd130b6219278b3686269a064c46ae15c47",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "name": "BTreeMap",
+      "range": {
+        "end_byte": 186,
+        "end_column": 25,
+        "end_line": 8,
+        "start_byte": 178,
+        "start_column": 17,
+        "start_line": 8
+      },
+      "reference_id": "ref:sha256:75818a4e3be5a5190a6cc89aba489439f7c6fe1db1390b7a0bf64db4629b015d",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "name": "VerifyingKey",
+      "range": {
+        "end_byte": 209,
+        "end_column": 48,
+        "end_line": 8,
+        "start_byte": 197,
+        "start_column": 36,
+        "start_line": 8
+      },
+      "reference_id": "ref:sha256:b4f5ab6af8eccafdd180cc33262f4dfe6646a32547a18eba78f686ecf0b61ee4",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:3f77427057c23f834ec01ed58eb0b395be7c8a6696a578a2a34b0b50964ff252",
+      "name": "State",
+      "range": {
+        "end_byte": 246,
+        "end_column": 11,
+        "end_line": 12,
+        "start_byte": 241,
+        "start_column": 6,
+        "start_line": 12
+      },
+      "reference_id": "ref:sha256:a9bd42c89d20336c5912f878271d68f1b1d726b8e89c64bd45e65d8192e5f57e",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:6e41449913b8c5451822e90a33825874975c77ee0b9959a68b8b3123582c45f3",
+      "name": "SystemTime",
+      "range": {
+        "end_byte": 1487,
+        "end_column": 19,
+        "end_line": 43,
+        "start_byte": 1477,
+        "start_column": 9,
+        "start_line": 43
+      },
+      "reference_id": "ref:sha256:a7a51d7aea43e89483b671da425148f950a87197ad5e848efe73bc08af0bc2b0",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "from_symbol_id": "symbol:sha256:6e41449913b8c5451822e90a33825874975c77ee0b9959a68b8b3123582c45f3",
+      "name": "SystemTime",
+      "range": {
+        "end_byte": 1533,
+        "end_column": 39,
+        "end_line": 44,
+        "start_byte": 1523,
+        "start_column": 29,
+        "start_line": 44
+      },
+      "reference_id": "ref:sha256:9e4ea069432ac80efd6015a8439cf463be9fe7e4c952c2e458388aa4d68058d8",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "from_symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575",
+      "name": "Header",
+      "range": {
+        "end_byte": 164,
+        "end_column": 58,
+        "end_line": 7,
+        "start_byte": 158,
+        "start_column": 52,
+        "start_line": 7
+      },
+      "reference_id": "ref:sha256:2a7c9e2e18470d6a0721ebcc5ecfef9e3d1619ce41deec542179e073db9a5e4d",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:c848dfb721308788ae88b0eec5939c9daff72f303832d22a66962cbc5bb7231a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "from_symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575",
+      "name": "Header",
+      "range": {
+        "end_byte": 418,
+        "end_column": 11,
+        "end_line": 13,
+        "start_byte": 412,
+        "start_column": 5,
+        "start_line": 13
+      },
+      "reference_id": "ref:sha256:d56f2dcc1a39311c916e2fa48f2e9325b0068ac7dbff4c4d710b3fcf39f62416",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:c848dfb721308788ae88b0eec5939c9daff72f303832d22a66962cbc5bb7231a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "from_symbol_id": "symbol:sha256:c822b0876985b158b9db329e5e4333e29dcd5d89922ff3ec6049ad88e9a2a479",
+      "name": "ed25519",
+      "range": {
+        "end_byte": 122,
+        "end_column": 19,
+        "end_line": 6,
+        "start_byte": 115,
+        "start_column": 12,
+        "start_line": 6
+      },
+      "reference_id": "ref:sha256:2edd9f7338bdcb539f7c3c1246bd01b3ea8ea643ca2acdaa2fd662ee36f12689",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "from_symbol_id": "symbol:sha256:c155a5261d0e91c69281f1df503c8f9c6a39248560a6e08a3a3c45cd26b037dc",
+      "name": "hashlib",
+      "range": {
+        "end_byte": 204,
+        "end_column": 19,
+        "end_line": 10,
+        "start_byte": 197,
+        "start_column": 12,
+        "start_line": 10
+      },
+      "reference_id": "ref:sha256:4c799a3004a119f3e02e869c5d54da957cd4f105b786111bcf08a120db409c59",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "from_symbol_id": "symbol:sha256:a69d88f74efee0f8320e73b6ea097f8cc1781e5ae5d86c9e547794c343f2d8e3",
+      "name": "Wallet",
+      "range": {
+        "end_byte": 332,
+        "end_column": 12,
+        "end_line": 15,
+        "start_byte": 326,
+        "start_column": 6,
+        "start_line": 15
+      },
+      "reference_id": "ref:sha256:7163c141e32974ff7c7ae1d6be7a316791ff6640a482611353330b7a98bdbf96",
+      "resolution": "heuristic",
+      "target_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "from_symbol_id": "symbol:sha256:4be033200d745b64c2deeaaf24171eb84f3cf12ab92f228aa3b2ebedcf3190ab",
+      "name": "SigningKey",
+      "range": {
+        "end_byte": 378,
+        "end_column": 44,
+        "end_line": 16,
+        "start_byte": 368,
+        "start_column": 34,
+        "start_line": 16
+      },
+      "reference_id": "ref:sha256:18ce7788423ebe4c13e45e2f7b5458b3680650839d1c60ea0f31924c213a7785",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "from_symbol_id": "symbol:sha256:4be033200d745b64c2deeaaf24171eb84f3cf12ab92f228aa3b2ebedcf3190ab",
+      "name": "SigningKey",
+      "range": {
+        "end_byte": 399,
+        "end_column": 19,
+        "end_line": 17,
+        "start_byte": 389,
+        "start_column": 9,
+        "start_line": 17
+      },
+      "reference_id": "ref:sha256:9ec261ea8d1eee26b0875b63cf478d8e766c8c79c995d4908e2c9b08b1b12ddf",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    }
+  ],
+  "repository": {
+    "commit_sha": null,
+    "dirty": null,
+    "origin": null,
+    "root_name": "rust-crypto",
+    "tree_hash": null,
+    "vcs": "none"
+  },
+  "schema_version": "0.2.0",
+  "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+  "symbols": [
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "kind": "module",
+      "language": "typescript",
+      "name": "sign",
+      "parent_symbol_id": null,
+      "qualified_name": "client.sign",
+      "range": {
+        "end_byte": 276,
+        "end_column": 1,
+        "end_line": 9,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:a24d15dbc86c0c2cba064305855ab79f6b603c18a8cd06377fbb6427e0a1d2ee"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "kind": "function",
+      "language": "typescript",
+      "name": "sign",
+      "parent_symbol_id": null,
+      "qualified_name": "client.sign.sign",
+      "range": {
+        "end_byte": 217,
+        "end_column": 2,
+        "end_line": 6,
+        "start_byte": 97,
+        "start_column": 8,
+        "start_line": 4
+      },
+      "signature": "function sign(hash: Uint8Array, key: Uint8Array): Uint8Array",
+      "symbol_id": "symbol:sha256:abdae9926abc053be63ba3b0ce0cd2be744a1cce11bc31468cd761c249ef48f3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-typescript",
+        "parser_version": "0.23.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:918f115e1dacdf42828438d79d54972951bbe5649f95c8c81ef9952ee30b6b5c",
+      "kind": "function",
+      "language": "typescript",
+      "name": "fromKey",
+      "parent_symbol_id": null,
+      "qualified_name": "client.sign.fromKey",
+      "range": {
+        "end_byte": 274,
+        "end_column": 56,
+        "end_line": 8,
+        "start_byte": 242,
+        "start_column": 24,
+        "start_line": 8
+      },
+      "signature": "(key: string) =>",
+      "symbol_id": "symbol:sha256:d611e305476f03b9279f777d506a8b39db77cbeef82d9a222e81c2bad147ad86"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "exported": null,
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "kind": "module",
+      "language": "solidity",
+      "name": "Permit",
+      "parent_symbol_id": null,
+      "qualified_name": "contracts.Permit",
+      "range": {
+        "end_byte": 500,
+        "end_column": 1,
+        "end_line": 17,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:b55b230b16b268b525f0ebb8107fbceaf6e3bb2b8307cb9d24882d2526a10381"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "exported": null,
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "kind": "class",
+      "language": "solidity",
+      "name": "Permit",
+      "parent_symbol_id": null,
+      "qualified_name": "contracts.Permit.Permit",
+      "range": {
+        "end_byte": 499,
+        "end_column": 2,
+        "end_line": 16,
+        "start_byte": 135,
+        "start_column": 1,
+        "start_line": 6
+      },
+      "signature": "contract Permit",
+      "symbol_id": "symbol:sha256:b7469228b051a6b3c1bfbea47026cab5cef84251df760e59834dd10919befbcc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "exported": true,
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "kind": "variable",
+      "language": "solidity",
+      "name": "nonces",
+      "parent_symbol_id": "symbol:sha256:b7469228b051a6b3c1bfbea47026cab5cef84251df760e59834dd10919befbcc",
+      "qualified_name": "contracts.Permit.Permit.nonces",
+      "range": {
+        "end_byte": 199,
+        "end_column": 47,
+        "end_line": 7,
+        "start_byte": 157,
+        "start_column": 5,
+        "start_line": 7
+      },
+      "signature": "mapping(address => uint256) public nonces",
+      "symbol_id": "symbol:sha256:16f016982b8db33e7887fc925c1828f1de7aa7da48bdee751f4dac827e500ee2"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "exported": true,
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "kind": "method",
+      "language": "solidity",
+      "name": "signer",
+      "parent_symbol_id": "symbol:sha256:b7469228b051a6b3c1bfbea47026cab5cef84251df760e59834dd10919befbcc",
+      "qualified_name": "contracts.Permit.Permit.signer",
+      "range": {
+        "end_byte": 348,
+        "end_column": 6,
+        "end_line": 11,
+        "start_byte": 205,
+        "start_column": 5,
+        "start_line": 9
+      },
+      "signature": "function signer(bytes32 digest, uint8 v, bytes32 r, bytes32 s) public pure returns (address)",
+      "symbol_id": "symbol:sha256:31eff9872db029f9b3faed0e1d5d4f5f2f35f544710cf38f0be9ab39428a8b76"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "exported": true,
+      "file_id": "file:sha256:473c5bb6215f26fa1b327e2351f4e173a2a8e8cde209636169eb4ee6d4c1ef0c",
+      "kind": "method",
+      "language": "solidity",
+      "name": "recover",
+      "parent_symbol_id": "symbol:sha256:b7469228b051a6b3c1bfbea47026cab5cef84251df760e59834dd10919befbcc",
+      "qualified_name": "contracts.Permit.Permit.recover",
+      "range": {
+        "end_byte": 497,
+        "end_column": 6,
+        "end_line": 15,
+        "start_byte": 354,
+        "start_column": 5,
+        "start_line": 13
+      },
+      "signature": "function recover(bytes32 digest, bytes memory signature) public pure returns (address)",
+      "symbol_id": "symbol:sha256:b7d41c51749dd3d427e9fb0b2f1925e349d076377bbf676ea626f9eda9d9743f"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:d53791e02e1c3387fc877f905d0b62ee6f1953079c278b2cd2ab2c610534d406",
+      "kind": "module",
+      "language": "rust",
+      "name": "consensus",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.consensus",
+      "range": {
+        "end_byte": 38,
+        "end_column": 1,
+        "end_line": 4,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:e288f4ac27145365fbbff44b0b3e0b65c59ea834a8b071f98b186e1fe2d0a4f7"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "module",
+      "language": "rust",
+      "name": "state",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.consensus.state",
+      "range": {
+        "end_byte": 1748,
+        "end_column": 1,
+        "end_line": 53,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:3f77427057c23f834ec01ed58eb0b395be7c8a6696a578a2a34b0b50964ff252"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "class",
+      "language": "rust",
+      "name": "State",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.consensus.state.State",
+      "range": {
+        "end_byte": 234,
+        "end_column": 2,
+        "end_line": 10,
+        "start_byte": 105,
+        "start_column": 1,
+        "start_line": 6
+      },
+      "signature": "pub struct State",
+      "symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "method",
+      "language": "rust",
+      "name": "transfer",
+      "parent_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "qualified_name": "node.src.consensus.state.State.transfer",
+      "range": {
+        "end_byte": 603,
+        "end_column": 6,
+        "end_line": 18,
+        "start_byte": 331,
+        "start_column": 5,
+        "start_line": 14
+      },
+      "signature": "pub fn transfer(&mut self, from: [u8; 32], to: [u8; 32], amount: u64)",
+      "symbol_id": "symbol:sha256:cc66497c233a76cf7b51c631dbeb894427975955fb75f3b76aa2d19efb0ab6b4"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "method",
+      "language": "rust",
+      "name": "burn",
+      "parent_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "qualified_name": "node.src.consensus.state.State.burn",
+      "range": {
+        "end_byte": 930,
+        "end_column": 6,
+        "end_line": 26,
+        "start_byte": 664,
+        "start_column": 5,
+        "start_line": 21
+      },
+      "signature": "pub fn burn(&mut self, account: [u8; 32], amount: u64) -> Option<u64>",
+      "symbol_id": "symbol:sha256:39b0a0493c360d5f495f4a6a628343ac7c11a1d31914d435ae9569532e7b183d"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "method",
+      "language": "rust",
+      "name": "state_root",
+      "parent_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "qualified_name": "node.src.consensus.state.State.state_root",
+      "range": {
+        "end_byte": 1422,
+        "end_column": 6,
+        "end_line": 40,
+        "start_byte": 1017,
+        "start_column": 5,
+        "start_line": 29
+      },
+      "signature": "pub fn state_root(&self) -> Vec<u8>",
+      "symbol_id": "symbol:sha256:af1ee4502dff0ba2b26ff46e5b58534886bead8e5bf7160e107bf0ebb334d4f7"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "method",
+      "language": "rust",
+      "name": "propose_timestamp",
+      "parent_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "qualified_name": "node.src.consensus.state.State.propose_timestamp",
+      "range": {
+        "end_byte": 1631,
+        "end_column": 6,
+        "end_line": 47,
+        "start_byte": 1428,
+        "start_column": 5,
+        "start_line": 42
+      },
+      "signature": "pub fn propose_timestamp(&self) -> u64",
+      "symbol_id": "symbol:sha256:6e41449913b8c5451822e90a33825874975c77ee0b9959a68b8b3123582c45f3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:b19eb75816698c19fbe255fafae4a7eb0312c7ff22b2bcda61d73aaac62abfde",
+      "kind": "method",
+      "language": "rust",
+      "name": "participation",
+      "parent_symbol_id": "symbol:sha256:4ed26efaa8b2eb96e7373a027075dc0d7cdde70baa44fc99949894e919d77614",
+      "qualified_name": "node.src.consensus.state.State.participation",
+      "range": {
+        "end_byte": 1745,
+        "end_column": 6,
+        "end_line": 51,
+        "start_byte": 1637,
+        "start_column": 5,
+        "start_line": 49
+      },
+      "signature": "pub fn participation(&self, signed: u64) -> f64",
+      "symbol_id": "symbol:sha256:0ac8cd389dd63bb9654aaef446db8017f71a79e9fc65e521d13be297d9fdb216"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:7e9f59a261415ca44477ad229efdecc5e4957c276c09c4a3f21e7d5200ee855c",
+      "kind": "module",
+      "language": "rust",
+      "name": "lib",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.lib",
+      "range": {
+        "end_byte": 57,
+        "end_column": 1,
+        "end_line": 5,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:ec2f561eed03f125d82d80db5d2e46006af84164567155e2f2f3aac125384a2c"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "kind": "class",
+      "language": "rust",
+      "name": "Header",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.net.handler.Header",
+      "range": {
+        "end_byte": 63,
+        "end_column": 2,
+        "end_line": 4,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": "pub struct Header",
+      "symbol_id": "symbol:sha256:c848dfb721308788ae88b0eec5939c9daff72f303832d22a66962cbc5bb7231a"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "kind": "module",
+      "language": "rust",
+      "name": "handler",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.net.handler",
+      "range": {
+        "end_byte": 578,
+        "end_column": 1,
+        "end_line": 20,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:4d2b969560d37226f2927ac56e012cc3614febde1cd92fa7325cc4d089be2a8b"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "kind": "function",
+      "language": "rust",
+      "name": "handle_frame",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.net.handler.handle_frame",
+      "range": {
+        "end_byte": 440,
+        "end_column": 2,
+        "end_line": 14,
+        "start_byte": 107,
+        "start_column": 1,
+        "start_line": 7
+      },
+      "signature": "pub fn handle_frame(frame: &[u8], limit: usize) -> Header",
+      "symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:9d23288d23d9bc7e57edf39d2556abbf136c87352927746df6f896276cb91ef5",
+      "kind": "function",
+      "language": "rust",
+      "name": "parse_message",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.net.handler.parse_message",
+      "range": {
+        "end_byte": 577,
+        "end_column": 2,
+        "end_line": 19,
+        "start_byte": 442,
+        "start_column": 1,
+        "start_line": 16
+      },
+      "signature": "pub fn parse_message(message: &str) -> u64",
+      "symbol_id": "symbol:sha256:44f59d527f28a4a7f578faf488329c3a85fbbe49fbad68acc484f827c3468c0c"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:83651dcf6da20b10d84392c43aee7b843afdf9438332a964ac5c5599a6ba1719",
+      "kind": "module",
+      "language": "rust",
+      "name": "net",
+      "parent_symbol_id": null,
+      "qualified_name": "node.src.net",
+      "range": {
+        "end_byte": 17,
+        "end_column": 1,
+        "end_line": 2,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:87e7bad1c5a4da97fc9e1413da091287f7669ee06269938ab4b8ff72b0be3dda"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:ca819276c466427b2b8a97cb37dfcaf2d3bb759901e8e12d4c169203accc3fb4",
+      "kind": "module",
+      "language": "rust",
+      "name": "state",
+      "parent_symbol_id": null,
+      "qualified_name": "node.tests.state",
+      "range": {
+        "end_byte": 294,
+        "end_column": 1,
+        "end_line": 10,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:ec49a861b413e9600f2434a5e50ce7967006a4e9c88c54013c024007706af3aa"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": false,
+      "file_id": "file:sha256:ca819276c466427b2b8a97cb37dfcaf2d3bb759901e8e12d4c169203accc3fb4",
+      "kind": "function",
+      "language": "rust",
+      "name": "frame_round_trip",
+      "parent_symbol_id": null,
+      "qualified_name": "node.tests.state.frame_round_trip",
+      "range": {
+        "end_byte": 293,
+        "end_column": 2,
+        "end_line": 9,
+        "start_byte": 76,
+        "start_column": 1,
+        "start_line": 3
+      },
+      "signature": "fn frame_round_trip()",
+      "symbol_id": "symbol:sha256:324601f1c4a15de9736640be31511f80dbcee08f92ed987abd34fb9e3b8ad6c3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "kind": "module",
+      "language": "python",
+      "name": "keys",
+      "parent_symbol_id": null,
+      "qualified_name": "scripts.keys",
+      "range": {
+        "end_byte": 230,
+        "end_column": 1,
+        "end_line": 11,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:f6e684f35755475f44110914967721fea72a3d9764090f42baedbc0e39fcc656"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "kind": "function",
+      "language": "python",
+      "name": "new_validator_key",
+      "parent_symbol_id": null,
+      "qualified_name": "scripts.keys.new_validator_key",
+      "range": {
+        "end_byte": 151,
+        "end_column": 48,
+        "end_line": 6,
+        "start_byte": 79,
+        "start_column": 1,
+        "start_line": 5
+      },
+      "signature": "def new_validator_key():",
+      "symbol_id": "symbol:sha256:c822b0876985b158b9db329e5e4333e29dcd5d89922ff3ec6049ad88e9a2a479"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-python",
+        "parser_version": "0.25.0"
+      },
+      "exported": null,
+      "file_id": "file:sha256:e80d7f9b47fd897be10a9d087b49529cd429dac0e900dcd1e274964d6431ef80",
+      "kind": "function",
+      "language": "python",
+      "name": "digest",
+      "parent_symbol_id": null,
+      "qualified_name": "scripts.keys.digest",
+      "range": {
+        "end_byte": 229,
+        "end_column": 44,
+        "end_line": 10,
+        "start_byte": 154,
+        "start_column": 1,
+        "start_line": 9
+      },
+      "signature": "def digest(data: bytes) -> str:",
+      "symbol_id": "symbol:sha256:c155a5261d0e91c69281f1df503c8f9c6a39248560a6e08a3a3c45cd26b037dc"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "module",
+      "language": "rust",
+      "name": "keys",
+      "parent_symbol_id": null,
+      "qualified_name": "wallet.src.keys",
+      "range": {
+        "end_byte": 661,
+        "end_column": 1,
+        "end_line": 29,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:a69d88f74efee0f8320e73b6ea097f8cc1781e5ae5d86c9e547794c343f2d8e3"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "class",
+      "language": "rust",
+      "name": "Wallet",
+      "parent_symbol_id": null,
+      "qualified_name": "wallet.src.keys.Wallet",
+      "range": {
+        "end_byte": 203,
+        "end_column": 2,
+        "end_line": 9,
+        "start_byte": 139,
+        "start_column": 1,
+        "start_line": 6
+      },
+      "signature": "pub struct Wallet",
+      "symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "class",
+      "language": "rust",
+      "name": "PublicKey",
+      "parent_symbol_id": null,
+      "qualified_name": "wallet.src.keys.PublicKey",
+      "range": {
+        "end_byte": 319,
+        "end_column": 36,
+        "end_line": 13,
+        "start_byte": 284,
+        "start_column": 1,
+        "start_line": 13
+      },
+      "signature": "pub struct PublicKey",
+      "symbol_id": "symbol:sha256:43503b9569b44739b16d194879fe5f8b35a4a65f9e14a6fa774c97a2246ec44b"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "method",
+      "language": "rust",
+      "name": "signing_key",
+      "parent_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0",
+      "qualified_name": "wallet.src.keys.Wallet.signing_key",
+      "range": {
+        "end_byte": 462,
+        "end_column": 6,
+        "end_line": 18,
+        "start_byte": 339,
+        "start_column": 5,
+        "start_line": 16
+      },
+      "signature": "pub fn signing_key(&self) -> SigningKey",
+      "symbol_id": "symbol:sha256:4be033200d745b64c2deeaaf24171eb84f3cf12ab92f228aa3b2ebedcf3190ab"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "method",
+      "language": "rust",
+      "name": "wipe",
+      "parent_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0",
+      "qualified_name": "wallet.src.keys.Wallet.wipe",
+      "range": {
+        "end_byte": 527,
+        "end_column": 6,
+        "end_line": 22,
+        "start_byte": 468,
+        "start_column": 5,
+        "start_line": 20
+      },
+      "signature": "pub fn wipe(&mut self)",
+      "symbol_id": "symbol:sha256:50b165b14b2cbf8f818e821d3a9c30e1d37ac8714f74f194abf16bb5115aa6bb"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": true,
+      "file_id": "file:sha256:08099fd9852569a188baf6e9c78249dd87aefd8271e9b0a668a2c5030a970102",
+      "kind": "method",
+      "language": "rust",
+      "name": "seed_prefix",
+      "parent_symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0",
+      "qualified_name": "wallet.src.keys.Wallet.seed_prefix",
+      "range": {
+        "end_byte": 658,
+        "end_column": 6,
+        "end_line": 27,
+        "start_byte": 580,
+        "start_column": 5,
+        "start_line": 25
+      },
+      "signature": "pub fn seed_prefix(&self) -> u8",
+      "symbol_id": "symbol:sha256:081aa81bc9182706c0ae633b87cded3b375cd1d3520820c40d0f19cec319c86c"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "exported": null,
+      "file_id": "file:sha256:197804ebb8086c8f543bb4b2715a4be89f3b98b422f8acb910e2af60723c66e1",
+      "kind": "module",
+      "language": "rust",
+      "name": "lib",
+      "parent_symbol_id": null,
+      "qualified_name": "wallet.src.lib",
+      "range": {
+        "end_byte": 46,
+        "end_column": 1,
+        "end_line": 4,
+        "start_byte": 0,
+        "start_column": 1,
+        "start_line": 1
+      },
+      "signature": null,
+      "symbol_id": "symbol:sha256:a832aa9f78228806e0a7bb9eac832ff69e44e3b860d87cd5a7104e429fcb3bae"
+    }
+  ]
+}

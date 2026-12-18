@@ -1502,6 +1502,18 @@
       "version": "0.1.0"
     },
     {
+      "bom-ref": "pkg:cargo/pcara-rules@0.1.0",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "name": "pcara-rules",
+      "purl": "pkg:cargo/pcara-rules@0.1.0",
+      "type": "library",
+      "version": "0.1.0"
+    },
+    {
       "bom-ref": "pkg:cargo/pcara-semantic@0.1.0",
       "licenses": [
         {

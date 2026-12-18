@@ -24,6 +24,7 @@ pcara-export.workspace = true
 pcara-extension.workspace = true
 pcara-graph.workspace = true
 pcara-project.workspace = true
+pcara-rules.workspace = true
 pcara-semantic.workspace = true
 pcara-store.workspace = true
 serde.workspace = true

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use clap::{Parser, Subcommand};
 use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
-use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig};
+use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig, ScanResult};
 use pcara_cryptosec::{
     apply_triage, build_audit_with_options, build_bundle, collect_dependency_metadata,
     compare_audits, evaluate_gate, export_triage_decisions, generate_keypair_files,
@@ -18,12 +18,13 @@ use pcara_cryptosec::{
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
     snapshot_report_markdown, snapshot_to_jsonl, validate_document, validate_export_pair,
-    write_bytes_file, write_scan_output, ArtifactKind, ExportError,
+    write_bytes_file, write_check_output, write_scan_output, ArtifactKind, ExportError,
 };
 use pcara_extension::{
     load_manifest, validate_request_value, AdapterConfig, ExtensionError, ProcessAdapter,
 };
 use pcara_project::DiscoveryError;
+use pcara_rules::Severity;
 use pcara_semantic::LanguageCapability;
 use pcara_store::{StoreError, Workspace};
 use serde::Serialize;
@@ -51,6 +52,9 @@ struct Cli {
 enum Command {
     /// Analyse a repository and write snapshot.json plus graph.json.
     Scan(ScanArgs),
+    /// Scan, then run the open rule checks; write findings.json, findings.sarif
+    /// and check.json next to the snapshot.
+    Check(CheckArgs),
     /// Report detected languages and achieved capability tiers.
     Languages(LanguagesArgs),
     /// Validate a snapshot, graph, or an export directory pair.
@@ -124,6 +128,15 @@ struct ScanArgs {
     /// Include hidden files and directories.
     #[arg(long)]
     include_hidden: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CheckArgs {
+    #[command(flatten)]
+    scan: ScanArgs,
+    /// Exit 3 when any finding has this severity or higher.
+    #[arg(long, value_name = "SEVERITY", value_parser = ["info", "low", "medium", "high", "critical"])]
+    fail_on: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -697,6 +710,7 @@ fn main() {
 fn run(cli: Cli) -> Result<i32, CliError> {
     match cli.command {
         Command::Scan(args) => run_scan(args),
+        Command::Check(args) => run_check(args),
         Command::Languages(args) => run_languages(args),
         Command::Validate(args) => run_validate(args),
         Command::Graph(args) => run_graph(args),
@@ -715,7 +729,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct ScanSummary {
     snapshot_id: String,
     output_dir: String,
@@ -779,7 +793,15 @@ fn normalize_lexically(path: &Path) -> PathBuf {
     result
 }
 
-fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
+/// A finished scan whose snapshot and graph are already on disk.
+struct ScanRun {
+    result: ScanResult,
+    scan_root: PathBuf,
+    output_dir: PathBuf,
+    summary: ScanSummary,
+}
+
+fn scan_and_write(args: &ScanArgs) -> Result<ScanRun, CliError> {
     let scan_absolute = args
         .path
         .canonicalize()
@@ -802,7 +824,7 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
         excluded_absolute_paths.push(workspace_absolute.join(".pcara"));
     }
     let config = ScanConfig {
-        profile: args.profile,
+        profile: args.profile.clone(),
         max_file_size_bytes: args.max_file_size,
         follow_symlinks: args.follow_symlinks,
         include_hidden: args.include_hidden,
@@ -854,6 +876,18 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
         cache_misses: result.cache_misses,
         workspace_db,
     };
+    Ok(ScanRun {
+        result,
+        scan_root: scan_absolute,
+        output_dir: output_absolute,
+        summary,
+    })
+}
+
+fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
+    let run = scan_and_write(&args)?;
+    let summary = &run.summary;
+    let result = &run.result;
 
     if args.json {
         println!(
@@ -889,6 +923,134 @@ fn run_scan(args: ScanArgs) -> Result<i32, CliError> {
     }
 
     if result.partial && !args.allow_partial {
+        Ok(EXIT_PARTIAL)
+    } else {
+        Ok(EXIT_OK)
+    }
+}
+
+#[derive(Serialize)]
+struct CheckSummary {
+    #[serde(flatten)]
+    scan: ScanSummary,
+    findings_path: String,
+    sarif_path: String,
+    report_path: String,
+    findings: usize,
+    by_severity: std::collections::BTreeMap<&'static str, usize>,
+    files_skipped: usize,
+    fail_on: Option<String>,
+    failed: bool,
+}
+
+/// Read a scanned file again for the rules. The path must stay inside the
+/// scan root; the rules then check the bytes against the snapshot hash.
+fn read_source(root: &Path, relative: &str) -> Option<Vec<u8>> {
+    let path = root.join(relative).canonicalize().ok()?;
+    if !path.starts_with(root) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
+fn run_check(args: CheckArgs) -> Result<i32, CliError> {
+    // Resolve the gate first: an unparsable threshold must never become a
+    // silently disabled gate, and should not cost a scan.
+    let threshold = args
+        .fail_on
+        .as_deref()
+        .map(|text| {
+            Severity::parse(text)
+                .ok_or_else(|| CliError::Usage(format!("unknown --fail-on severity `{text}`")))
+        })
+        .transpose()?;
+    let run = scan_and_write(&args.scan)?;
+    let root = run.scan_root.clone();
+    let report = pcara_rules::check(&run.result.snapshot, &|file| read_source(&root, &file.path));
+    let findings = report.normalized_findings();
+    let sarif = export_sarif(&findings)
+        .map_err(|error| CliError::Query(format!("SARIF export failed: {error}")))?;
+    let paths = write_check_output(
+        &run.output_dir,
+        &findings,
+        &report.report_document(),
+        &sarif,
+    )?;
+
+    let by_severity = report.severity_counts();
+    let failed = threshold.is_some_and(|severity| report.count_at_or_above(severity) > 0);
+
+    if args.scan.json {
+        let summary = CheckSummary {
+            scan: run.summary.clone(),
+            findings_path: paths.findings.display().to_string(),
+            sarif_path: paths.sarif.display().to_string(),
+            report_path: paths.report.display().to_string(),
+            findings: findings.len(),
+            by_severity,
+            files_skipped: report.coverage.files_skipped.len(),
+            fail_on: args.fail_on.clone(),
+            failed,
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&summary).expect("summary is serializable")
+        );
+    } else {
+        let counts: Vec<String> = ["critical", "high", "medium", "low", "info"]
+            .iter()
+            .filter_map(|severity| {
+                by_severity
+                    .get(severity)
+                    .map(|count| format!("{count} {severity}"))
+            })
+            .collect();
+        eprintln!(
+            "pcara: scanned {} files ({} analysed), {} symbols -> {}",
+            run.summary.files,
+            run.summary.analyzed_files,
+            run.summary.symbols,
+            args.scan.output.display()
+        );
+        eprintln!(
+            "pcara: {} finding(s){} -> {}, {}, {}",
+            findings.len(),
+            if counts.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", counts.join(", "))
+            },
+            paths.findings.display(),
+            paths.sarif.display(),
+            paths.report.display()
+        );
+        if !report.coverage.files_skipped.is_empty() {
+            eprintln!(
+                "pcara: {} file(s) were not checked; see coverage.files_skipped in {}",
+                report.coverage.files_skipped.len(),
+                paths.report.display()
+            );
+        }
+        if run.result.partial {
+            eprintln!(
+                "pcara: analysis is partial in {} file(s); use --allow-partial to exit 0",
+                run.result.partial_reasons.len()
+            );
+            for reason in &run.result.partial_reasons {
+                eprintln!("  - {reason}");
+            }
+        }
+        if failed {
+            eprintln!(
+                "pcara: findings at or above {} severity; exiting {EXIT_GATE_FAILED}",
+                args.fail_on.as_deref().unwrap_or_default()
+            );
+        }
+    }
+
+    if failed {
+        Ok(EXIT_GATE_FAILED)
+    } else if run.result.partial && !args.scan.allow_partial {
         Ok(EXIT_PARTIAL)
     } else {
         Ok(EXIT_OK)

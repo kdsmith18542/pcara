@@ -1099,6 +1099,7 @@ dependencies = [
  "pcara-extension",
  "pcara-graph",
  "pcara-project",
+ "pcara-rules",
  "pcara-semantic",
  "pcara-store",
  "serde",
@@ -1211,6 +1212,24 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "pcara-rules"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "pcara-analyzers",
+ "pcara-core",
+ "pcara-export",
+ "pcara-semantic",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-rust",
+ "tree-sitter-solidity",
 ]
 
 [[package]]

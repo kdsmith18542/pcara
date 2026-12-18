@@ -1,0 +1,30 @@
+[package]
+name = "pcara-rules"
+description = "Open deterministic rule checks over a PCARA snapshot, emitting normalized findings."
+keywords = ["static-analysis", "rust", "post-quantum", "security"]
+categories = ["development-tools"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hex.workspace = true
+pcara-semantic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-solidity.workspace = true
+
+[dev-dependencies]
+pcara-analyzers.workspace = true
+pcara-core.workspace = true
+pcara-export.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

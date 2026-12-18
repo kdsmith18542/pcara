@@ -132,6 +132,7 @@ or public binary release; the machine-readable SBOM is `sbom.cdx.json`.
 | pcara-language | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-parser-ts | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-project | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
+| pcara-rules | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-semantic | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | pcara-store | 0.1.0 | Apache-2.0 | https://github.com/kdsmith18542/pcara |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |

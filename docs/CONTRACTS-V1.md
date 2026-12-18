@@ -28,15 +28,18 @@ by `pcara schemas --output <dir>`, and mirrored in
 | `cryptosec-bundle.schema.json` | CryptoSec report bundle manifest | `1.0.0` | `bundle_id` over audit identity and ordered artifact SHA-256/size list; optional Ed25519 signature over domain-separated `bundle_id` (ADR-0014) |
 | `cryptosec-dependencies.schema.json` | Static Foundry/Hardhat dependency metadata | `1.0.0` | Parsed metadata files with SHA-256, frameworks, declared dependencies/remappings, warnings and limitations; no execution or resolved dependency graph |
 | `cryptosec-test-results.schema.json` | Recorded Forge test results | `1.0.0` | Normalized recorded `forge test --json` suites/tests/statuses/kinds, counts, input digest/tool version, warnings and limitations; no test execution |
-| `registry.json` | Schema registry index | `1.0.0` | Lists all eleven schemas, versions, files and `$id`s |
+| `check-report.schema.json` | `pcara check` coverage and summary report | `1.0.0` | Rules that ran, files checked per language, files skipped with reasons, manifests read, what is not checked, severity counts, `snapshot_id` link; findings stay in `finding` documents (ADR-0019) |
+| `registry.json` | Schema registry index | `1.0.0` | Lists all twelve schemas, versions, files and `$id`s |
 
 `pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
 `schemas_well_formed()` compiles every schema and checks that `registry.json`
-lists exactly the embedded set, and `pcara schemas` writes all twelve files.
+lists exactly the embedded set, and `pcara schemas` writes all thirteen files.
 `cryptosec-audit.valid.json`, `cryptosec-bundle.valid.json`,
 `cryptosec-dependencies.valid.json` and `cryptosec-test-results.valid.json`
 are included in the compatibility fixture list; the schemas were added by the
 optional module documented in [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).
+`check-report.valid.json` is in the same list; `pcara check` findings use the
+`finding` schema above.
 
 Compatibility fixtures live in `fixtures/contracts-v1/` and are validated in
 `crates/pcara-export/src/lib.rs::contract_compatibility_fixtures_validate_and_mutations_are_rejected`:

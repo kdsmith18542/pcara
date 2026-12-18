@@ -1,0 +1,1656 @@
+[
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA/Schnorr on secp256k1",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "@noble/curves/secp256k1.js",
+          "source": "import",
+          "subject": "@noble/curves/secp256k1"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "client/sign.ts",
+          "range": {
+            "end_column": 56,
+            "end_line": 1,
+            "start_column": 1,
+            "start_line": 1
+          },
+          "symbol_id": "symbol:sha256:a24d15dbc86c0c2cba064305855ab79f6b603c18a8cd06377fbb6427e0a1d2ee"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:67b3d4be993f6353b7bfae9aa3a47b1d1ab9754c57d085f25058f223632eaae0",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "client/sign.ts",
+        "range": {
+          "end_column": 56,
+          "end_line": 1,
+          "start_column": 1,
+          "start_line": 1
+        },
+        "symbol_id": "symbol:sha256:a24d15dbc86c0c2cba064305855ab79f6b603c18a8cd06377fbb6427e0a1d2ee"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `ethers` (ECDSA on secp256k1 (Ethereum signing)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `ethers` (ECDSA on secp256k1 (Ethereum signing)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA on secp256k1 (Ethereum signing)",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "ethers",
+          "source": "import",
+          "subject": "ethers"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "client/sign.ts",
+          "range": {
+            "end_column": 33,
+            "end_line": 2,
+            "start_column": 1,
+            "start_line": 2
+          },
+          "symbol_id": "symbol:sha256:a24d15dbc86c0c2cba064305855ab79f6b603c18a8cd06377fbb6427e0a1d2ee"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:1a9681924414f69699b5833478e04ae8692a00a396d6553470ba7c02a1be9a5c",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "client/sign.ts",
+        "range": {
+          "end_column": 33,
+          "end_line": 2,
+          "start_column": 1,
+          "start_line": 2
+        },
+        "symbol_id": "symbol:sha256:a24d15dbc86c0c2cba064305855ab79f6b603c18a8cd06377fbb6427e0a1d2ee"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `@openzeppelin/contracts/utils/cryptography/ECDSA.sol` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `@openzeppelin/contracts/utils/cryptography/ECDSA.sol` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA on secp256k1 (ecrecover)",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol",
+          "source": "import",
+          "subject": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "contracts/Permit.sol",
+          "range": {
+            "end_column": 76,
+            "end_line": 4,
+            "start_column": 1,
+            "start_line": 4
+          },
+          "symbol_id": "symbol:sha256:b55b230b16b268b525f0ebb8107fbceaf6e3bb2b8307cb9d24882d2526a10381"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:376fa2b787f7f35d0c07bf02116619b54c9c799ea66ea9d30ace3f9c7893e983",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "contracts/Permit.sol",
+        "range": {
+          "end_column": 76,
+          "end_line": 4,
+          "start_column": 1,
+          "start_line": 4
+        },
+        "symbol_id": "symbol:sha256:b55b230b16b268b525f0ebb8107fbceaf6e3bb2b8307cb9d24882d2526a10381"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Calls `ecrecover` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Calls `ecrecover` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA on secp256k1 (ecrecover)",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "ecrecover(digest, v, r, s)",
+          "source": "call",
+          "subject": "ecrecover"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "contracts/Permit.sol",
+          "range": {
+            "end_column": 42,
+            "end_line": 10,
+            "start_column": 16,
+            "start_line": 10
+          },
+          "symbol_id": "symbol:sha256:31eff9872db029f9b3faed0e1d5d4f5f2f35f544710cf38f0be9ab39428a8b76"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:53024558dea6b31baeb0c2a65c6578efac24308705a4681227e1cbdbb0a040aa",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "contracts/Permit.sol",
+        "range": {
+          "end_column": 42,
+          "end_line": 10,
+          "start_column": 16,
+          "start_line": 10
+        },
+        "symbol_id": "symbol:sha256:31eff9872db029f9b3faed0e1d5d4f5f2f35f544710cf38f0be9ab39428a8b76"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Depends on `ed25519-dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Depends on `ed25519-dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "Ed25519",
+          "family": "signature",
+          "package": "node",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "scope": "normal",
+          "snippet": "ed25519-dalek.workspace = true",
+          "source": "cargo-dependency",
+          "subject": "ed25519-dalek"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/Cargo.toml",
+          "range": {
+            "end_column": 31,
+            "end_line": 8,
+            "start_column": 1,
+            "start_line": 8
+          }
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:9ecebe219a5022cdb2a22989fd345b127757f1c6c09e636f1537307e4b5d80ad",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/Cargo.toml",
+        "range": {
+          "end_column": 31,
+          "end_line": 8,
+          "start_column": 1,
+          "start_line": 8
+        }
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Depends on `x25519-dalek` (X25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration.",
+    "evidence": [
+      {
+        "description": "Depends on `x25519-dalek` (X25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration.",
+        "facts": {
+          "algorithm": "X25519",
+          "family": "key-exchange",
+          "package": "node",
+          "replacement": "ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration",
+          "scope": "normal",
+          "snippet": "x25519-dalek = \"2\"",
+          "source": "cargo-dependency",
+          "subject": "x25519-dalek"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/Cargo.toml",
+          "range": {
+            "end_column": 19,
+            "end_line": 9,
+            "start_column": 1,
+            "start_line": 9
+          }
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:533e60629be6af6f4836ccbb1db753971cb381127e4f313a26deaae606037c68",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/Cargo.toml",
+        "range": {
+          "end_column": 19,
+          "end_line": 9,
+          "start_column": 1,
+          "start_line": 9
+        }
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `ed25519_dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `ed25519_dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "Ed25519",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "ed25519_dalek::VerifyingKey",
+          "source": "import",
+          "subject": "ed25519_dalek"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 32,
+            "end_line": 4,
+            "start_column": 5,
+            "start_line": 4
+          },
+          "symbol_id": "symbol:sha256:3f77427057c23f834ec01ed58eb0b395be7c8a6696a578a2a34b0b50964ff252"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:8b7b69e7599626fbf02f0d1d0f41b06a882c529788b58c6e53c98de92b2fbbb6",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 32,
+          "end_line": 4,
+          "start_column": 5,
+          "start_line": 4
+        },
+        "symbol_id": "symbol:sha256:3f77427057c23f834ec01ed58eb0b395be7c8a6696a578a2a34b0b50964ff252"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "arithmetic",
+    "confidence": "low",
+    "description": "`sender_balance - amount` does unchecked arithmetic on `amount`, `sender_balance`; a release build wraps silently on overflow or underflow unless overflow-checks is on. Use checked_sub and handle the None case.",
+    "evidence": [
+      {
+        "description": "`sender_balance - amount` does unchecked arithmetic on `amount`, `sender_balance`; a release build wraps silently on overflow or underflow unless overflow-checks is on. Use checked_sub and handle the None case.",
+        "facts": {
+          "operands": "amount,sender_balance",
+          "snippet": "sender_balance - amount"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 59,
+            "end_line": 16,
+            "start_column": 36,
+            "start_line": 16
+          },
+          "symbol_id": "symbol:sha256:cc66497c233a76cf7b51c631dbeb894427975955fb75f3b76aa2d19efb0ab6b4"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "candidate",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:2b9696b6169a70d7fd3e20c6766c00dc74c59fe3f243c0751c3cb9865acb2261",
+    "graph_entities": [],
+    "impact": "Plain +, - or * on a value named like an amount, balance, fee or supply.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 59,
+          "end_line": 16,
+          "start_column": 36,
+          "start_line": 16
+        },
+        "symbol_id": "symbol:sha256:cc66497c233a76cf7b51c631dbeb894427975955fb75f3b76aa2d19efb0ab6b4"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Release builds wrap on overflow unless overflow-checks is enabled. Use checked_add, checked_sub or checked_mul and handle None, or saturating_* where clamping is correct."
+    ],
+    "rule_id": "RUST-ARITH-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "unchecked-amount-arithmetic",
+    "unknowns": []
+  },
+  {
+    "category": "arithmetic",
+    "confidence": "low",
+    "description": "`*self.balances.entry(to).or_insert(0) += amount` does unchecked arithmetic on `amount`, `balances`; a release build wraps silently on overflow or underflow unless overflow-checks is on. Use checked_add and handle the None case.",
+    "evidence": [
+      {
+        "description": "`*self.balances.entry(to).or_insert(0) += amount` does unchecked arithmetic on `amount`, `balances`; a release build wraps silently on overflow or underflow unless overflow-checks is on. Use checked_add and handle the None case.",
+        "facts": {
+          "operands": "amount,balances",
+          "snippet": "*self.balances.entry(to).or_insert(0) += amount"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 56,
+            "end_line": 17,
+            "start_column": 9,
+            "start_line": 17
+          },
+          "symbol_id": "symbol:sha256:cc66497c233a76cf7b51c631dbeb894427975955fb75f3b76aa2d19efb0ab6b4"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "candidate",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:7c52fbe43446514b0b247d9fe5e1556b1393282b59b29003a0c441f3ce9c7443",
+    "graph_entities": [],
+    "impact": "Plain +, - or * on a value named like an amount, balance, fee or supply.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 56,
+          "end_line": 17,
+          "start_column": 9,
+          "start_line": 17
+        },
+        "symbol_id": "symbol:sha256:cc66497c233a76cf7b51c631dbeb894427975955fb75f3b76aa2d19efb0ab6b4"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Release builds wrap on overflow unless overflow-checks is enabled. Use checked_add, checked_sub or checked_mul and handle None, or saturating_* where clamping is correct."
+    ],
+    "rule_id": "RUST-ARITH-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "unchecked-amount-arithmetic",
+    "unknowns": []
+  },
+  {
+    "category": "determinism",
+    "confidence": "medium",
+    "description": "Iterating `balances`, a HashMap or HashSet, visits entries in a different order on each node unless the result is order-independent. Use a BTreeMap or sort first.",
+    "evidence": [
+      {
+        "description": "Iterating `balances`, a HashMap or HashSet, visits entries in a different order on each node unless the result is order-independent. Use a BTreeMap or sort first.",
+        "facts": {
+          "snippet": "&self.balances",
+          "source": "hash-iteration"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 49,
+            "end_line": 31,
+            "start_column": 35,
+            "start_line": 31
+          },
+          "symbol_id": "symbol:sha256:af1ee4502dff0ba2b26ff46e5b58534886bead8e5bf7160e107bf0ebb334d4f7"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:0d35eb13e8c009e25b3fa848825ddb828c283cda3a68d496eddeae0cc7e4accf",
+    "graph_entities": [],
+    "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 49,
+          "end_line": 31,
+          "start_column": 35,
+          "start_line": 31
+        },
+        "symbol_id": "symbol:sha256:af1ee4502dff0ba2b26ff46e5b58534886bead8e5bf7160e107bf0ebb334d4f7"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine."
+    ],
+    "rule_id": "RUST-NONDET-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "nondeterminism-in-consensus-code",
+    "unknowns": []
+  },
+  {
+    "category": "determinism",
+    "confidence": "medium",
+    "description": "`SystemTime::now()` reads this machine's clock, which differs between nodes. Use the block or slot timestamp agreed by the protocol.",
+    "evidence": [
+      {
+        "description": "`SystemTime::now()` reads this machine's clock, which differs between nodes. Use the block or slot timestamp agreed by the protocol.",
+        "facts": {
+          "snippet": "SystemTime::now()",
+          "source": "wall-clock"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 26,
+            "end_line": 43,
+            "start_column": 9,
+            "start_line": 43
+          },
+          "symbol_id": "symbol:sha256:6e41449913b8c5451822e90a33825874975c77ee0b9959a68b8b3123582c45f3"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:1dee0794b84aa92ca158b59f7516e4de43532ea9f0855877f781234d85a88d79",
+    "graph_entities": [],
+    "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 26,
+          "end_line": 43,
+          "start_column": 9,
+          "start_line": 43
+        },
+        "symbol_id": "symbol:sha256:6e41449913b8c5451822e90a33825874975c77ee0b9959a68b8b3123582c45f3"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine."
+    ],
+    "rule_id": "RUST-NONDET-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "nondeterminism-in-consensus-code",
+    "unknowns": []
+  },
+  {
+    "category": "determinism",
+    "confidence": "low",
+    "description": "Floating point (`f64`) in consensus code can round differently across platforms and compilers. Use integer or fixed-point arithmetic.",
+    "evidence": [
+      {
+        "description": "Floating point (`f64`) in consensus code can round differently across platforms and compilers. Use integer or fixed-point arithmetic.",
+        "facts": {
+          "snippet": "f64",
+          "source": "float"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 52,
+            "end_line": 49,
+            "start_column": 49,
+            "start_line": 49
+          },
+          "symbol_id": "symbol:sha256:0ac8cd389dd63bb9654aaef446db8017f71a79e9fc65e521d13be297d9fdb216"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "candidate",
+        "rules_version": "0.1.0",
+        "severity_label": "low"
+      }
+    },
+    "finding_id": "finding:sha256:bc223b0e62663f98fbcbc8a5e6c85d09092c653d417c068f27fc2ca4b983d69b",
+    "graph_entities": [],
+    "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 52,
+          "end_line": 49,
+          "start_column": 49,
+          "start_line": 49
+        },
+        "symbol_id": "symbol:sha256:0ac8cd389dd63bb9654aaef446db8017f71a79e9fc65e521d13be297d9fdb216"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine."
+    ],
+    "rule_id": "RUST-NONDET-001",
+    "schema_version": "1.0.0",
+    "severity": "low",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "nondeterminism-in-consensus-code",
+    "unknowns": []
+  },
+  {
+    "category": "determinism",
+    "confidence": "low",
+    "description": "Floating point (`f64`) in consensus code can round differently across platforms and compilers. Use integer or fixed-point arithmetic.",
+    "evidence": [
+      {
+        "description": "Floating point (`f64`) in consensus code can round differently across platforms and compilers. Use integer or fixed-point arithmetic.",
+        "facts": {
+          "snippet": "f64",
+          "source": "float"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/consensus/state.rs",
+          "range": {
+            "end_column": 22,
+            "end_line": 50,
+            "start_column": 19,
+            "start_line": 50
+          },
+          "symbol_id": "symbol:sha256:0ac8cd389dd63bb9654aaef446db8017f71a79e9fc65e521d13be297d9fdb216"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "candidate",
+        "rules_version": "0.1.0",
+        "severity_label": "low"
+      }
+    },
+    "finding_id": "finding:sha256:a3e2f98fa13c4b30218046c7f3cbfc45e80774eb5f46523e24e289f716d95374",
+    "graph_entities": [],
+    "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/consensus/state.rs",
+        "range": {
+          "end_column": 22,
+          "end_line": 50,
+          "start_column": 19,
+          "start_line": 50
+        },
+        "symbol_id": "symbol:sha256:0ac8cd389dd63bb9654aaef446db8017f71a79e9fc65e521d13be297d9fdb216"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine."
+    ],
+    "rule_id": "RUST-NONDET-001",
+    "schema_version": "1.0.0",
+    "severity": "low",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "nondeterminism-in-consensus-code",
+    "unknowns": []
+  },
+  {
+    "category": "robustness",
+    "confidence": "medium",
+    "description": "In `handle_frame`, `frame[0]`: indexing panics when the value is shorter than expected, and `frame` is a parameter that carries external input. Return an error instead.",
+    "evidence": [
+      {
+        "description": "In `handle_frame`, `frame[0]`: indexing panics when the value is shorter than expected, and `frame` is a parameter that carries external input. Return an error instead.",
+        "facts": {
+          "function": "handle_frame",
+          "input": "frame",
+          "snippet": "frame[0]"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/net/handler.rs",
+          "range": {
+            "end_column": 27,
+            "end_line": 8,
+            "start_column": 19,
+            "start_line": 8
+          },
+          "symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:954d175dcab840d13dc492441c334364004f8f9461a0545e3376c254902479ab",
+    "graph_entities": [],
+    "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/net/handler.rs",
+        "range": {
+          "end_column": 27,
+          "end_line": 8,
+          "start_column": 19,
+          "start_line": 8
+        },
+        "symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "A malformed message can panic the handler and, in a node, take the process down. Return an error instead: use ?, get(), or match on the result."
+    ],
+    "rule_id": "RUST-PANIC-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "panic-on-untrusted-input",
+    "unknowns": []
+  },
+  {
+    "category": "robustness",
+    "confidence": "medium",
+    "description": "In `handle_frame`, `frame[1..5]`: indexing panics when the value is shorter than expected, and `frame` is a parameter that carries external input. Return an error instead.",
+    "evidence": [
+      {
+        "description": "In `handle_frame`, `frame[1..5]`: indexing panics when the value is shorter than expected, and `frame` is a parameter that carries external input. Return an error instead.",
+        "facts": {
+          "function": "handle_frame",
+          "input": "frame",
+          "snippet": "frame[1..5]"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/net/handler.rs",
+          "range": {
+            "end_column": 44,
+            "end_line": 9,
+            "start_column": 33,
+            "start_line": 9
+          },
+          "symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:218fc6c0d4c7dcf3f87372faf45bbfb225f38dd2c1d942826350fe54c8d99a22",
+    "graph_entities": [],
+    "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/net/handler.rs",
+        "range": {
+          "end_column": 44,
+          "end_line": 9,
+          "start_column": 33,
+          "start_line": 9
+        },
+        "symbol_id": "symbol:sha256:5deb54b671cde449cec24d603f661498240ab4e722e8817b4041e17130a57575"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "A malformed message can panic the handler and, in a node, take the process down. Return an error instead: use ?, get(), or match on the result."
+    ],
+    "rule_id": "RUST-PANIC-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "panic-on-untrusted-input",
+    "unknowns": []
+  },
+  {
+    "category": "robustness",
+    "confidence": "medium",
+    "description": "In `parse_message`, `digits.parse::<u64>().expect(\"peer sends a number\")`: `.expect()` panics when the value is an error or None, and `digits` comes from parameter `message`, which carries external input. Return an error instead.",
+    "evidence": [
+      {
+        "description": "In `parse_message`, `digits.parse::<u64>().expect(\"peer sends a number\")`: `.expect()` panics when the value is an error or None, and `digits` comes from parameter `message`, which carries external input. Return an error instead.",
+        "facts": {
+          "function": "parse_message",
+          "input": "message",
+          "snippet": "digits.parse::<u64>().expect(\"peer sends a number\")"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "node/src/net/handler.rs",
+          "range": {
+            "end_column": 56,
+            "end_line": 18,
+            "start_column": 5,
+            "start_line": 18
+          },
+          "symbol_id": "symbol:sha256:44f59d527f28a4a7f578faf488329c3a85fbbe49fbad68acc484f827c3468c0c"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "medium"
+      }
+    },
+    "finding_id": "finding:sha256:e856df9a82312d92db08d9686e7acaf6bf9664b4fb4efbdec4d6cb2ccc2341de",
+    "graph_entities": [],
+    "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "node/src/net/handler.rs",
+        "range": {
+          "end_column": 56,
+          "end_line": 18,
+          "start_column": 5,
+          "start_line": 18
+        },
+        "symbol_id": "symbol:sha256:44f59d527f28a4a7f578faf488329c3a85fbbe49fbad68acc484f827c3468c0c"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "A malformed message can panic the handler and, in a node, take the process down. Return an error instead: use ?, get(), or match on the result."
+    ],
+    "rule_id": "RUST-PANIC-001",
+    "schema_version": "1.0.0",
+    "severity": "medium",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "panic-on-untrusted-input",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `cryptography.hazmat.primitives.asymmetric.ed25519` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `cryptography.hazmat.primitives.asymmetric.ed25519` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "Ed25519",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "cryptography.hazmat.primitives.asymmetric",
+          "source": "import",
+          "subject": "cryptography.hazmat.primitives.asymmetric.ed25519"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "scripts/keys.py",
+          "range": {
+            "end_column": 62,
+            "end_line": 1,
+            "start_column": 1,
+            "start_line": 1
+          },
+          "symbol_id": "symbol:sha256:f6e684f35755475f44110914967721fea72a3d9764090f42baedbc0e39fcc656"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:eef99cb076232200a3125d04de8b3e5692e9212dc4d70704dc781d3916189a81",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "scripts/keys.py",
+        "range": {
+          "end_column": 62,
+          "end_line": 1,
+          "start_column": 1,
+          "start_line": 1
+        },
+        "symbol_id": "symbol:sha256:f6e684f35755475f44110914967721fea72a3d9764090f42baedbc0e39fcc656"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Depends on `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Depends on `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA/ECDH on secp256k1",
+          "family": "signature",
+          "package": "wallet",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "scope": "normal",
+          "snippet": "k256 = { version = \"0.13\", features = [\"ecdsa\"] }",
+          "source": "cargo-dependency",
+          "subject": "k256"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "wallet/Cargo.toml",
+          "range": {
+            "end_column": 50,
+            "end_line": 7,
+            "start_column": 1,
+            "start_line": 7
+          }
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:d5b46ce3350a2d0206692c356ec2f60e37d8e41fa2c9d3fd3ad3a3d7e1b40c8b",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "wallet/Cargo.toml",
+        "range": {
+          "end_column": 50,
+          "end_line": 7,
+          "start_column": 1,
+          "start_line": 7
+        }
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Depends on `rsa` (RSA), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures.",
+    "evidence": [
+      {
+        "description": "Depends on `rsa` (RSA), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures.",
+        "facts": {
+          "algorithm": "RSA",
+          "family": "rsa",
+          "package": "wallet",
+          "replacement": "ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures",
+          "scope": "dev",
+          "snippet": "rsa = \"0.9\"",
+          "source": "cargo-dependency",
+          "subject": "rsa"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "wallet/Cargo.toml",
+          "range": {
+            "end_column": 12,
+            "end_line": 11,
+            "start_column": 1,
+            "start_line": 11
+          }
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:9d17a5dd6f7ee91c72b96b2cbc700f1a4b7ed323c6fbc10e8cf523e07ba89390",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "wallet/Cargo.toml",
+        "range": {
+          "end_column": 12,
+          "end_line": 11,
+          "start_column": 1,
+          "start_line": 11
+        }
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "post-quantum",
+    "confidence": "high",
+    "description": "Imports `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+    "evidence": [
+      {
+        "description": "Imports `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration.",
+        "facts": {
+          "algorithm": "ECDSA/ECDH on secp256k1",
+          "family": "signature",
+          "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+          "snippet": "k256::ecdsa::SigningKey",
+          "source": "import",
+          "subject": "k256"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "wallet/src/keys.rs",
+          "range": {
+            "end_column": 28,
+            "end_line": 1,
+            "start_column": 5,
+            "start_line": 1
+          },
+          "symbol_id": "symbol:sha256:a69d88f74efee0f8320e73b6ea097f8cc1781e5ae5d86c9e547794c343f2d8e3"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:3977be2e1af4930fbd1a6c6a5ccc35a134dc9a883b124b6ee6a75b7f44beb5d6",
+    "graph_entities": [],
+    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "wallet/src/keys.rs",
+        "range": {
+          "end_column": 28,
+          "end_line": 1,
+          "start_column": 5,
+          "start_line": 1
+        },
+        "symbol_id": "symbol:sha256:a69d88f74efee0f8320e73b6ea097f8cc1781e5ae5d86c9e547794c343f2d8e3"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+    ],
+    "rule_id": "PQC-INV-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "quantum-vulnerable-cryptography",
+    "unknowns": []
+  },
+  {
+    "category": "secrets",
+    "confidence": "medium",
+    "description": "`Wallet` derives Debug but looks like it holds key material (field `seed: [u8; 64]`), so `{:?}` or a log line prints the secret. It also does not derive Zeroize, so the secret stays in memory after drop.",
+    "evidence": [
+      {
+        "description": "`Wallet` derives Debug but looks like it holds key material (field `seed: [u8; 64]`), so `{:?}` or a log line prints the secret. It also does not derive Zeroize, so the secret stays in memory after drop.",
+        "facts": {
+          "snippet": "#[derive(Clone, Debug)] struct Wallet",
+          "type": "Wallet",
+          "zeroize": "false"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "wallet/src/keys.rs",
+          "range": {
+            "end_column": 18,
+            "end_line": 6,
+            "start_column": 12,
+            "start_line": 6
+          },
+          "symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "likely",
+        "rules_version": "0.1.0",
+        "severity_label": "high"
+      }
+    },
+    "finding_id": "finding:sha256:82a6e6fd72e31cd582ddb9897b869759604df0c92eb8fc69f968bf19d90ea9e4",
+    "graph_entities": [],
+    "impact": "A type that holds key material derives Debug, so {:?} and log lines print the secret.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "wallet/src/keys.rs",
+        "range": {
+          "end_column": 18,
+          "end_line": 6,
+          "start_column": 12,
+          "start_line": 6
+        },
+        "symbol_id": "symbol:sha256:3852e3ed120318ca7f09f890eb3faa7a76069f2a143741b786f11b780906bad0"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Implement Debug by hand with the secret redacted, and zeroize the secret on drop (for example with the zeroize crate)."
+    ],
+    "rule_id": "RUST-SECRET-001",
+    "schema_version": "1.0.0",
+    "severity": "high",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "secret-type-derives-debug",
+    "unknowns": []
+  },
+  {
+    "category": "memory-safety",
+    "confidence": "high",
+    "description": "unsafe block: `unsafe { *self.seed.as_ptr() }`. The compiler does not check memory safety here, so it needs a written safety argument and review.",
+    "evidence": [
+      {
+        "description": "unsafe block: `unsafe { *self.seed.as_ptr() }`. The compiler does not check memory safety here, so it needs a written safety argument and review.",
+        "facts": {
+          "kind": "unsafe-block",
+          "snippet": "unsafe { *self.seed.as_ptr() }"
+        },
+        "kind": "rule-match",
+        "location": {
+          "file_path": "wallet/src/keys.rs",
+          "range": {
+            "end_column": 39,
+            "end_line": 26,
+            "start_column": 9,
+            "start_line": 26
+          },
+          "symbol_id": "symbol:sha256:081aa81bc9182706c0ae633b87cded3b375cd1d3520820c40d0f19cec319c86c"
+        },
+        "producer": {
+          "engine_version": "0.1.0",
+          "product": "pcara",
+          "version": "0.1.0"
+        },
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0"
+      }
+    ],
+    "extensions": {
+      "pcara": {
+        "confidence_label": "confirmed",
+        "rules_version": "0.1.0",
+        "severity_label": "info"
+      }
+    },
+    "finding_id": "finding:sha256:1df7aff77d47c6011ad970662280d3a7668334b40fc7a40707a0572ca714c6b6",
+    "graph_entities": [],
+    "impact": "Inventory of unsafe blocks, functions, impls and traits.",
+    "limitations": [
+      "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
+    ],
+    "locations": [
+      {
+        "file_path": "wallet/src/keys.rs",
+        "range": {
+          "end_column": 39,
+          "end_line": 26,
+          "start_column": 9,
+          "start_line": 26
+        },
+        "symbol_id": "symbol:sha256:081aa81bc9182706c0ae633b87cded3b375cd1d3520820c40d0f19cec319c86c"
+      }
+    ],
+    "preconditions": [],
+    "producer": {
+      "engine_version": "0.1.0",
+      "product": "pcara",
+      "version": "0.1.0"
+    },
+    "remediation": [
+      "Each unsafe site needs a written safety argument and a reviewer. Keep them small and covered by tests or Miri."
+    ],
+    "rule_id": "RUST-UNSAFE-001",
+    "schema_version": "1.0.0",
+    "severity": "informational",
+    "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+    "status": "candidate",
+    "title": "unsafe-code",
+    "unknowns": []
+  }
+]

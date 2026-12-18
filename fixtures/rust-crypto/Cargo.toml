@@ -1,0 +1,6 @@
+[workspace]
+members = ["node", "wallet"]
+resolver = "2"
+
+[workspace.dependencies]
+ed25519-dalek = "2"

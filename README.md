@@ -69,6 +69,9 @@ cargo run -p pcara-cli -- languages fixtures/python-basic
 # Write an immutable snapshot plus graph (defaults to ./pcara-out)
 cargo run --locked -p pcara-cli -- scan fixtures/python-basic --allow-partial
 
+# Scan, then run the open rule checks; writes findings.json, findings.sarif and check.json
+cargo run --locked -p pcara-cli -- check fixtures/rust-crypto --allow-partial
+
 # Validate an export against the published schema
 cargo run -p pcara-cli -- validate /tmp/pcara-out/snapshot.json
 cargo run -p pcara-cli -- validate /tmp/pcara-out/graph.json
@@ -144,10 +147,25 @@ Outputs:
 - `graph.json` — deterministic typed graph (`contains`, `imports`,
   `references`, `defines_route`, `calls_route`, `bridges_to`) with evidence and
   explicit resolution state.
+- `findings.json` (from `pcara check`) — a JSON array of normalized `finding`
+  `1.0.0` documents from the open rules, tied to the snapshot by `snapshot_id`
+  ([ADR-0019](docs/adr/ADR-0019-findings-and-first-rules.md)). The first rules
+  cover Rust node, consensus and wallet code (`unsafe`, secret types deriving
+  `Debug`, unchecked amount arithmetic, panics on untrusted input,
+  non-determinism in consensus code) and a post-quantum cryptography inventory
+  across Cargo manifests and Rust, Python, TypeScript and Solidity imports.
+  Every finding is a candidate for human review, not a confirmed defect.
+- `findings.sarif` (from `pcara check`) — the same findings as SARIF 2.1.0, as
+  `pcara sarif export` produces them.
+- `check.json` (from `pcara check`) — `check-report` `1.0.0`: the rules that
+  ran, files checked per language, files skipped and why, and what the rules do
+  not check. A report with no findings is not a statement that the code is
+  secure; read its coverage.
 
 Scans exit `0` on success, `4` when a file was only partially analysed, `2` for
 invalid arguments/output state and `1` for execution errors. `--allow-partial`
-overrides exit `4`. Paths in exports are repository-relative POSIX paths. An
+overrides exit `4`. `pcara check --fail-on <severity>` exits `3` when a finding
+is at or above that severity. Paths in exports are repository-relative POSIX paths. An
 output directory inside the repository is excluded from its own input;
 `--output` equal to the scan root is refused. `--output` defaults to
 `./pcara-out`.

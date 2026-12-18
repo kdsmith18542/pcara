@@ -1,0 +1,120 @@
+{
+  "coverage": {
+    "files_checked": {
+      "python": 1,
+      "rust": 7,
+      "solidity": 1,
+      "typescript": 1
+    },
+    "files_skipped": [
+      {
+        "path": "node/tests/state.rs",
+        "reason": "test code"
+      }
+    ],
+    "manifests_checked": 3,
+    "not_checked": [
+      "security rules for Solidity, Python and TypeScript (only the post-quantum inventory runs for them)",
+      "data flow beyond one function; untrusted input is recognised by parameter names and types",
+      "call graph: findings are not ranked by reachability",
+      "macro-expanded code and cfg-gated code are read as written",
+      "Cargo profiles: overflow-checks settings are not read"
+    ],
+    "rules_run": [
+      "PQC-INV-001",
+      "RUST-ARITH-001",
+      "RUST-NONDET-001",
+      "RUST-PANIC-001",
+      "RUST-SECRET-001",
+      "RUST-UNSAFE-001"
+    ]
+  },
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "pcara",
+    "version": "0.1.0"
+  },
+  "rules": [
+    {
+      "category": "post-quantum",
+      "default_severity": "info",
+      "help": "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching.",
+      "languages": [
+        "rust",
+        "python",
+        "typescript",
+        "solidity"
+      ],
+      "name": "quantum-vulnerable-cryptography",
+      "rule_id": "PQC-INV-001",
+      "summary": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS)."
+    },
+    {
+      "category": "arithmetic",
+      "default_severity": "medium",
+      "help": "Release builds wrap on overflow unless overflow-checks is enabled. Use checked_add, checked_sub or checked_mul and handle None, or saturating_* where clamping is correct.",
+      "languages": [
+        "rust"
+      ],
+      "name": "unchecked-amount-arithmetic",
+      "rule_id": "RUST-ARITH-001",
+      "summary": "Plain +, - or * on a value named like an amount, balance, fee or supply."
+    },
+    {
+      "category": "determinism",
+      "default_severity": "medium",
+      "help": "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine.",
+      "languages": [
+        "rust"
+      ],
+      "name": "nondeterminism-in-consensus-code",
+      "rule_id": "RUST-NONDET-001",
+      "summary": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path."
+    },
+    {
+      "category": "robustness",
+      "default_severity": "medium",
+      "help": "A malformed message can panic the handler and, in a node, take the process down. Return an error instead: use ?, get(), or match on the result.",
+      "languages": [
+        "rust"
+      ],
+      "name": "panic-on-untrusted-input",
+      "rule_id": "RUST-PANIC-001",
+      "summary": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request)."
+    },
+    {
+      "category": "secrets",
+      "default_severity": "high",
+      "help": "Implement Debug by hand with the secret redacted, and zeroize the secret on drop (for example with the zeroize crate).",
+      "languages": [
+        "rust"
+      ],
+      "name": "secret-type-derives-debug",
+      "rule_id": "RUST-SECRET-001",
+      "summary": "A type that holds key material derives Debug, so {:?} and log lines print the secret."
+    },
+    {
+      "category": "memory-safety",
+      "default_severity": "info",
+      "help": "Each unsafe site needs a written safety argument and a reviewer. Keep them small and covered by tests or Miri.",
+      "languages": [
+        "rust"
+      ],
+      "name": "unsafe-code",
+      "rule_id": "RUST-UNSAFE-001",
+      "summary": "Inventory of unsafe blocks, functions, impls and traits."
+    }
+  ],
+  "rules_version": "0.1.0",
+  "schema_version": "1.0.0",
+  "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+  "summary": {
+    "by_severity": {
+      "high": 1,
+      "info": 12,
+      "low": 2,
+      "medium": 7
+    },
+    "findings": 22
+  }
+}
