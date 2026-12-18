@@ -6,7 +6,7 @@
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--json]`
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
@@ -95,9 +95,11 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    - `cryptosec keygen` creates an Ed25519 keypair; files contain 64 hex
      characters each, and the private key file is written with mode `0600` on
      Unix and never logged. `--json` prints paths, public key and derived key
-     ID only; `inspect-key --public-key FILE [--json]` prints a public key and
-     its key ID (`key:sha256:...`, ADR-0016). On Unix, loading a signing key
-     file with group/other permission bits is rejected as insecure.
+     ID only; `inspect-key --public-key FILE [--revoked-keys FILE] [--json]`
+     prints a public key and its key ID (`key:sha256:...`, ADR-0016) and, when
+     `--revoked-keys` is supplied, whether the key is currently revoked (JSON
+     `revoked` boolean or text revocation status; ADR-0021). On Unix, loading a
+     signing key file with group/other permission bits is rejected as insecure.
    - `cryptosec bundle <audit-dir> --output report.tar.gz [--signing-key FILE]`
      validates the audit directory, verifies the stored `findings.sarif` and
      `report.md` digests against `audit.json`, renders `report.html`
@@ -320,6 +322,8 @@ cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
 # Inspect a public key / key ID, or verify against a team trusted-keys file
 cargo run --locked -p pcara-cli -- cryptosec inspect-key \
   --public-key signing.pub --json
+cargo run --locked -p pcara-cli -- cryptosec inspect-key \
+  --public-key signing.pub --revoked-keys revoked.keys --json
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
   cryptosec-report.tar.gz --trusted-keys trusted.keys --json
 ```
@@ -557,8 +561,9 @@ document.
   output-file/invalid format and bundle `--require-signed`; revocation test
   checks `verify-bundle --revoked-keys` rejection by public key and key ID even
   when trusted, rotation acceptance of a replacement signer, unrelated revoked
-  key allowance, unsigned-bundle handling, text revocation-list notice and
-  malformed/empty/missing revoked-file exit-2 errors; metadata test checks
+  key allowance, unsigned-bundle handling, text revocation-list notice,
+  `inspect-key --revoked-keys` revoked/not-revoked/unchecked JSON and text
+  status, and malformed/empty/missing revoked-file exit-2 errors; metadata test checks
   dependency and recorded test-result commands, JSON/schema validity, stdout/
   file equality and missing/invalid input rejection; sidecar test checks
   `audit --dependencies/--test-results` sidecar artifacts/manifest/report/HTML

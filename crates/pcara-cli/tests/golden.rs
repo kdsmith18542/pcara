@@ -3113,6 +3113,71 @@ fn cryptosec_verify_bundle_enforces_revoked_keys_and_supports_rotation() {
     let revoked_b = temp.path().join("revoked-b.keys");
     fs::write(&revoked_b, format!("{key_id_b}\n")).expect("write revoked key b");
 
+    let inspect_revoked = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(private_a.with_extension("pub"))
+        .arg("--revoked-keys")
+        .arg(&revoked_by_public)
+        .arg("--json")
+        .output()
+        .expect("inspect revoked key");
+    assert!(inspect_revoked.status.success());
+    let inspect_revoked_json: serde_json::Value =
+        serde_json::from_slice(&inspect_revoked.stdout).expect("inspect JSON");
+    assert_eq!(inspect_revoked_json["key_id"], key_id_a);
+    assert_eq!(inspect_revoked_json["revoked"], true);
+    let inspect_active = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(private_b.with_extension("pub"))
+        .arg("--revoked-keys")
+        .arg(&revoked_by_id)
+        .arg("--json")
+        .output()
+        .expect("inspect active key");
+    assert!(inspect_active.status.success());
+    let inspect_active_json: serde_json::Value =
+        serde_json::from_slice(&inspect_active.stdout).expect("inspect active JSON");
+    assert_eq!(inspect_active_json["key_id"], key_id_b);
+    assert_eq!(inspect_active_json["revoked"], false);
+    let inspect_unchecked = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(private_a.with_extension("pub"))
+        .arg("--json")
+        .output()
+        .expect("inspect unchecked key");
+    assert!(inspect_unchecked.status.success());
+    let inspect_unchecked_json: serde_json::Value =
+        serde_json::from_slice(&inspect_unchecked.stdout).expect("inspect unchecked JSON");
+    assert!(inspect_unchecked_json.get("revoked").is_none());
+    let inspect_text = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(private_a.with_extension("pub"))
+        .arg("--revoked-keys")
+        .arg(&revoked_by_id)
+        .output()
+        .expect("inspect key text status");
+    assert!(inspect_text.status.success());
+    assert!(String::from_utf8_lossy(&inspect_text.stderr).contains("revocation status: revoked"));
+    let inspect_bad = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(private_a.with_extension("pub"))
+        .arg("--revoked-keys")
+        .arg(temp.path().join("missing-revoked.keys"))
+        .output()
+        .expect("inspect key bad revoked list");
+    assert_eq!(inspect_bad.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&inspect_bad.stderr).contains("cannot read --revoked-keys"));
+
     let bundle_a = temp.path().join("bundle-a.tar.gz");
     let bundle = pcara()
         .arg("cryptosec")

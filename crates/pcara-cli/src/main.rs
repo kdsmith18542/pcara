@@ -374,6 +374,9 @@ struct CryptoSecInspectKeyArgs {
     /// Ed25519 public key file (64 hex characters).
     #[arg(long, value_name = "FILE")]
     public_key: PathBuf,
+    /// Revoked keys text file to check this key against (JSON adds `revoked`; text adds revocation status).
+    #[arg(long, value_name = "FILE")]
+    revoked_keys: Option<PathBuf>,
     /// Print key details JSON to stdout.
     #[arg(long)]
     json: bool,
@@ -2041,20 +2044,34 @@ fn run_cryptosec_inspect_key(args: CryptoSecInspectKeyArgs) -> Result<i32, CliEr
         .map_err(|error| map_key_file_error(error, "--public-key", &args.public_key))?;
     let public_key = public_key_hex(&key);
     let key_id = public_key_id(&key);
+    let revoked = if let Some(path) = &args.revoked_keys {
+        let revoked_ids = load_revoked_keys_file(path)
+            .map_err(|error| map_key_file_error(error, "--revoked-keys", path))?;
+        Some(revoked_ids.iter().any(|revoked| revoked == &key_id))
+    } else {
+        None
+    };
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string(&serde_json::json!({
-                "ok": true,
-                "public_key": public_key,
-                "key_id": key_id,
-                "path": args.public_key.display().to_string(),
-            }))?
-        );
+        let mut value = serde_json::json!({
+            "ok": true,
+            "public_key": public_key,
+            "key_id": key_id,
+            "path": args.public_key.display().to_string(),
+        });
+        if let (Some(revoked), Some(object)) = (revoked, value.as_object_mut()) {
+            object.insert("revoked".to_string(), serde_json::Value::Bool(revoked));
+        }
+        println!("{}", serde_json::to_string(&value)?);
     } else {
         eprintln!("pcara cryptosec inspect-key: {key_id}");
         eprintln!("  public key: {public_key}");
         eprintln!("  file: {}", args.public_key.display());
+        if let Some(revoked) = revoked {
+            eprintln!(
+                "  revocation status: {}",
+                if revoked { "revoked" } else { "not revoked" }
+            );
+        }
     }
     Ok(EXIT_OK)
 }

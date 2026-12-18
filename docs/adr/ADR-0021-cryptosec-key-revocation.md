@@ -36,7 +36,10 @@ workflow.
    key ID to the revoked-keys file, and immediately reject bundles signed by
    the retired key while continuing to accept the replacement key. Key IDs
    printed by `keygen --json`/`inspect-key` can be pasted directly into the
-   revoked-keys file.
+   revoked-keys file. `inspect-key --public-key FILE --revoked-keys FILE` also
+   reports whether the inspected key is currently revoked (JSON `revoked`
+   boolean; text status line), without treating that offline file as a
+   certificate or revocation-date authority.
 4. **Library surface.** `parse_revoked_keys_bytes`, `load_revoked_keys_file`,
    `verify_bundle_bytes_with_revocations` and
    `verify_bundle_file_with_revocations` expose the same checks to library

@@ -160,10 +160,12 @@ cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
 ```
 
 Bundles signed by the new key continue to verify; bundles signed by the
-revoked key fail with `is revoked; refusing to verify`. Unsigned bundles have
-no signer to revoke and keep their existing unsigned-warning behavior. The
-revocation list is an offline operator-managed file, not a hosted PKI/CRL
-service.
+revoked key fail with `is revoked; refusing to verify`. To check a key before
+trusting it, `inspect-key --public-key KEY --revoked-keys revoked.keys [--json]`
+adds `revoked: true/false` to JSON output or a revocation status line. Unsigned
+bundles have no signer to revoke and keep their existing unsigned-warning
+behavior. The revocation list is an offline operator-managed file, not a
+hosted PKI/CRL service.
 
 When the audit declares attached sidecars, `bundle` includes the verified
 `dependencies.json` and/or `test-results.json` in the archive and in
