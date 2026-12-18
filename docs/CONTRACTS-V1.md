@@ -118,7 +118,10 @@ tests and 30/30 CLI tests including `extension validate/run`).
   provide OS-level filesystem/network sandboxing. Manifest policy rejects
   broader permission requests, and the environment is cleared, but a Tier-C
   isolated worker profile is still required for tools that compile or execute
-  repository code.
+  repository code. Tier-C worker execution is deliberately gated and out of
+  scope until an owner-approved sandbox/host-execution policy and profile
+  contract exist; see [ADR-0022](adr/ADR-0022-cryptosec-tier-c-worker-gate.md)
+  and `REMAINING-WORK-AUDIT.md`.
 - Output is untrusted: JSON parsing, schema validation, finding validation,
   request/extension identity matching and byte limits are all applied before
   returning data.

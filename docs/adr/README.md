@@ -23,6 +23,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0019](ADR-0019-findings-and-first-rules.md) | First open rules, `pcara check` and a post-quantum inventory | Proposed — 2026-12-17 |
 | [ADR-0020](ADR-0020-cryptosec-audit-sidecars.md) | CryptoSec audit sidecars for dependency metadata and recorded test results | Accepted — 2026-12-18 |
 | [ADR-0021](ADR-0021-cryptosec-key-revocation.md) | Offline CryptoSec signer key revocation lists | Accepted — 2026-12-18 |
+| [ADR-0022](ADR-0022-cryptosec-tier-c-worker-gate.md) | Tier-C isolated worker execution remains gated | Accepted as gate — 2026-12-18 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

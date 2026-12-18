@@ -2,8 +2,9 @@
 
 The helper enforces an explicit host allow-list, rejects embedded credentials
 and non-HTTPS schemes, clones with depth 1 into a unique per-job work directory,
-applies time/size/file-count limits and redacts credentials from all error text
-that may be logged or persisted.
+applies time/size/file-count limits, terminates clone process trees on timeout
+(killpg on POSIX; taskkill /F /T on Windows) and redacts credentials from all
+error text that may be logged or persisted.
 """
 
 from __future__ import annotations
@@ -92,6 +93,29 @@ def validate_clone_url(url: str) -> str:
     if not normalized_path.endswith(".git"):
         normalized_path += ".git"
     return f"https://{host}{normalized_path}"
+
+
+def _kill_process_tree(process: subprocess.Popen) -> None:
+    """Force-terminate a clone process group on POSIX or the process tree on Windows."""
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except OSError:
+            pass
+        try:
+            process.kill()
+        except OSError:
+            pass
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def _directory_usage(root: Path, max_files: int, max_bytes: int) -> tuple[int, int]:
@@ -199,15 +223,12 @@ def clone_repository(
             stderr=subprocess.PIPE,
             text=True,
             env=env,
-            start_new_session=True,
+            start_new_session=os.name != "nt",
         )
         try:
             _, stderr = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            _kill_process_tree(process)
             process.communicate()
             raise CloneError(f"repository clone timed out after {timeout:g}s")
         if process.returncode != 0:
@@ -222,10 +243,7 @@ def clone_repository(
         raise
     finally:
         if process is not None and process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            _kill_process_tree(process)
 
 
 def cleanup_repository(repo_path: str | Path | None, base_dir: str | Path = "/tmp/repos") -> None:

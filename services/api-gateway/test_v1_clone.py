@@ -26,7 +26,16 @@ from common.repo_clone import (  # noqa: E402
 
 def _write_fake_git(directory: Path, name: str, body: str) -> Path:
     script = directory / name
-    script.write_text(f"#!{sys.executable}\n{body}")
+    script.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    if os.name == "nt":
+        # Windows cannot execute shebang scripts directly; use a .cmd launcher
+        # that runs the same Python body through the current interpreter.
+        launcher = directory / f"{script.stem}.cmd"
+        launcher.write_text(
+            f'@echo off\r\n"{sys.executable}" "{script}" %*\r\n',
+            encoding="utf-8",
+        )
+        return launcher
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
 

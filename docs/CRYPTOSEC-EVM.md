@@ -592,7 +592,10 @@ document.
   parser recursion reaches partial-analysis handling instead of overflowing
   Windows' 1 MiB default main-thread stack; parity/extension tests discover
   `python3` with a `python` fallback and normalize Windows paths and
-  module-map keys.
+  module-map keys. Legacy clone-hardening policy tests
+  (`python3 services/api-gateway/test_v1_clone.py`) also pass on Windows
+  (7/7) using a `.cmd` fake-git launcher and `taskkill /F /T` process-tree
+  cleanup while keeping POSIX `killpg`/`start_new_session` behavior.
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
   (469 results, 58 Solidity files: 45 source/13 test) was imported. The module
@@ -613,10 +616,16 @@ conservative retest comparisons, static dependency metadata and recorded
 test-result normalization, validated audit sidecar attachment with manifest
 summaries, report sections and bundle inclusion/verification (ADR-0020), and
 offline signer revocation lists for trust/rotation workflows (ADR-0021).
-Remaining product work includes authenticated remote/hosted multi-user review,
-actually running Foundry/build/test/fuzz tools in an explicit isolated worker
-profile, optional sandboxed analyzer execution, external trusted-key
-distribution/PKI (hosted key distribution, certificates and revocation-date
-policy), and monetization/licensing packaging. PolyForge integration
-(Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
-and hosted product hardening (Phase 9) remain gated or exploratory.
+Remaining product work is explicitly **gated/blocked on owner decisions**, not
+actionable local code work: executing Foundry/build/test/fuzz tools in an
+isolated Tier-C worker profile and optional sandboxed analyzer execution are
+blocked pending an approved sandbox/host-execution policy and worker-profile
+contract (ADR-0022; the Tier-B process adapter is not an OS sandbox);
+authenticated remote/hosted multi-user review (Phase 9, ADR-0010/ADR-0015),
+external trusted-key distribution/PKI service (hosted key distribution,
+certificates, revocation-date policy), and monetization/licensing packaging
+(ADR-0010 business decisions) are likewise gated. The supported path is to run
+tools externally in an operator-controlled environment and import recorded
+output (`test-results`, `--sarif`/`--slither-json`, `dependencies`). PolyForge
+integration (Phase 4), broader CryptoSec laboratory/economic/ecosystem work
+(Phases 6–8) and hosted product hardening (Phase 9) remain gated or exploratory.
