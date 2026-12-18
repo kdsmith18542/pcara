@@ -19,6 +19,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0015](ADR-0015-cryptosec-local-review-server.md) | Loopback-only local CryptoSec review server | Accepted — 2026-12-15 |
 | [ADR-0016](ADR-0016-cryptosec-key-management.md) | CryptoSec key identifiers and trusted-key sets | Accepted — 2026-12-15 |
 | [ADR-0017](ADR-0017-cryptosec-gate-and-retest.md) | CryptoSec policy gate and conservative retest comparison | Accepted — 2026-12-16 |
+| [ADR-0018](ADR-0018-rust-and-solidity-import-bindings.md) | Import bindings and cross-file references for Rust and Solidity | Proposed — 2026-12-17 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

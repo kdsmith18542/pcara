@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod cargo;
+mod rust_paths;
 
 use pcara_graph::build as build_graph;
 use pcara_language::{ParseCache, ParseCacheKey, Parser, SourceFile, LANGUAGES};
@@ -226,10 +227,8 @@ pub fn scan_with_cache(
         references.append(&mut output.references);
     }
 
-    resolve_imports(&file_records, &mut imports, &project);
-    resolve_bindings(&file_records, &mut imports, &symbols, &project);
-    resolve_references(&mut references, &imports, &symbols);
-
+    // Packages come first: a Rust `use other_crate::Item` is resolved through
+    // the workspace's package graph.
     let (packages, mut manifest_diagnostics) =
         cargo::discover_packages(file_records.iter().filter_map(|record| {
             discovered_by_path
@@ -239,6 +238,25 @@ pub fn scan_with_cache(
                 .map(|content| (record, content))
         }));
     diagnostics.append(&mut manifest_diagnostics);
+
+    resolve_imports(&file_records, &mut imports, &project);
+    resolve_bindings(&file_records, &mut imports, &symbols, &project);
+    let languages_by_path: BTreeMap<&str, &str> = project
+        .files
+        .iter()
+        .filter_map(|file| {
+            file.language
+                .map(|language| (file.relative_path.as_str(), language.id))
+        })
+        .collect();
+    rust_paths::resolve(
+        &file_records,
+        &languages_by_path,
+        &symbols,
+        &mut imports,
+        &packages,
+    );
+    resolve_references(&mut references, &imports, &symbols);
 
     let file_paths: BTreeMap<&str, &str> = file_records
         .iter()
@@ -1639,5 +1657,210 @@ mod tests {
             .files
             .iter()
             .all(|file| file.path != "service.py"));
+    }
+
+    /// The file path and name of the symbol a reference resolved to.
+    fn resolved_target(
+        result: &ScanResult,
+        from_path: &str,
+        name: &str,
+    ) -> Option<(String, String)> {
+        let from = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.path == from_path)?;
+        let reference = result
+            .snapshot
+            .references
+            .iter()
+            .find(|reference| reference.file_id == from.file_id && reference.name == name)?;
+        if reference.resolution != Resolution::Resolved {
+            return None;
+        }
+        let symbol = result
+            .snapshot
+            .symbols
+            .iter()
+            .find(|symbol| Some(&symbol.symbol_id) == reference.target_symbol_id.as_ref())?;
+        let file = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.file_id == symbol.file_id)?;
+        Some((file.path.clone(), symbol.name.clone()))
+    }
+
+    #[test]
+    fn resolves_rust_use_paths_across_workspace_crates_and_reexports() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("core_lib/Cargo.toml"),
+            "[package]\nname = \"core-lib\"\nversion = \"0.1.0\"\n",
+        );
+        write(
+            &root.join("core_lib/src/lib.rs"),
+            "pub mod vault;\npub use vault::Vault;\n",
+        );
+        write(
+            &root.join("core_lib/src/vault.rs"),
+            "pub struct Vault;\npub fn open() {}\n",
+        );
+        write(
+            &root.join("app/Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ncore-lib = { path = \"../core_lib\" }\n",
+        );
+        write(
+            &root.join("app/src/main.rs"),
+            "mod util;\nuse core_lib::Vault;\nuse core_lib::vault::open;\nuse crate::util::{helper as h, Tool};\nfn run(_: Tool) {\n    let _ = Vault;\n    h();\n    open();\n}\n",
+        );
+        write(
+            &root.join("app/src/util.rs"),
+            "pub fn helper() {}\npub struct Tool;\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        let vault = ("core_lib/src/vault.rs".to_string(), "Vault".to_string());
+        // Through the other crate's `pub use` re-export.
+        assert_eq!(
+            resolved_target(&result, "app/src/main.rs", "Vault"),
+            Some(vault)
+        );
+        assert_eq!(
+            resolved_target(&result, "app/src/main.rs", "open"),
+            Some(("core_lib/src/vault.rs".to_string(), "open".to_string()))
+        );
+        // `crate::` paths, grouped use lists and `as` aliases.
+        assert_eq!(
+            resolved_target(&result, "app/src/main.rs", "h"),
+            Some(("app/src/util.rs".to_string(), "helper".to_string()))
+        );
+        assert_eq!(
+            resolved_target(&result, "app/src/main.rs", "Tool"),
+            Some(("app/src/util.rs".to_string(), "Tool".to_string()))
+        );
+        // The file-level import edge follows the resolved binding.
+        let main = result
+            .snapshot
+            .files
+            .iter()
+            .find(|file| file.path == "app/src/main.rs")
+            .expect("main.rs");
+        assert!(result.snapshot.imports.iter().any(|dependency| {
+            dependency.source_file_id == main.file_id
+                && dependency.target == "crate::util::Tool"
+                && dependency.target_file_id.is_some()
+                && dependency.resolution == Resolution::Resolved
+        }));
+    }
+
+    #[test]
+    fn resolves_rust_self_super_and_inline_module_paths() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        );
+        write(
+            &root.join("src/lib.rs"),
+            "mod inner { pub struct Deep; }\nmod a;\nmod b;\nuse inner::Deep;\nfn f(_: Deep) {}\n",
+        );
+        write(&root.join("src/a.rs"), "pub fn shared() {}\n");
+        write(
+            &root.join("src/b.rs"),
+            "use super::a::shared;\nuse self::local::Thing;\nmod local { pub struct Thing; }\nfn g(_: Thing) { shared(); }\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        // `inner` is declared in the same file, so the reference itself stays a
+        // same-file heuristic; the `use` binding still follows the inline module.
+        let deep = result
+            .snapshot
+            .imports
+            .iter()
+            .flat_map(|dependency| &dependency.bindings)
+            .find(|binding| binding.local == "Deep")
+            .expect("Deep binding");
+        let target = result
+            .snapshot
+            .symbols
+            .iter()
+            .find(|symbol| Some(&symbol.symbol_id) == deep.target_symbol_id.as_ref())
+            .expect("Deep binding resolves to a symbol");
+        assert_eq!(target.name, "Deep");
+        assert!(deep.target_file_id.is_some());
+        assert_eq!(
+            resolved_target(&result, "src/b.rs", "shared"),
+            Some(("src/a.rs".to_string(), "shared".to_string()))
+        );
+        let thing = result
+            .snapshot
+            .imports
+            .iter()
+            .flat_map(|dependency| &dependency.bindings)
+            .find(|binding| binding.local == "Thing")
+            .expect("Thing binding");
+        let thing_target = result
+            .snapshot
+            .symbols
+            .iter()
+            .find(|symbol| Some(&symbol.symbol_id) == thing.target_symbol_id.as_ref())
+            .expect("`self::local::Thing` resolves through the inline module");
+        assert_eq!(thing_target.name, "Thing");
+    }
+
+    #[test]
+    fn rust_imports_from_outside_the_repository_stay_unresolved_and_visible() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        );
+        write(
+            &root.join("src/lib.rs"),
+            "use std::collections::BTreeMap;\nuse crate::missing::Nothing;\nuse crate::*;\npub fn f(_: BTreeMap<u8, u8>, _: Nothing) {}\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        for name in ["BTreeMap", "Nothing"] {
+            let reference = result
+                .snapshot
+                .references
+                .iter()
+                .find(|reference| reference.name == name)
+                .unwrap_or_else(|| panic!("{name} reference stays visible"));
+            assert_eq!(reference.resolution, Resolution::Unresolved, "{name}");
+            assert!(reference.target_symbol_id.is_none(), "{name}");
+        }
+        assert!(result
+            .snapshot
+            .imports
+            .iter()
+            .flat_map(|dependency| &dependency.bindings)
+            .filter(|binding| binding.local != "*")
+            .all(|binding| binding.target_symbol_id.is_none()));
+    }
+
+    #[test]
+    fn resolves_solidity_named_and_aliased_import_bindings() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        write(
+            &root.join("contracts/Vault.sol"),
+            "pragma solidity ^0.8.0;\ncontract Vault {}\ninterface IVault {}\n",
+        );
+        write(
+            &root.join("contracts/App.sol"),
+            "pragma solidity ^0.8.0;\nimport { Vault, IVault as IV } from \"./Vault.sol\";\ncontract App is Vault {\n    IV public vault;\n}\n",
+        );
+        let result = scan(root, &ScanConfig::default()).expect("scan");
+        assert_eq!(
+            resolved_target(&result, "contracts/App.sol", "Vault"),
+            Some(("contracts/Vault.sol".to_string(), "Vault".to_string()))
+        );
+        assert_eq!(
+            resolved_target(&result, "contracts/App.sol", "IV"),
+            Some(("contracts/Vault.sol".to_string(), "IVault".to_string()))
+        );
     }
 }

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pcara_language::{ParseOutput, Parser, SourceFile};
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, Reference, Resolution, Symbol,
-    SymbolKind,
+    stable_id, BindingKind, Dependency, DependencyKind, Evidence, ImportBinding, ParseIssue,
+    Reference, Resolution, Symbol, SymbolKind,
 };
 use tree_sitter::Node;
 
@@ -255,7 +255,8 @@ fn visit_node(
             {
                 let target = unquote(source);
                 if !target.is_empty() {
-                    push_import(context, &target, *node);
+                    let bindings = import_bindings(node, context.content);
+                    push_import(context, &target, *node, bindings);
                 }
             }
         }
@@ -383,7 +384,61 @@ fn visibility(node: &Node<'_>, kind: SymbolKind, scope: Scope, content: &[u8]) -
     }
 }
 
-fn push_import(context: &mut Context<'_>, target: &str, node: Node<'_>) {
+/// Names an import directive binds. `import "x.sol";` makes every global
+/// name of the file visible, so it is a wildcard; `import * as X from` and
+/// `import "x" as X` bind a namespace.
+fn import_bindings(node: &Node<'_>, content: &[u8]) -> Vec<ImportBinding> {
+    let mut bindings = Vec::new();
+    let mut pending: Option<&str> = None;
+    let mut cursor = node.walk();
+    if cursor.goto_first_child() {
+        loop {
+            let child = cursor.node();
+            match cursor.field_name() {
+                Some("import_name") => {
+                    if let Some(name) = pending.take() {
+                        bindings.push(ImportBinding::new(name, name, BindingKind::Named));
+                    }
+                    pending = text_of(child, content);
+                }
+                Some("alias") => {
+                    if let Some(alias) = text_of(child, content) {
+                        match pending.take() {
+                            Some(name) => {
+                                bindings.push(ImportBinding::new(name, alias, BindingKind::Named));
+                            }
+                            None => {
+                                bindings.push(ImportBinding::new(
+                                    "*",
+                                    alias,
+                                    BindingKind::Namespace,
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+    }
+    if let Some(name) = pending {
+        bindings.push(ImportBinding::new(name, name, BindingKind::Named));
+    }
+    if bindings.is_empty() {
+        bindings.push(ImportBinding::new("*", "*", BindingKind::Wildcard));
+    }
+    bindings
+}
+
+fn push_import(
+    context: &mut Context<'_>,
+    target: &str,
+    node: Node<'_>,
+    bindings: Vec<ImportBinding>,
+) {
     let key = (target.to_string(), node.start_byte());
     if !context.seen_imports.insert(key) {
         return;
@@ -401,7 +456,7 @@ fn push_import(context: &mut Context<'_>, target: &str, node: Node<'_>) {
         DependencyKind::Import,
         node,
         context.content,
-        Vec::new(),
+        bindings,
         ordinal,
     ));
 }
@@ -422,6 +477,16 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         .find(|symbol| symbol.kind == SymbolKind::Module)
         .map(|symbol| symbol.symbol_id.as_str());
 
+    // Names an import binds are emitted unresolved and resolved across files
+    // after the scan. Names a wildcard import might bring in are not guessed.
+    let import_locals: BTreeSet<&str> = context
+        .imports
+        .iter()
+        .flat_map(|dependency| &dependency.bindings)
+        .filter(|binding| binding.kind != BindingKind::Wildcard)
+        .map(|binding| binding.local.as_str())
+        .collect();
+
     let mut references = Vec::new();
     let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut stack = vec![(*root, 0usize)];
@@ -432,7 +497,13 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         }
         if node.kind() == "identifier" && is_reference_identifier(&node, context) {
             if let Some(name) = text_of(node, context.content) {
-                if let Some([target]) = by_name.get(name).map(Vec::as_slice) {
+                let target = match by_name.get(name).map(Vec::as_slice) {
+                    Some([target]) => Some((Some(target.symbol_id.clone()), Resolution::Heuristic)),
+                    Some(_) => None,
+                    None if import_locals.contains(name) => Some((None, Resolution::Unresolved)),
+                    None => None,
+                };
+                if let Some((target_symbol_id, resolution)) = target {
                     let from = enclosing_symbol(&node, context).or(module_symbol);
                     let count = name_counts.entry(name.to_string()).or_insert(0);
                     let ordinal = *count;
@@ -441,10 +512,10 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
                         reference_id: reference_id(context.path, name, ordinal),
                         file_id: context.file_id.to_string(),
                         from_symbol_id: from.map(str::to_string),
-                        target_symbol_id: Some(target.symbol_id.clone()),
+                        target_symbol_id,
                         name: name.to_string(),
                         range: range_of(node, context.content),
-                        resolution: Resolution::Heuristic,
+                        resolution,
                         evidence: Evidence::tree_sitter(
                             parser_name(LANGUAGE),
                             parser_version(LANGUAGE),
@@ -727,9 +798,53 @@ contract Vault is Ownable, IVault {
         }
         assert!(!names.contains("add"), "member access is not a reference");
         assert!(!names.contains("deposit"), "overloaded names are ambiguous");
-        assert!(
-            !names.contains("Ownable"),
-            "imported names are not declared here"
+        // Imported names are not declared here, so they are left unresolved
+        // for the cross-file pass instead of being matched in this file.
+        let ownable: Vec<_> = output
+            .references
+            .iter()
+            .filter(|reference| reference.name == "Ownable")
+            .collect();
+        assert!(!ownable.is_empty(), "{names:?}");
+        assert!(ownable.iter().all(|reference| {
+            reference.resolution == Resolution::Unresolved && reference.target_symbol_id.is_none()
+        }));
+    }
+
+    fn binding_summary(output: &ParseOutput) -> Vec<(BindingKind, String, String)> {
+        output
+            .imports
+            .iter()
+            .flat_map(|dependency| &dependency.bindings)
+            .map(|binding| {
+                (
+                    binding.kind,
+                    binding.local.clone(),
+                    binding.imported.clone(),
+                )
+            })
+            .collect()
+    }
+
+    fn b(kind: BindingKind, local: &str, imported: &str) -> (BindingKind, String, String) {
+        (kind, local.to_string(), imported.to_string())
+    }
+
+    #[test]
+    fn records_named_alias_namespace_and_wildcard_bindings() {
+        use BindingKind::*;
+        let output = parse(
+            "pragma solidity ^0.8.0;\nimport \"./Vault.sol\";\nimport { IVault, SafeMath as SM } from \"./lib.sol\";\nimport \"./Fees.sol\" as Fees;\nimport * as All from \"./All.sol\";\n",
+        );
+        assert_eq!(
+            binding_summary(&output),
+            vec![
+                b(Wildcard, "*", "*"),
+                b(Named, "IVault", "IVault"),
+                b(Named, "SM", "SafeMath"),
+                b(Namespace, "Fees", "*"),
+                b(Namespace, "All", "*"),
+            ]
         );
     }
 

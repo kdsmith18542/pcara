@@ -13,7 +13,7 @@
   },
   "artifacts": {
     "file_manifest_sha256": "cf77f59efa3f5d4711a1609baf083936e8d121f68be56fbcbb6cc318fa2f5436",
-    "graph_sha256": "sha256:b6d684c481de33f0520f260beed345d0ec96c34afc163f46288205e45738595c"
+    "graph_sha256": "sha256:4b221f7f48f1b6010777d064829be1b0166e53d72590f2060925325c5c5a7a94"
   },
   "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
@@ -117,7 +117,15 @@
   ],
   "imports": [
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "IVault",
+          "kind": "named",
+          "local": "IVault",
+          "target_file_id": "file:sha256:7b58b3ce328d637857d51f3f1de7b4ddb734d1affbbdcaa50c242bf30c7bed06",
+          "target_symbol_id": "symbol:sha256:4512311a0b75bcf40986b67303e12848d61507a564b3063ff29f62bca0aea2a6"
+        }
+      ],
       "dependency_id": "dep:sha256:76f942a90dd9d8e3a3de0672c963de5d4968a10f0b5eb8b7bf9327013fec64b3",
       "evidence": {
         "method": "tree-sitter",
@@ -139,7 +147,22 @@
       "target_file_id": "file:sha256:7b58b3ce328d637857d51f3f1de7b4ddb734d1affbbdcaa50c242bf30c7bed06"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "SafeMath",
+          "kind": "named",
+          "local": "SafeMath",
+          "target_file_id": "file:sha256:38b44602cdae8d58cda6d36e00b8dd5615d6d09be0da583448e939bea97f3ce9",
+          "target_symbol_id": "symbol:sha256:2e2c28f0b4b45d7c924a9981dbc7e646d02cc891947fde953d4acc03ad32f968"
+        },
+        {
+          "imported": "MAX_FEE_BPS",
+          "kind": "named",
+          "local": "MAX_FEE_BPS",
+          "target_file_id": "file:sha256:38b44602cdae8d58cda6d36e00b8dd5615d6d09be0da583448e939bea97f3ce9",
+          "target_symbol_id": "symbol:sha256:cd63eec14e269842bdd43796672585587c12782c689b4c755928e859c063273e"
+        }
+      ],
       "dependency_id": "dep:sha256:1ee32e46f2e9872f86796313db3561cd2ee097879d8433fc9bdf84b6e5af6ed3",
       "evidence": {
         "method": "tree-sitter",
@@ -161,7 +184,15 @@
       "target_file_id": "file:sha256:38b44602cdae8d58cda6d36e00b8dd5615d6d09be0da583448e939bea97f3ce9"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "Ownable",
+          "kind": "named",
+          "local": "Ownable",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:6763a7b92b3c74cff21abbb199f68df0b69023449d921e21fdc043983ca7d52d",
       "evidence": {
         "method": "tree-sitter",
@@ -191,7 +222,7 @@
     "language_ids": [
       "solidity"
     ],
-    "reference_count": 24,
+    "reference_count": 29,
     "symbol_count": 31
   },
   "languages": [
@@ -302,6 +333,69 @@
         "parser_version": "1.2.13"
       },
       "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
+      "from_symbol_id": "symbol:sha256:7b0fe3490c6c7b2b8129bc5babb45e07a5ed7dc3dbfe40e2b886387619b0f49b",
+      "name": "IVault",
+      "range": {
+        "end_byte": 280,
+        "end_column": 25,
+        "end_line": 10,
+        "start_byte": 274,
+        "start_column": 19,
+        "start_line": 10
+      },
+      "reference_id": "ref:sha256:822d2cfd4fbca99319280a2d780f2c3a14b655c99d5ed822a8442a76f98b9860",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:4512311a0b75bcf40986b67303e12848d61507a564b3063ff29f62bca0aea2a6"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
+      "from_symbol_id": "symbol:sha256:7b0fe3490c6c7b2b8129bc5babb45e07a5ed7dc3dbfe40e2b886387619b0f49b",
+      "name": "Ownable",
+      "range": {
+        "end_byte": 289,
+        "end_column": 34,
+        "end_line": 10,
+        "start_byte": 282,
+        "start_column": 27,
+        "start_line": 10
+      },
+      "reference_id": "ref:sha256:800c892f78fa7ec6d475fe9dd63986628bdcecbb27a63cddb4dd22fc2dbc5a35",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
+      "from_symbol_id": "symbol:sha256:7b0fe3490c6c7b2b8129bc5babb45e07a5ed7dc3dbfe40e2b886387619b0f49b",
+      "name": "SafeMath",
+      "range": {
+        "end_byte": 310,
+        "end_column": 19,
+        "end_line": 11,
+        "start_byte": 302,
+        "start_column": 11,
+        "start_line": 11
+      },
+      "reference_id": "ref:sha256:ab2d96e57b35eeb105ea5091ac967bff3274de271639ef50d7ff0585acb0f36c",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:2e2c28f0b4b45d7c924a9981dbc7e646d02cc891947fde953d4acc03ad32f968"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
       "from_symbol_id": "symbol:sha256:4f13f198776c2bffac5b13039f0edbd51c1964aa0f4f9cd69fe48cb3773dbd95",
       "name": "State",
       "range": {
@@ -399,6 +493,48 @@
       "reference_id": "ref:sha256:4e98036dba399c9997de8f696f331780e1d0aeac5176ea2bbb9fa18d983b879c",
       "resolution": "heuristic",
       "target_symbol_id": "symbol:sha256:b81a893aec8bb391ef796621b24713eccffa641e0495051de5b1f14a2f5e7525"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
+      "from_symbol_id": "symbol:sha256:b9b89d37e709251b307e70040d6b5bd455e2269e5e742e6ec382ea78320ab290",
+      "name": "Ownable",
+      "range": {
+        "end_byte": 785,
+        "end_column": 76,
+        "end_line": 31,
+        "start_byte": 778,
+        "start_column": 69,
+        "start_line": 31
+      },
+      "reference_id": "ref:sha256:8d4d30e50474722c5741b7d28a9eed872430daa48252e298a87bf733933b1d8f",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-solidity",
+        "parser_version": "1.2.13"
+      },
+      "file_id": "file:sha256:2fbd3c586a1663c5c9e4f4530a047b1f65e2ef8148f7f92bf31af9cf275cc4a1",
+      "from_symbol_id": "symbol:sha256:b9b89d37e709251b307e70040d6b5bd455e2269e5e742e6ec382ea78320ab290",
+      "name": "MAX_FEE_BPS",
+      "range": {
+        "end_byte": 834,
+        "end_column": 39,
+        "end_line": 32,
+        "start_byte": 823,
+        "start_column": 28,
+        "start_line": 32
+      },
+      "reference_id": "ref:sha256:57e13a9858f2c9c3880c08142865f411138f5c7f5bb50fd1a1b0f78d1119064d",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:cd63eec14e269842bdd43796672585587c12782c689b4c755928e859c063273e"
     },
     {
       "evidence": {

@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Rust and Solidity cross-file references (2026-12-17)
+- Rust `use`/`extern crate` and Solidity `import` directives now record import bindings on the existing schema `0.2.0` model (ADR-0018, replaces the approach of the unmerged PR #4 and its schema `0.3.0`). Python and TypeScript resolution is unchanged.
+- Added `pcara-core::rust_paths`: resolves Rust `use` paths through `crate`/`self`/`super`, inline `mod` blocks, `mod x;` files, workspace crate names (Cargo path dependencies) and `pub use` re-exports. Cargo packages are now discovered before bindings are resolved. Solidity named, aliased and namespace imports resolve through the existing generic pass.
+- Names a `use`/`import` binds are emitted as unresolved references and resolved across files; references that cannot be followed stay visible as `unresolved`. Glob and plain wildcard imports record the module they open without attributing names through them.
+- Resolved Rust imports now point at real file nodes in the graph instead of placeholder module nodes. Regenerated the `rust-basic` and `solidity-basic` goldens; all other goldens are unchanged. Added parser and core tests, including workspace-crate re-exports and unresolved third-party imports.
+
 ### Added — CryptoSec EVM static-audit module (2026-12-15)
 - Added optional first-party module crate `pcara-cryptosec` (ADR-0013): core crates do not depend on it; it consumes PCARA snapshot/semantic contracts and normalized finding/SARIF support. CLI: `pcara cryptosec audit <repo> [--sarif FILE] [--slither-json FILE] [--slither-version VERSION] [--output DIR]`.
 - Published `cryptosec-audit.schema.json` `1.0.0` in the schema registry and package mirrors (project/scope/threat-model/tool/coverage/status/findings-summary/artifact/limitation provenance), with compatibility fixture and drift checks.

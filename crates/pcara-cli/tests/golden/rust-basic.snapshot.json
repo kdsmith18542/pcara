@@ -13,7 +13,7 @@
   },
   "artifacts": {
     "file_manifest_sha256": "ac50f92f66e34cd5245983f75d195eac891dd00e561eb841147f4019282c3989",
-    "graph_sha256": "sha256:39335bad0a0b59e47b9ac94fd27f75afee9b19040afcaa22229cb789e6a02c39"
+    "graph_sha256": "sha256:6aa6151173c227128a8de0d593a874de129d87fa7a6e16bf629b0d0e79794c39"
   },
   "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
@@ -161,7 +161,15 @@
   ],
   "imports": [
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "vault",
+          "kind": "module",
+          "local": "vault",
+          "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+          "target_symbol_id": "symbol:sha256:67e5e62c0d4b786486707798075ae11f188f4204b707a62671fa0ca6b0da968a"
+        }
+      ],
       "dependency_id": "dep:sha256:c52a45f2df8f60f5a16752ac7606fe57f0b8627aeb6e23c71fd5ef8a89f4ed74",
       "evidence": {
         "method": "tree-sitter",
@@ -177,13 +185,21 @@
         "start_column": 1,
         "start_line": 1
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
       "target": "vault",
-      "target_file_id": null
+      "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "Ledger",
+          "kind": "named",
+          "local": "Ledger",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:ee9f64d774f478de87f82e31e80c70443076b721e44d34381aa9ce9c08d34aaa",
       "evidence": {
         "method": "tree-sitter",
@@ -205,7 +221,15 @@
       "target_file_id": null
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "Vault",
+          "kind": "named",
+          "local": "Vault",
+          "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+          "target_symbol_id": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2"
+        }
+      ],
       "dependency_id": "dep:sha256:1757b885d12e4d226b599036046a42ddf8db5793f94ee6bce06e0eb93af94136",
       "evidence": {
         "method": "tree-sitter",
@@ -221,10 +245,10 @@
         "start_column": 21,
         "start_line": 3
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
       "target": "vault::Vault",
-      "target_file_id": null
+      "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
     },
     {
       "bindings": [],
@@ -271,7 +295,15 @@
       "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "Vault",
+          "kind": "named",
+          "local": "Vault",
+          "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+          "target_symbol_id": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2"
+        }
+      ],
       "dependency_id": "dep:sha256:ad54fd0c25e71f71d06c1ef91ed4942a7bb2ee355187436806c315066361977b",
       "evidence": {
         "method": "tree-sitter",
@@ -287,13 +319,21 @@
         "start_column": 24,
         "start_line": 6
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
       "target": "crate::vault::Vault",
-      "target_file_id": null
+      "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "VaultError",
+          "kind": "named",
+          "local": "Error",
+          "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+          "target_symbol_id": "symbol:sha256:9103e9acbd88a2a6bcd70365b6e857da03625a976472d825d97da43fe9a05088"
+        }
+      ],
       "dependency_id": "dep:sha256:c6e429e395c1a7eb7dd1e95732b379179b96cd3b467fb379b6be59a226d3c7a3",
       "evidence": {
         "method": "tree-sitter",
@@ -309,13 +349,21 @@
         "start_column": 31,
         "start_line": 6
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
       "target": "crate::vault::VaultError",
-      "target_file_id": null
+      "target_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "ensure",
+          "kind": "named",
+          "local": "ensure",
+          "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+          "target_symbol_id": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+        }
+      ],
       "dependency_id": "dep:sha256:03694ad1da2ed75d54429e837614b1f03652c2c73a9b2fa9d8a8c476363bdc48",
       "evidence": {
         "method": "tree-sitter",
@@ -331,13 +379,21 @@
         "start_column": 16,
         "start_line": 21
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
       "target": "ensure",
-      "target_file_id": null
+      "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "BTreeMap",
+          "kind": "named",
+          "local": "BTreeMap",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:9086f4e6d91a3361f3c0a0b481409e04043c5e655c67bcf27f29a45a351cba0e",
       "evidence": {
         "method": "tree-sitter",
@@ -359,7 +415,15 @@
       "target_file_id": null
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "btree_map",
+          "kind": "named",
+          "local": "btree_map",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:768995933c452b304a2b33f219478e4714a96e1ab876b62640b285697bbf3c4c",
       "evidence": {
         "method": "tree-sitter",
@@ -381,7 +445,15 @@
       "target_file_id": null
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "Entry",
+          "kind": "named",
+          "local": "Entry",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:145648884f3828bd94eabf1e67fe83e28cd02c3f328e8230acb2a6c160020c26",
       "evidence": {
         "method": "tree-sitter",
@@ -403,7 +475,15 @@
       "target_file_id": null
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "fmt",
+          "kind": "named",
+          "local": "fmt",
+          "target_file_id": null,
+          "target_symbol_id": null
+        }
+      ],
       "dependency_id": "dep:sha256:b6b370945ef00882ec1a07488b9fcae31d46541b3433f73f459acf9bf19f8fd0",
       "evidence": {
         "method": "tree-sitter",
@@ -425,7 +505,15 @@
       "target_file_id": null
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "within_limit",
+          "kind": "named",
+          "local": "within_limit",
+          "target_file_id": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873",
+          "target_symbol_id": "symbol:sha256:56fec8e02e8825d5ebd864b864c3858f96a5986d747c818637fd1385440947fd"
+        }
+      ],
       "dependency_id": "dep:sha256:9bd6a626d230feeaff247320da62c2faf37b060b19798b1cba221f232d8a3880",
       "evidence": {
         "method": "tree-sitter",
@@ -441,13 +529,21 @@
         "start_column": 5,
         "start_line": 4
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "target": "crate::checks::within_limit",
-      "target_file_id": null
+      "target_file_id": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "ensure",
+          "kind": "named",
+          "local": "ensure",
+          "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+          "target_symbol_id": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+        }
+      ],
       "dependency_id": "dep:sha256:0b7149ddb4fa3c7caf04ce665593d20f764a40679409dcb10db58bd95e349c66",
       "evidence": {
         "method": "tree-sitter",
@@ -463,13 +559,21 @@
         "start_column": 13,
         "start_line": 5
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "target": "crate::ensure",
-      "target_file_id": null
+      "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
     },
     {
-      "bindings": [],
+      "bindings": [
+        {
+          "imported": "MAX_DEPOSIT",
+          "kind": "named",
+          "local": "MAX_DEPOSIT",
+          "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+          "target_symbol_id": "symbol:sha256:ed6aee8cbe7ec7ada2be16beea6d234e03f36e833a3d894364e48e707f87cd80"
+        }
+      ],
       "dependency_id": "dep:sha256:86b1446af5f363479c50384d7a3e15b004db65a2bca733a25d8e8665403e9f6b",
       "evidence": {
         "method": "tree-sitter",
@@ -485,10 +589,10 @@
         "start_column": 21,
         "start_line": 5
       },
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source_file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "target": "crate::MAX_DEPOSIT",
-      "target_file_id": null
+      "target_file_id": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
     },
     {
       "bindings": [],
@@ -521,7 +625,7 @@
     "language_ids": [
       "rust"
     ],
-    "reference_count": 14,
+    "reference_count": 23,
     "symbol_count": 29
   },
   "languages": [
@@ -673,6 +777,27 @@
         "parser": "tree-sitter-rust",
         "parser_version": "0.24.2"
       },
+      "file_id": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
+      "from_symbol_id": "symbol:sha256:fe0023230c01646e0f828ba8abc361b162addc2fa7f68347a267cd111a0bcca5",
+      "name": "Vault",
+      "range": {
+        "end_byte": 87,
+        "end_column": 26,
+        "end_line": 6,
+        "start_byte": 82,
+        "start_column": 21,
+        "start_line": 6
+      },
+      "reference_id": "ref:sha256:f115f640e62bad7d71bd6a8b7b86e4330b6b1b63f3bd91eb417ab0319ad0016b",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
       "file_id": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873",
       "from_symbol_id": "symbol:sha256:ebf0443165e2cd005356ffabfbf0066832bb554e8e4adbea154f33de4b3fc632",
       "name": "DEFAULT_LIMIT",
@@ -737,6 +862,27 @@
         "parser_version": "0.24.2"
       },
       "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2",
+      "name": "BTreeMap",
+      "range": {
+        "end_byte": 540,
+        "end_column": 23,
+        "end_line": 28,
+        "start_byte": 532,
+        "start_column": 15,
+        "start_line": 28
+      },
+      "reference_id": "ref:sha256:9815e748ef5e9e9d44f8aa3243b0b8ae1d7b455cb0f15024b0f92d26ad1294da",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "from_symbol_id": "symbol:sha256:8d55feb4b9d2b470c29908d7496dcbe05821723970ddfa1780fe938e29ee38d7",
       "name": "Vault",
       "range": {
@@ -771,6 +917,27 @@
       "reference_id": "ref:sha256:46001dda4383c786c7150bc38d2cb7feb3728387bec4e858a5c90db9e3c68adb",
       "resolution": "heuristic",
       "target_symbol_id": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:f81f87dc13f9b96d4291dcd695dd48f62ca573449a78398434fd4aad3eda3422",
+      "name": "Entry",
+      "range": {
+        "end_byte": 822,
+        "end_column": 50,
+        "end_line": 41,
+        "start_byte": 817,
+        "start_column": 45,
+        "start_line": 41
+      },
+      "reference_id": "ref:sha256:a7814eb47c4df594a2d78963f18e722db32e0f4416ecc386f08d346b1e13a553",
+      "resolution": "unresolved",
+      "target_symbol_id": null
     },
     {
       "evidence": {
@@ -843,6 +1010,27 @@
       },
       "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "from_symbol_id": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "name": "ensure",
+      "range": {
+        "end_byte": 1038,
+        "end_column": 15,
+        "end_line": 50,
+        "start_byte": 1032,
+        "start_column": 9,
+        "start_line": 50
+      },
+      "reference_id": "ref:sha256:d52d0c892bdd5712d907364e27e4defb6b52f4acaf972f5450fd380d75e907d7",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
       "name": "VaultError",
       "range": {
         "end_byte": 1062,
@@ -855,6 +1043,69 @@
       "reference_id": "ref:sha256:a1cfdf0d08ff9d59b9f968112f27577d421421b810ba7ffe2cea7c3716f5a7ff",
       "resolution": "heuristic",
       "target_symbol_id": "symbol:sha256:9103e9acbd88a2a6bcd70365b6e857da03625a976472d825d97da43fe9a05088"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "name": "ensure",
+      "range": {
+        "end_byte": 1091,
+        "end_column": 15,
+        "end_line": 51,
+        "start_byte": 1085,
+        "start_column": 9,
+        "start_line": 51
+      },
+      "reference_id": "ref:sha256:15c0d34183c088e3b1cacec4ffc40186abb91eb07fb6e900071bbf49c0e51c21",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "name": "within_limit",
+      "range": {
+        "end_byte": 1105,
+        "end_column": 29,
+        "end_line": 51,
+        "start_byte": 1093,
+        "start_column": 17,
+        "start_line": 51
+      },
+      "reference_id": "ref:sha256:02b549fa78b477ea3fbdd9e79261046f3e351edb2b3f64d7105f7c2097955424",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:56fec8e02e8825d5ebd864b864c3858f96a5986d747c818637fd1385440947fd"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "name": "MAX_DEPOSIT",
+      "range": {
+        "end_byte": 1125,
+        "end_column": 49,
+        "end_line": 51,
+        "start_byte": 1114,
+        "start_column": 38,
+        "start_line": 51
+      },
+      "reference_id": "ref:sha256:029c028575a0adb80698b522f753e158d543e8a2f624473dc9ab1f529562a531",
+      "resolution": "resolved",
+      "target_symbol_id": "symbol:sha256:ed6aee8cbe7ec7ada2be16beea6d234e03f36e833a3d894364e48e707f87cd80"
     },
     {
       "evidence": {
@@ -960,6 +1211,48 @@
       "reference_id": "ref:sha256:3a65793f4413e85e8609511352168864ea1989fffa415ef2d654ccf57c8ad567",
       "resolution": "heuristic",
       "target_symbol_id": "symbol:sha256:9103e9acbd88a2a6bcd70365b6e857da03625a976472d825d97da43fe9a05088"
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:5f11eca0856fe23a882aad26e7b7ba93508db1ed90d96c464ecad499e1bd37d6",
+      "name": "btree_map",
+      "range": {
+        "end_byte": 1501,
+        "end_column": 30,
+        "end_line": 65,
+        "start_byte": 1492,
+        "start_column": 21,
+        "start_line": 65
+      },
+      "reference_id": "ref:sha256:6b3ce0cddde029f58c3c629beca52c53688243095cf1793a373d193bf641cfe4",
+      "resolution": "unresolved",
+      "target_symbol_id": null
+    },
+    {
+      "evidence": {
+        "method": "tree-sitter",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2"
+      },
+      "file_id": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "from_symbol_id": "symbol:sha256:5f11eca0856fe23a882aad26e7b7ba93508db1ed90d96c464ecad499e1bd37d6",
+      "name": "BTreeMap",
+      "range": {
+        "end_byte": 1511,
+        "end_column": 40,
+        "end_line": 65,
+        "start_byte": 1503,
+        "start_column": 32,
+        "start_line": 65
+      },
+      "reference_id": "ref:sha256:c439373322fa4ad65ad0b5b0361a8205598fd86ef05ba42eef1c0497662ee0ea",
+      "resolution": "unresolved",
+      "target_symbol_id": null
     }
   ],
   "repository": {

@@ -54,7 +54,7 @@ Ten execution tasks completed with tests and docs; details and commands are in
 
 | Item | Status | Evidence |
 |---|---|---|
-| P1-02 import bindings + cross-file resolver | Done | bindings on Python/TS dependencies; resolved aliases/namespaces; unresolved refs visible; parser + core tests |
+| P1-02 import bindings + cross-file resolver | Done | bindings on Python/TS dependencies; resolved aliases/namespaces; unresolved refs visible; parser + core tests; Rust `use` and Solidity `import` bindings added (ADR-0018) |
 | P1-03 truthful capability tiers | Done | scan-derived tiers; `pcara languages` includes imports/bridges; partial/failed tests |
 | P1-04 validator hardening | Done | schema/internal/pair validation, policy/manifest hashes, cross-artifact digest; `validate <dir>` pair mode; 13 export tests + CLI test |
 | P1-06 edge semantics | Done | Unicode character columns, CRLF/BOM/NUL tests, subdirectory Git identity with redacted origin + commit/tree hash; project/parser/CLI tests |

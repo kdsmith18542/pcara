@@ -31,8 +31,8 @@
       "target": "file:sha256:902685325bbb55c0a01a346f365b8c1327eef9d6325d4eb104b93bd20cba1e8f"
     },
     {
-      "confidence": "low",
-      "edge_id": "edge:sha256:bb7e94845dfc516a88f7d18d555ec74be8712e5d199d38d0b9dbd848a03c8192",
+      "confidence": "high",
+      "edge_id": "edge:sha256:9e96369d3d5db9bb0dd5a919e47cecaba1dba10b8e77c3b0a3a749e0a1660f6c",
       "evidence": [
         {
           "method": "tree-sitter",
@@ -41,9 +41,39 @@
         }
       ],
       "kind": "imports",
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
-      "target": "module:sha256:1b045d09877526d9de288e8b2a9b3608d6c1a8b4eae443da65f03008281d1994"
+      "target": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:a2c6802a17578ddae33639072b5d953eaba4fdb4c88f12f9972e7e0ed43c8b55",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "target": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5719490295db5bf5b146768cd810d0c882513d865b5047e187e740c1ca052e5f",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
+      "target": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873"
     },
     {
       "confidence": "low",
@@ -59,36 +89,6 @@
       "resolution": "unresolved",
       "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
       "target": "module:sha256:4f2a0c2812deaec3dfdf2c4369f860284b4d368cc639c1a526ecac668703fe05"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:16d800acb89469f8ce6f6641967e7af16aa335ce2ed1e9b5aa0c239cd4eb356b",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
-      "target": "module:sha256:674757442011856006aeae0ecfe3b816c4355d1b063e090891ee58cb1dce0e20"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:7a5b254d618f1c1b99bd0e56059a29c9c2e9d3547a31071771ed5121eb9016c9",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb",
-      "target": "module:sha256:8b4a2c72e2417f518c447bc26032302ae3d00d0d88a5f4f117aacc9a7c293a3f"
     },
     {
       "confidence": "low",
@@ -257,6 +257,51 @@
     },
     {
       "confidence": "high",
+      "edge_id": "edge:sha256:ab5b8ed03f6a25a1d3d875bfa0bca49d05d92dd1c336f4d606a09fd8a0045a8d",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+      "target": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:b7f7aa4d00a118606f2806d6975058e6cea8ea9edd20c5299159745a6c20552a",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+      "target": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:2ba0b491222b010273dc88e947198471aa27659e99dbd80b3a6208403f6f47e4",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
+      "target": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
+    },
+    {
+      "confidence": "high",
       "edge_id": "edge:sha256:99e7b77811cc2c72dfe8def237021c44f69bf51d4ca8650c0afb433dd04e65bb",
       "evidence": [
         {
@@ -269,51 +314,6 @@
       "resolution": "resolved",
       "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
       "target": "file:sha256:e191c687f5aaed821a029f90f9991eb1c626df34c656fd22b67c9141b510c873"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:2a5f9a2bde614d6855b540266549343730759cfc5599320bfdb6320286ac760f",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
-      "target": "module:sha256:0c366b5076493885cfea43a353c4ac907f7e661ef199f255ab5dcc3066cf8991"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:ff594db635c01d35d610338cfae3c89db8cf13f24e08000bedb18fcb04136e8b",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
-      "target": "module:sha256:1230f9204dfe0ac667106f55b1c3474b27c4a49353d1192eda1ae39a7033c95c"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:144df6d6891b11066445c2487f2543a64c53ac584acecf8e3ecee25a8ffe9a74",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118",
-      "target": "module:sha256:bac431d1b36d017f79ff320c5dcef0fa014f97117374b3d0588fe601706b94ca"
     },
     {
       "confidence": "high",
@@ -391,8 +391,8 @@
       "target": "symbol:sha256:fa7af7d13bf77503238fc3ef6b985cd43c183964f443f745a0f33a32611817ca"
     },
     {
-      "confidence": "low",
-      "edge_id": "edge:sha256:43a25c64c3d15a85011af36c2dd8d7d0ced5ea6d3ce2c21db313a5842ab0fd4b",
+      "confidence": "high",
+      "edge_id": "edge:sha256:008ce7db0ce0e6b89a24ee578e8f8ecd8ec12a0a7524b34bc79ca1234090e015",
       "evidence": [
         {
           "method": "tree-sitter",
@@ -401,9 +401,24 @@
         }
       ],
       "kind": "imports",
-      "resolution": "unresolved",
+      "resolution": "resolved",
       "source": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
-      "target": "module:sha256:24c8b470bfc12380938e8ade59e0665f96a45e9bef2b5bd9794558c783f75734"
+      "target": "file:sha256:4214e54179efea3e910bf384468480eeb0a9734ce364c2d80a5f64c1928838fb"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:567b35f2d25b76831b8a384ba12a7f65f1fbf819265d29666e2b94e894110928",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "imports",
+      "resolution": "resolved",
+      "source": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
+      "target": "file:sha256:a38fb4adc343dfaec1d55e8536de182dbd7609de8cff23fd101923e144439118"
     },
     {
       "confidence": "low",
@@ -419,21 +434,6 @@
       "resolution": "unresolved",
       "source": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
       "target": "module:sha256:729ad5fa40ef54f7eff708e37a1a3ececf091328199278b00abc484d11cd4b15"
-    },
-    {
-      "confidence": "low",
-      "edge_id": "edge:sha256:e26f4d7165826579c3ac058f6c01ed132f797492a03166b36b50e6f38ac0f4e6",
-      "evidence": [
-        {
-          "method": "tree-sitter",
-          "parser": "tree-sitter-rust",
-          "parser_version": "0.24.2"
-        }
-      ],
-      "kind": "imports",
-      "resolution": "unresolved",
-      "source": "file:sha256:c84a2ab5ef2b9c065c49facf4058dc71f3e9bdd2158f88883a4540846003ba4d",
-      "target": "module:sha256:b492bff30ab505d7c8793afa471b39fcfe7ce8336e23db4a22e8ae38cc1a9360"
     },
     {
       "confidence": "high",
@@ -721,6 +721,21 @@
       "target": "symbol:sha256:f81f87dc13f9b96d4291dcd695dd48f62ca573449a78398434fd4aad3eda3422"
     },
     {
+      "confidence": "high",
+      "edge_id": "edge:sha256:1cf7a7d13958345d4ee5595788df7a51b45f7b7154d1673f3694a24a9f59eeee",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "target": "symbol:sha256:56fec8e02e8825d5ebd864b864c3858f96a5986d747c818637fd1385440947fd"
+    },
+    {
       "confidence": "low",
       "edge_id": "edge:sha256:428e6d2dbb9ed56aa67f3db208fd27752e4dc3fa0ffe0f00119035ce70976a4c",
       "evidence": [
@@ -766,6 +781,36 @@
       "target": "symbol:sha256:9103e9acbd88a2a6bcd70365b6e857da03625a976472d825d97da43fe9a05088"
     },
     {
+      "confidence": "high",
+      "edge_id": "edge:sha256:5c6274e25ac301e5986d93bc17b921a07312f554963e01bc82710543f65b46c7",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "target": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:86a354704c72203d1448ee9812c6a2d033191f36c97a40b9536f9a6ac007fefd",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "target": "symbol:sha256:e469817447e526476b1aeefcc69e924b818e508515cedc7cdd437b1563f7d9db"
+    },
+    {
       "confidence": "low",
       "edge_id": "edge:sha256:89d4ed5411557d7e87a91bcd17839e10584da78e848765597ba43963b9632941",
       "evidence": [
@@ -809,6 +854,21 @@
       "resolution": "heuristic",
       "source": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
       "target": "symbol:sha256:e67c9364b0aaa659b0295fe78f16c829bbd9d85407e6669ed9261967019144af"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:eac5ac46d70d80b3943ce791833cd824c5dfeb6959614244b2427b285b667a31",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:0c12991c86f7a8c0dfae9ecbd72f0b590652fd5ca806895bed1d0f9fa14d1bf2",
+      "target": "symbol:sha256:ed6aee8cbe7ec7ada2be16beea6d234e03f36e833a3d894364e48e707f87cd80"
     },
     {
       "confidence": "high",
@@ -1019,6 +1079,21 @@
       "resolution": "heuristic",
       "source": "symbol:sha256:ebf0443165e2cd005356ffabfbf0066832bb554e8e4adbea154f33de4b3fc632",
       "target": "symbol:sha256:37ef44f99dedda79e4c02c6afe1070a2cd3201e8378606883d89d752c64352dd"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:0f643923a5447d103203a4155215d3b72dd1d8ce1a461981a606c339e68e2f11",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-rust",
+          "parser_version": "0.24.2"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:fe0023230c01646e0f828ba8abc361b162addc2fa7f68347a267cd111a0bcca5",
+      "target": "symbol:sha256:02f9877db66b7b7b20f716f3a09365763455b2f9875bf96fcf2ac3fd01f56bd2"
     }
   ],
   "nodes": [
@@ -1115,60 +1190,6 @@
     {
       "external": true,
       "kind": "module",
-      "label": "crate::MAX_DEPOSIT",
-      "language": "rust",
-      "node_id": "module:sha256:8b4a2c72e2417f518c447bc26032302ae3d00d0d88a5f4f117aacc9a7c293a3f",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "crate::checks::within_limit",
-      "language": "rust",
-      "node_id": "module:sha256:1b045d09877526d9de288e8b2a9b3608d6c1a8b4eae443da65f03008281d1994",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "crate::ensure",
-      "language": "rust",
-      "node_id": "module:sha256:674757442011856006aeae0ecfe3b816c4355d1b063e090891ee58cb1dce0e20",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "crate::vault::Vault",
-      "language": "rust",
-      "node_id": "module:sha256:bac431d1b36d017f79ff320c5dcef0fa014f97117374b3d0588fe601706b94ca",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "crate::vault::VaultError",
-      "language": "rust",
-      "node_id": "module:sha256:0c366b5076493885cfea43a353c4ac907f7e661ef199f255ab5dcc3066cf8991",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "ensure",
-      "language": "rust",
-      "node_id": "module:sha256:1230f9204dfe0ac667106f55b1c3474b27c4a49353d1192eda1ae39a7033c95c",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
       "label": "std::collections::BTreeMap",
       "language": "rust",
       "node_id": "module:sha256:4f2a0c2812deaec3dfdf2c4369f860284b4d368cc639c1a526ecac668703fe05",
@@ -1205,27 +1226,9 @@
     {
       "external": true,
       "kind": "module",
-      "label": "vault",
-      "language": "rust",
-      "node_id": "module:sha256:24c8b470bfc12380938e8ade59e0665f96a45e9bef2b5bd9794558c783f75734",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
       "label": "vault::Ledger",
       "language": "rust",
       "node_id": "module:sha256:729ad5fa40ef54f7eff708e37a1a3ececf091328199278b00abc484d11cd4b15",
-      "path": null,
-      "symbol_kind": null
-    },
-    {
-      "external": true,
-      "kind": "module",
-      "label": "vault::Vault",
-      "language": "rust",
-      "node_id": "module:sha256:b492bff30ab505d7c8793afa471b39fcfe7ce8336e23db4a22e8ae38cc1a9360",
       "path": null,
       "symbol_kind": null
     },

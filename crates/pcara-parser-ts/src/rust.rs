@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pcara_language::{ParseOutput, Parser, SourceFile};
 use pcara_semantic::{
-    stable_id, Dependency, DependencyKind, Evidence, ParseIssue, Reference, Resolution, Symbol,
-    SymbolKind,
+    stable_id, BindingKind, Dependency, DependencyKind, Evidence, ImportBinding, ParseIssue,
+    Reference, Resolution, Symbol, SymbolKind,
 };
 use tree_sitter::Node;
 
@@ -267,9 +267,10 @@ fn visit_node(
         "use_declaration" => {
             if let Some(argument) = node.child_by_field_name("argument") {
                 let mut targets = Vec::new();
-                expand_use(&argument, context.content, "", &mut targets, 0);
-                for (target, leaf) in targets {
-                    push_import(context, &target, DependencyKind::Import, leaf);
+                expand_use(&argument, context.content, "", None, &mut targets, 0);
+                for (target, alias, leaf) in targets {
+                    let bindings = use_binding(&target, alias.as_deref()).into_iter().collect();
+                    push_import(context, &target, DependencyKind::Import, leaf, bindings);
                 }
             }
         }
@@ -278,7 +279,11 @@ fn visit_node(
                 .child_by_field_name("name")
                 .and_then(|name| text_of(name, context.content))
             {
-                push_import(context, name, DependencyKind::Import, *node);
+                let alias = node
+                    .child_by_field_name("alias")
+                    .and_then(|alias| text_of(alias, context.content));
+                let binding = ImportBinding::new(name, alias.unwrap_or(name), BindingKind::Module);
+                push_import(context, name, DependencyKind::Import, *node, vec![binding]);
             }
         }
         "attribute_item" | "inner_attribute_item" => {}
@@ -348,7 +353,13 @@ fn visit_mod(
     let Some(body) = node.child_by_field_name("body") else {
         let mut segments = parents.to_vec();
         segments.push(name.to_string());
-        push_import(context, &segments.join("::"), DependencyKind::Module, *node);
+        push_import(
+            context,
+            &segments.join("::"),
+            DependencyKind::Module,
+            *node,
+            Vec::new(),
+        );
         context
             .declaration_ranges
             .push((name_node.start_byte(), name_node.end_byte()));
@@ -524,12 +535,13 @@ fn type_base_name(node: Node<'_>, content: &[u8]) -> Option<String> {
 }
 
 /// Flatten one `use` argument into the paths it brings into scope, each
-/// with the node that names it.
+/// with its `as` alias and the node that names it.
 fn expand_use<'t>(
     node: &Node<'t>,
     content: &[u8],
     prefix: &str,
-    out: &mut Vec<(String, Node<'t>)>,
+    alias: Option<String>,
+    out: &mut Vec<(String, Option<String>, Node<'t>)>,
     depth: usize,
 ) {
     if depth >= MAX_AST_DEPTH {
@@ -537,14 +549,18 @@ fn expand_use<'t>(
     }
     match node.kind() {
         "use_as_clause" => {
+            let alias = node
+                .child_by_field_name("alias")
+                .and_then(|alias| text_of(alias, content))
+                .map(str::to_string);
             if let Some(path) = node.child_by_field_name("path") {
-                expand_use(&path, content, prefix, out, depth + 1);
+                expand_use(&path, content, prefix, alias, out, depth + 1);
             }
         }
         "use_list" => {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                expand_use(&child, content, prefix, out, depth + 1);
+                expand_use(&child, content, prefix, None, out, depth + 1);
             }
         }
         "scoped_use_list" => {
@@ -554,7 +570,7 @@ fn expand_use<'t>(
                 .map(|path| join_path(prefix, &compact(path)))
                 .unwrap_or_else(|| prefix.to_string());
             if let Some(list) = node.child_by_field_name("list") {
-                expand_use(&list, content, &base, out, depth + 1);
+                expand_use(&list, content, &base, None, out, depth + 1);
             }
         }
         "use_wildcard" => {
@@ -565,12 +581,12 @@ fn expand_use<'t>(
                 .and_then(|path| text_of(path, content))
                 .map(|path| join_path(prefix, &compact(path)))
                 .unwrap_or_else(|| prefix.to_string());
-            out.push((join_path(&path, "*"), *node));
+            out.push((join_path(&path, "*"), None, *node));
         }
-        "self" if !prefix.is_empty() => out.push((prefix.to_string(), *node)),
+        "self" if !prefix.is_empty() => out.push((prefix.to_string(), alias, *node)),
         _ => {
             if let Some(text) = text_of(*node, content) {
-                out.push((join_path(prefix, &compact(text)), *node));
+                out.push((join_path(prefix, &compact(text)), alias, *node));
             }
         }
     }
@@ -584,7 +600,28 @@ fn join_path(prefix: &str, segment: &str) -> String {
     }
 }
 
-fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, node: Node<'_>) {
+/// The name a `use` path binds: its last segment or its alias. `as _`
+/// imports a trait for its methods only and binds nothing; a glob binds
+/// every public name of its module.
+fn use_binding(path: &str, alias: Option<&str>) -> Option<ImportBinding> {
+    if path.ends_with("::*") || path == "*" {
+        return Some(ImportBinding::new("*", "*", BindingKind::Wildcard));
+    }
+    let last = path.rsplit("::").next().unwrap_or(path);
+    let local = alias.unwrap_or(last);
+    if local == "_" || matches!(last, "crate" | "self" | "super") && alias.is_none() {
+        return None;
+    }
+    Some(ImportBinding::new(last, local, BindingKind::Named))
+}
+
+fn push_import(
+    context: &mut Context<'_>,
+    target: &str,
+    kind: DependencyKind,
+    node: Node<'_>,
+    bindings: Vec<ImportBinding>,
+) {
     let key = (target.to_string(), node.start_byte());
     if !context.seen_imports.insert(key) {
         return;
@@ -602,7 +639,7 @@ fn push_import(context: &mut Context<'_>, target: &str, kind: DependencyKind, no
         kind,
         node,
         context.content,
-        Vec::new(),
+        bindings,
         ordinal,
     ));
 }
@@ -620,6 +657,16 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
         .find(|symbol| symbol.kind == SymbolKind::Module && symbol.parent_symbol_id.is_none())
         .map(|symbol| symbol.symbol_id.clone());
 
+    // Names a `use` binds are emitted unresolved and resolved across files
+    // after the scan. Names a glob might bring in are not guessed.
+    let import_locals: std::collections::BTreeSet<&str> = context
+        .imports
+        .iter()
+        .flat_map(|dependency| &dependency.bindings)
+        .filter(|binding| binding.kind != BindingKind::Wildcard)
+        .map(|binding| binding.local.as_str())
+        .collect();
+
     let mut references = Vec::new();
     let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut stack = vec![(*root, 0usize)];
@@ -634,11 +681,12 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
                 let candidates = by_name.get(name).map(Vec::as_slice).unwrap_or_default();
                 let target = match candidates {
                     [target] if !is_path_segment(&node) || is_namespace_kind(target.kind) => {
-                        Some(*target)
+                        Some((Some(target.symbol_id.clone()), Resolution::Heuristic))
                     }
+                    [] if import_locals.contains(name) => Some((None, Resolution::Unresolved)),
                     _ => None,
                 };
-                if let Some(target) = target {
+                if let Some((target_symbol_id, resolution)) = target {
                     let from = enclosing_symbol(&node, context).or(module_symbol.as_deref());
                     let count = name_counts.entry(name.to_string()).or_insert(0);
                     let ordinal = *count;
@@ -647,10 +695,10 @@ fn collect_references(root: &Node<'_>, context: &Context<'_>) -> Vec<Reference> 
                         reference_id: reference_id(context.path, name, ordinal),
                         file_id: context.file_id.to_string(),
                         from_symbol_id: from.map(str::to_string),
-                        target_symbol_id: Some(target.symbol_id.clone()),
+                        target_symbol_id,
                         name: name.to_string(),
                         range: range_of(node, context.content),
-                        resolution: Resolution::Heuristic,
+                        resolution,
                         evidence: Evidence::tree_sitter(
                             parser_name(LANGUAGE),
                             parser_version(LANGUAGE),
@@ -911,6 +959,65 @@ unsafe fn bump() { COUNTER += 1; }
             .imports
             .iter()
             .all(|dependency| dependency.resolution == Resolution::Unresolved));
+    }
+
+    fn binding_summary(output: &ParseOutput) -> Vec<(BindingKind, String, String)> {
+        output
+            .imports
+            .iter()
+            .flat_map(|dependency| &dependency.bindings)
+            .map(|binding| {
+                (
+                    binding.kind,
+                    binding.local.clone(),
+                    binding.imported.clone(),
+                )
+            })
+            .collect()
+    }
+
+    fn b(kind: BindingKind, local: &str, imported: &str) -> (BindingKind, String, String) {
+        (kind, local.to_string(), imported.to_string())
+    }
+
+    #[test]
+    fn records_use_bindings_with_aliases_and_globs() {
+        use BindingKind::*;
+        let output = parse(
+            "use std::fmt;\nuse crate::vault::{Vault, VaultError as Error, self as v};\nuse crate::ledger::*;\nuse std::io::Write as _;\nextern crate alloc as heap;\nmod checks;\n",
+        );
+        let summary = binding_summary(&output);
+        assert!(summary.contains(&b(Named, "fmt", "fmt")));
+        assert!(summary.contains(&b(Named, "Vault", "Vault")));
+        assert!(summary.contains(&b(Named, "Error", "VaultError")));
+        assert!(summary.contains(&b(Named, "v", "vault")));
+        assert!(summary.contains(&b(Wildcard, "*", "*")));
+        assert!(summary.contains(&b(Module, "heap", "alloc")));
+        // `as _` brings no name into scope; `mod x;` is not an import binding.
+        assert!(!summary
+            .iter()
+            .any(|(_, local, _)| local == "_" || local == "checks"));
+    }
+
+    #[test]
+    fn names_a_use_binds_are_unresolved_references_until_the_cross_file_pass() {
+        let output =
+            parse("use crate::ledger::Account;\nfn open() -> Account { Account::new() }\n");
+        let accounts: Vec<_> = output
+            .references
+            .iter()
+            .filter(|reference| reference.name == "Account")
+            .collect();
+        assert_eq!(accounts.len(), 2, "{:?}", output.references);
+        assert!(accounts.iter().all(|reference| {
+            reference.resolution == Resolution::Unresolved && reference.target_symbol_id.is_none()
+        }));
+        // A glob alone does not make unrelated names references.
+        let glob = parse("use crate::ledger::*;\nfn open() -> Account { Account::new() }\n");
+        assert!(glob
+            .references
+            .iter()
+            .all(|reference| reference.name != "Account"));
     }
 
     #[test]

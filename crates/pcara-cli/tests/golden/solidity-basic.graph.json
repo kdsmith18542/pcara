@@ -422,6 +422,36 @@
     },
     {
       "confidence": "high",
+      "edge_id": "edge:sha256:0a4066eb0d0b6664ceef12c81a7048f65e214e7dc6c87da43466297f07ec9fcb",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-solidity",
+          "parser_version": "1.2.13"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:7b0fe3490c6c7b2b8129bc5babb45e07a5ed7dc3dbfe40e2b886387619b0f49b",
+      "target": "symbol:sha256:2e2c28f0b4b45d7c924a9981dbc7e646d02cc891947fde953d4acc03ad32f968"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:92528150baa0b99faba541f755aea346fc38b77b4529be22f48f0b41ad7d72c4",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-solidity",
+          "parser_version": "1.2.13"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:7b0fe3490c6c7b2b8129bc5babb45e07a5ed7dc3dbfe40e2b886387619b0f49b",
+      "target": "symbol:sha256:4512311a0b75bcf40986b67303e12848d61507a564b3063ff29f62bca0aea2a6"
+    },
+    {
+      "confidence": "high",
       "edge_id": "edge:sha256:55ac20984eafecf9844a0f2a93bac078c7dedeacdff47bbb89363465be8b30f7",
       "evidence": [
         {
@@ -704,6 +734,21 @@
       "resolution": "heuristic",
       "source": "symbol:sha256:b9b89d37e709251b307e70040d6b5bd455e2269e5e742e6ec382ea78320ab290",
       "target": "symbol:sha256:b4dcead25225a4c63c314058ea21f6acd072f7aee9a14db8861530383ca71b8a"
+    },
+    {
+      "confidence": "high",
+      "edge_id": "edge:sha256:4ac6b3f3e0c2721b53088b11dc6c7bcdc9aa121347e11e46742abbacab1fe247",
+      "evidence": [
+        {
+          "method": "tree-sitter",
+          "parser": "tree-sitter-solidity",
+          "parser_version": "1.2.13"
+        }
+      ],
+      "kind": "references",
+      "resolution": "resolved",
+      "source": "symbol:sha256:b9b89d37e709251b307e70040d6b5bd455e2269e5e742e6ec382ea78320ab290",
+      "target": "symbol:sha256:cd63eec14e269842bdd43796672585587c12782c689b4c755928e859c063273e"
     },
     {
       "confidence": "low",
