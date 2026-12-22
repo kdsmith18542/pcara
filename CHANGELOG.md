@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Changed — RUST-UNVERIFIED-001 reads callers across the workspace (2026-12-22)
+- Call sites of a storing function are now counted in every crate of its Cargo workspace, and a value bound from a verification call's result (`let checked = verify(x)?;`) counts as verified when passed on. Verification inside the storing function is still judged with its own crate's functions (ADR-0024 updated).
+- Cuts 4 of 28 alarms: benchmark `RUST-UNVERIFIED-001` alarms 9 to 8 (unmatched alarms 16 to 15), outside alarms on reth, grin, fuel-core and rust-lightning 19 to 16. Class hits unchanged at 9 of 26; the BDK hit stays. Added 2 unit tests; the `rust-crypto` check golden's `not_checked` line changed.
+
 ### Added — Data flow within one Rust crate, and RUST-UNVERIFIED-001 (2026-12-22)
 - `pcara-rules` gains a crate-wide data-flow pass (ADR-0024, Proposed). Checked Rust files are grouped by Cargo package; inside a function a parameter is followed through `let` bindings and `for` loops, and across the crate functions are indexed by name so a call counts as verification when it, or a function it calls up to three deep, is named verify, validate, check or similar. Name-based only: traits, generics, macros, callers and other crates are not followed, and `check.json`'s `not_checked` says so. The snapshot schema is unchanged.
 - New rule `RUST-UNVERIFIED-001` (medium, candidate): a public function stores signed data (transactions, blocks, headers, attestations, proofs and similar, also through generic bounds) on its own state before any verification call. Types named as verified, database transactions and unsigned outputs (`TxOut`, `OutPoint`) are not signed data; a function whose callers in the crate all pass the same values to a verification call first is not reported; test helpers and mocks are skipped.

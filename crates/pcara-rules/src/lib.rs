@@ -418,8 +418,8 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
         .iter()
         .map(|(file, text)| (*file, text.as_str()))
         .collect();
-    for sources in flow::group_by_crate(snapshot, &borrowed) {
-        hits.extend(flow::check(&sources));
+    for workspace in flow::group_by_workspace(snapshot, &borrowed) {
+        hits.extend(flow::check_workspace(&workspace));
     }
 
     CheckReport {
@@ -518,7 +518,7 @@ fn not_checked() -> Vec<String> {
     vec![
         "security rules for Python and TypeScript (only the post-quantum inventory runs for them)".to_string(),
         "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped".to_string(),
-        "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions by name only (no traits, generics, macros, callers or other crates)".to_string(),
+        "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions and callers across the Cargo workspace by name only (no traits, generics, macros, struct fields or renamed values)".to_string(),
         "call graph: findings are not ranked by reachability".to_string(),
         "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it".to_string(),
         "macro-expanded code and cfg-gated code are read as written".to_string(),
