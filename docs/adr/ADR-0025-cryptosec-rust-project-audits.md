@@ -1,6 +1,6 @@
 # ADR-0025 — CryptoSec audits Rust node and wallet projects
 
-**Status:** Proposed — 2026-12-22  
+**Status:** Accepted — 2026-12-22 (owner acceptance)  
 **Amends:** [ADR-0013](ADR-0013-cryptosec-module.md) (first slice scoped to EVM projects)  
 **Related:** [ADR-0019](ADR-0019-findings-and-first-rules.md) (`pcara check` and the open rules), [ADR-0024](ADR-0024-crate-data-flow-for-rules.md) (crate data flow), [ADR-0023](ADR-0023-cryptosec-hybrid-post-quantum-signing.md) (hybrid signed bundles)
 

@@ -26,7 +26,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0022](ADR-0022-cryptosec-tier-c-worker-gate.md) | Tier-C isolated worker execution remains gated | Accepted as gate — 2026-12-18 |
 | [ADR-0023](ADR-0023-cryptosec-hybrid-post-quantum-signing.md) | Hybrid Ed25519 + ML-DSA-65 signatures for CryptoSec report bundles | Proposed — 2026-12-22 |
 | [ADR-0024](ADR-0024-crate-data-flow-for-rules.md) | Data flow within one Rust crate for rules | Proposed — 2026-12-22 |
-| [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) | CryptoSec audits Rust node and wallet projects (amends ADR-0013) | Proposed — 2026-12-22 |
+| [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) | CryptoSec audits Rust node and wallet projects (amends ADR-0013) | Accepted — 2026-12-22 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 
