@@ -357,9 +357,12 @@ and `outputs/`. The exit code is 0 only when the command succeeded.
 `cryptosec audit` still never calls the worker; feeding its results into an
 audit is the next step.
 
-The `pids` limit counts gVisor's own host tasks as well as the workload's
-processes: under `systrap` about 50 are gVisor's, so leave headroom (the
-conformance tests use 128 to allow a few dozen workload processes).
+The `pids` limit is the workload's own process limit: the worker sets it as
+`RLIMIT_NPROC`, which gVisor enforces inside the sandbox on every platform, and
+gives the host cgroup 256 more for gVisor's own tasks. A host cgroup limit
+alone would not do: under the `kvm` platform the workload's processes are not
+host tasks at all, and under `systrap` gVisor's own threads would use up most
+of a small limit.
 
 ## 3. Usage
 ## 3. Usage

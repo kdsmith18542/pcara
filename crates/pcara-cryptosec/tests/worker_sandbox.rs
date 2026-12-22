@@ -78,7 +78,7 @@ fn profile(setup: &Setup, script: &str, timeout_seconds: u64, outputs: Value) ->
         "limits": {
             "cpus": 1,
             "memory_mb": 256,
-            "pids": 128,
+            "pids": 64,
             "stdout_bytes": 1_048_576,
             "stderr_bytes": 1_048_576,
             "wall_seconds": 120
@@ -164,7 +164,7 @@ fn runs_as_nobody_and_collects_declared_outputs() {
     let (case, result, stdout, _) = run(
         &setup,
         "ok.sh",
-        "id -u\nmkdir -p /work/scratch/results\necho evidence > /work/scratch/results/out.txt\necho done",
+        "id -u\necho \"TMPDIR=$TMPDIR\"\ntouch \"$TMPDIR/probe\" && echo TMP-WRITABLE\nmkdir -p /work/scratch/results\necho evidence > /work/scratch/results/out.txt\necho done",
         30,
         json!([{"path": "results/out.txt", "max_bytes": 1024}]),
     );
@@ -172,6 +172,8 @@ fn runs_as_nobody_and_collects_declared_outputs() {
     assert_eq!(result.evidence_kind, "executed-worker");
     assert_eq!(result.network, "none");
     assert!(stdout.starts_with("65534\n"), "{stdout}");
+    assert!(stdout.contains("TMPDIR=/work/scratch/tmp\n"), "{stdout}");
+    assert!(stdout.contains("TMP-WRITABLE"), "{stdout}");
     assert_eq!(result.outputs[0].state, "collected");
     assert_eq!(
         fs::read_to_string(case.out.join("outputs/results/out.txt")).expect("output"),
@@ -237,12 +239,13 @@ fn repository_and_image_are_read_only() {
 #[test]
 fn process_limit_stops_a_fork_bomb() {
     let Some(setup) = setup() else { return };
-    // The limit counts gVisor's own host tasks too (about 50 under systrap),
-    // so 128 leaves room for a few dozen workload processes and no more.
+    // The profile's limit (64) is the workload's RLIMIT_NPROC, which gVisor
+    // enforces itself on every platform; the host cgroup gets extra room for
+    // gVisor's own tasks. 40 children fit, 500 do not.
     let (_, control, stdout, _) = run(
         &setup,
         "few.sh",
-        "i=0\nwhile [ $i -lt 20 ]; do sleep 1 & i=$((i+1)); done\necho FORKED-ALL\nwait",
+        "i=0\nwhile [ $i -lt 40 ]; do sleep 1 & i=$((i+1)); done\necho FORKED-ALL\nwait",
         30,
         json!([]),
     );

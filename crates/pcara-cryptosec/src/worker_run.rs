@@ -140,6 +140,7 @@ mod imp {
     use std::collections::BTreeMap;
     use std::fs::{self, File};
     use std::io::{self, Read, Write};
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Component, Path, PathBuf};
     use std::process::{Child, Command, ExitStatus, Stdio};
     use std::thread;
@@ -238,6 +239,10 @@ mod imp {
         let scratch = work.path.join("scratch");
         fs::create_dir_all(&scratch).map_err(|error| io_error(&scratch, error))?;
         work.mount_scratch(&scratch, profile.scratch.size_mb)?;
+        let scratch_tmp = scratch.join("tmp");
+        fs::create_dir(&scratch_tmp).map_err(|error| io_error(&scratch_tmp, error))?;
+        fs::set_permissions(&scratch_tmp, fs::Permissions::from_mode(0o1777))
+            .map_err(|error| io_error(&scratch_tmp, error))?;
 
         let platform = match profile.backend.platform {
             WorkerPlatform::Auto => {
