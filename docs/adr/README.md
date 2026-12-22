@@ -28,6 +28,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0024](ADR-0024-crate-data-flow-for-rules.md) | Data flow within one Rust crate for rules | Accepted — 2026-12-22 |
 | [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) | CryptoSec audits Rust node and wallet projects (amends ADR-0013) | Accepted — 2026-12-22 |
 | [ADR-0026](ADR-0026-cryptosec-mixed-solidity-rust-audits.md) | One CryptoSec audit for projects that mix Solidity and Rust (amends ADR-0025) | Accepted — 2026-12-22 |
+| [ADR-0027](ADR-0027-cryptosec-sandboxed-worker-policy.md) | Sandbox and host-execution policy for the CryptoSec worker (gVisor; satisfies ADR-0022's gate) | Accepted — 2026-12-22 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 
