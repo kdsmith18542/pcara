@@ -1,6 +1,6 @@
 # ADR-0018 — Import bindings and cross-file references for Rust and Solidity
 
-**Status:** Proposed (2026-12-17)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-17)  
 **Related:** [ADR-0006](ADR-0006-output-schemas.md) (schema change rules); [ADR-0011](ADR-0011-cryptosec-language-order.md) (CryptoSec scope); [ADR-0012](ADR-0012-cargo-packages-in-snapshot.md) (Cargo packages); backlog item P1-02 in [`REMAINING-WORK-AUDIT.md`](../REMAINING-WORK-AUDIT.md)
 
 This ADR replaces the approach of the unmerged PR #4, which proposed a second, incompatible binding shape and a bump to schema `0.3.0`. The engine already records import bindings for Python and TypeScript (P1-02) on schema `0.2.0`. This change extends that same model to the two languages it did not cover.

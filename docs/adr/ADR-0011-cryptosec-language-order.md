@@ -1,6 +1,6 @@
 # ADR-0011 — CryptoSec scope and the next languages: Rust, then Solidity
 
-**Status:** Proposed (2026-12-12)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-12)  
 **Related:** [ADR-0003](ADR-0003-tree-sitter-strategy.md) (amends its deferral list); [ADR-0010](ADR-0010-business-model.md) (open question 3)
 
 ## Context
