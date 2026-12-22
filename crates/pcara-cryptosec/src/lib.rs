@@ -18,6 +18,7 @@ mod slither;
 mod test_results;
 mod types;
 mod worker;
+mod worker_image;
 mod worker_run;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,6 +92,7 @@ pub use worker::{
     WorkerScratch, WorkerTool, MAX_WORKER_PROFILE_BYTES, WORKER_BACKEND_GVISOR,
     WORKER_PROFILE_VERSION,
 };
+pub use worker_image::{normalize_rootfs, NormalizedRootfs, MAX_ROOTFS_ENTRIES};
 pub use worker_run::{
     run_worker, OutputRecord, StreamRecord, WorkerResult, WorkerRunRequest, WorkerRunStatus,
     WORKER_EVIDENCE_KIND, WORKER_RESULT_VERSION,
