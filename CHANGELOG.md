@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Fixed — `pcara check` findings keep their details through SARIF into CryptoSec audits (2026-12-22)
+- `export_sarif` now writes the finding's remediation as the rule's `help` and carries `impact`, the first `rule-match` evidence's facts and the finding's `extensions` in the result's properties bag; `import_sarif` reads them back, never overriding the facts and `sarif`/`cryptosec` extensions the import records itself. Other SARIF producers are unaffected.
+- Before this, a `pcara check` finding imported with `pcara cryptosec audit --sarif` lost its impact, remediation, rule facts (for the post-quantum inventory: the algorithm, family and NIST replacement) and its `pcara` severity and confidence labels. On the benchmark's OpenZeppelin checkout all 14 findings now arrive with every one of these unchanged. Benchmark results are unchanged.
+- `pcara cryptosec audit` still accepts only projects with Solidity sources, so findings from Rust node and wallet code cannot enter a CryptoSec audit yet.
+- The `rust-crypto` SARIF golden changed; added `round_trip_keeps_impact_remediation_rule_facts_and_extensions` and updated `docs/P3-SARIF.md`.
+
 ### Changed — RUST-UNVERIFIED-001 reads callers across the workspace (2026-12-22)
 - Call sites of a storing function are now counted in every crate of its Cargo workspace, and a value bound from a verification call's result (`let checked = verify(x)?;`) counts as verified when passed on. Verification inside the storing function is still judged with its own crate's functions (ADR-0024 updated).
 - Cuts 4 of 28 alarms: benchmark `RUST-UNVERIFIED-001` alarms 9 to 8 (unmatched alarms 16 to 15), outside alarms on reth, grin, fuel-core and rust-lightning 19 to 16. Class hits unchanged at 9 of 26; the BDK hit stays. Added 2 unit tests; the `rust-crypto` check golden's `not_checked` line changed.

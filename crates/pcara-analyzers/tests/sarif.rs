@@ -236,3 +236,48 @@ fn export_import_round_trip_preserves_normalized_fields_and_status() {
     let empty = export_sarif(&[]).expect("empty export");
     assert_eq!(empty["runs"][0]["results"], json!([]));
 }
+
+#[test]
+fn round_trip_keeps_impact_remediation_rule_facts_and_extensions() {
+    let findings_value = fixture("roundtrip.findings.json");
+    let mut finding = findings_value.as_array().expect("findings array")[0].clone();
+    finding["impact"] = json!("A forged value is stored as if valid.");
+    finding["remediation"] = json!(["Verify before storing."]);
+    finding["evidence"] = json!([{
+        "producer": finding["producer"].clone(),
+        "tool": "pcara-rules",
+        "tool_version": "0.1.0",
+        "kind": "rule-match",
+        "description": "rule matched",
+        "facts": {"algorithm": "ECDSA on secp256k1", "family": "signature", "rule_id": "spoofed"}
+    }]);
+    finding["extensions"] =
+        json!({"pcara": {"severity_label": "medium"}, "sarif": {"ignored": true}});
+    assert!(schema_errors(FINDING_SCHEMA, &finding)
+        .expect("schema compiles")
+        .is_empty());
+
+    let sarif = export_sarif(std::slice::from_ref(&finding)).expect("export SARIF");
+    assert_eq!(
+        sarif["runs"][0]["tool"]["driver"]["rules"][0]["help"]["text"],
+        "Verify before storing."
+    );
+    let imported = import_sarif(&sarif, &snapshot_id()).expect("re-import");
+    let roundtripped = &imported.findings[0];
+    assert_eq!(roundtripped["impact"], finding["impact"]);
+    assert_eq!(roundtripped["remediation"], finding["remediation"]);
+    let facts = &roundtripped["evidence"][0]["facts"];
+    assert_eq!(facts["algorithm"], "ECDSA on secp256k1");
+    assert_eq!(facts["family"], "signature");
+    // Facts the import records itself are never overridden by carried ones.
+    assert_eq!(facts["rule_id"], finding["rule_id"]);
+    assert_eq!(
+        roundtripped["extensions"]["pcara"]["severity_label"],
+        "medium"
+    );
+    // The import's own SARIF extension is not replaced by a carried one.
+    assert!(roundtripped["extensions"]["sarif"].get("ignored").is_none());
+    assert!(schema_errors(FINDING_SCHEMA, roundtripped)
+        .expect("schema compiles")
+        .is_empty());
+}

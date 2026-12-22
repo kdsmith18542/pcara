@@ -48,7 +48,14 @@ each `runs[].results[]` entry to a normalized finding validated against
 unique rules, locations/regions, levels derived from severity, and a
 `properties` bag carrying status/severity/confidence/category/title/snapshot
 ID/graph entities. `partialFingerprints.pcaraFindingId` preserves finding IDs
-on re-import.
+on re-import. The finding's `remediation` becomes the rule's `help`, and the
+properties bag also carries `impact`, the facts of the first `rule-match`
+evidence (`facts`, such as a post-quantum algorithm and family) and the
+finding's `extensions` (such as `pcara` severity and confidence labels).
+`import_sarif` reads these back: `impact` into the finding, carried facts into
+the evidence facts without overriding the facts the import records itself,
+and carried extensions other than `sarif` and `cryptosec`. So a `pcara check`
+finding passed to `pcara cryptosec audit --sarif` keeps them.
 
 ## 2. Fixtures and tests
 
@@ -61,7 +68,7 @@ on re-import.
 - `fixtures/sarif-v2.1/unsafe-path.sarif.json`: `../../etc/passwd` traversal
   that must fail.
 
-Tests (`crates/pcara-analyzers/tests/sarif.rs`, 3 tests):
+Tests (`crates/pcara-analyzers/tests/sarif.rs`, 4 tests):
 
 1. Import fixture: 4 schema-valid findings, 1 skipped diagnostic, statuses
    preserved, severity/confidence mapping, logical graph entity references,
@@ -70,6 +77,8 @@ Tests (`crates/pcara-analyzers/tests/sarif.rs`, 3 tests):
    missing driver, empty runs, invalid snapshot ID.
 3. Round-trip: export fixture findings, re-import, assert every core field and
    candidate/validated status is unchanged; invalid export input rejected.
+4. Round-trip of impact, remediation, rule facts and extensions, with the
+   import's own facts and `sarif` extension never overridden.
 
 CLI test: `sarif_import_and_export_commands_preserve_status_and_provenance` in
 `crates/pcara-cli/tests/golden.rs` exercises both commands end-to-end.
@@ -84,5 +93,6 @@ CLI test: `sarif_import_and_export_commands_preserve_status_and_provenance` in
 - Rule relationships, taxonomies, code flows, fixes and suppressions are not
   converted into additional findings; their core rule/message/location data is
   preserved.
-- Normalized extensions other than SARIF provenance are not round-tripped.
+- Only the first `rule-match` evidence's facts are carried; other evidence
+  items, preconditions, limitations and unknowns are not round-tripped.
 - Later Phase 3 work (P3-05 AI provider/egress layer and P3-06 UI parity/contract migration) is complete; see `docs/P3-AI.md` and `docs/P3-UI-PARITY-MATRIX.md`.
