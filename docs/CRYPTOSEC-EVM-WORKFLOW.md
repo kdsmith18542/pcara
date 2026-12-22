@@ -126,6 +126,11 @@ Reports and the review page show review progress: how many findings have
 
 ## 4. Sign, bundle and verify
 
+`keygen` writes a hybrid Ed25519 + ML-DSA-65 keypair by default (ADR-0023):
+both halves sign each bundle and both must verify, so the signature holds if
+either algorithm is broken. Use `--algorithm ed25519` only where a verifier
+cannot handle hybrid keys.
+
 ```sh
 cargo run --locked -p pcara-cli -- cryptosec keygen \
   --private-key signing.key --public-key signing.pub --json
@@ -135,20 +140,24 @@ cargo run --locked -p pcara-cli -- cryptosec bundle cryptosec-out \
   --signing-key signing.key --output cryptosec-report.tar.gz
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
   cryptosec-report.tar.gz --public-key signing.pub \
-  --require-signed --json
+  --require-signed --require-post-quantum --json
 ```
 
-`--trusted-keys FILE` accepts multiple trusted public keys (one 64-hex key per
-line with `#` comments). `--require-signed` rejects unsigned bundles even
+`--trusted-keys FILE` accepts multiple trusted public keys (one Ed25519 or
+hybrid public key per line with `#` comments). A trusted hybrid key only
+accepts hybrid signatures, so its Ed25519 half cannot sign alone.
+`--require-post-quantum` rejects unsigned and Ed25519-only bundles, including
+bundles written before ADR-0023, which still verify without the flag. `--require-signed` rejects unsigned bundles even
 without a trusted key; to authenticate signer identity, supply `--public-key`
 or `--trusted-keys`. Key IDs are derived `key:sha256:...` fingerprints, not
 certificates.
 
 `--revoked-keys FILE` rejects bundles signed by a compromised or retired key
 even while that key is still trusted. The file is bounded to 64 KiB; blank
-lines and `#` comments are ignored, and each remaining line is either a 64-hex
-Ed25519 public key or a derived `key:sha256:...` key ID (case-insensitive hex;
-at least one unique entry is required). Revocation wins over trust. A rotation
+lines and `#` comments are ignored, and each remaining line is a 64-hex
+Ed25519 public key, a hybrid public key or a derived `key:sha256:...` key ID
+(case-insensitive hex; at least one unique entry is required). Revoking an
+Ed25519 key also revokes hybrid keys built on it. Revocation wins over trust. A rotation
 overlap is therefore: keep both old and new public keys in `trusted.keys`, add
 the old key (public key or key ID from `keygen --json`/`inspect-key`) to
 `revoked.keys`, and verify with both flags:
@@ -220,7 +229,8 @@ cargo run --quiet --locked -p pcara-cli -- cryptosec keygen \
 cargo run --quiet --locked -p pcara-cli -- cryptosec bundle audit-dir \
   --signing-key signing.key --output report.tar.gz --force
 cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
-  report.tar.gz --public-key signing.pub --require-signed --json > /dev/null
+  report.tar.gz --public-key signing.pub --require-signed --require-post-quantum \
+  --json > /dev/null
 if cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
   report.tar.gz --public-key signing.pub --revoked-keys signing.pub \
   > /dev/null 2>&1; then

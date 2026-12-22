@@ -6,7 +6,7 @@
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
-**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--json]`
+**Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--algorithm hybrid|ed25519] [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--require-post-quantum] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
@@ -92,9 +92,12 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
    manifest/finding text. Report files are not self-hashed inside themselves;
    the report SHA-256 is in `audit.json`.
 8. **Builds and verifies signed/exportable report bundles** (ADR-0014):
-   - `cryptosec keygen` creates an Ed25519 keypair; files contain 64 hex
-     characters each, and the private key file is written with mode `0600` on
-     Unix and never logged. `--json` prints paths, public key and derived key
+   - `cryptosec keygen` creates a hybrid Ed25519 + ML-DSA-65 keypair by default
+     (ADR-0023): the private key file holds both 32-byte seeds as
+     `ed25519+ml-dsa-65:<seed hex>:<seed hex>` and the public key file holds
+     `ed25519+ml-dsa-65:<ed25519 hex>:<ml-dsa-65 hex>`. `--algorithm ed25519`
+     creates an Ed25519-only keypair (64 hex characters per file) as before.
+     The private key file is written with mode `0600` on Unix and never logged. `--json` prints paths, public key and derived key
      ID only; `inspect-key --public-key FILE [--revoked-keys FILE] [--json]`
      prints a public key and its key ID (`key:sha256:...`, ADR-0016) and, when
      `--revoked-keys` is supplied, whether the key is currently revoked (JSON
@@ -106,12 +109,18 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
      deterministically and writes a bounded deterministic `.tar.gz` containing
      exactly `audit.json`, `findings.json`, `findings.sarif`, `report.html`,
      `report.md` and `bundle.json`.
-   - `bundle.json` is validated against `cryptosec-bundle.schema.json` `1.0.0`.
+   - `bundle.json` is validated against `cryptosec-bundle.schema.json` `1.1.0`
+     (bundles written as `1.0.0` before ADR-0023 still verify against a kept
+     copy of the `1.0.0` schema).
      Its `bundle_id` (`bundle:sha256:...`) commits to the schema version,
      producer identity, `audit_id`, `snapshot_id` and the ordered list of
-     artifact paths, SHA-256 digests and sizes. The optional Ed25519 signature
-     signs the domain-separated message `cryptosec-bundle-v1\n{bundle_id}`
-     (the signature itself is not part of `bundle_id`).
+     artifact paths, SHA-256 digests and sizes. The optional signature is not
+     part of `bundle_id`. An Ed25519-only signature signs
+     `cryptosec-bundle-v1\n{bundle_id}`. A hybrid `ed25519+ml-dsa-65`
+     signature (ADR-0023) has Ed25519 and ML-DSA-65 (FIPS 204, deterministic,
+     context `cryptosec-bundle-v2`) both sign
+     `cryptosec-bundle-v2-hybrid\n{bundle_id}\n{ed25519_hex}\n{ml_dsa_65_hex}`,
+     and it verifies only when both halves verify.
    - `cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--json]` checks the
      archive safety/size bounds (64 MiB compressed, 256 MiB uncompressed,
      128 MiB per entry, at most 16 entries, regular files only, exact expected
@@ -126,10 +135,19 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
      `trusted_public_key`. Without any expected/trusted key a valid signature
      only proves internal consistency with the embedded key and emits a warning
      that signer identity is not authenticated.
+   - Trust is per algorithm (ADR-0023): `--public-key` and `--trusted-keys`
+     accept Ed25519 and hybrid public keys (trusted-keys files up to 256 KiB).
+     A trusted Ed25519 key authenticates only Ed25519-only signatures and a
+     trusted hybrid key only hybrid signatures from that exact key pair, so
+     trusting a hybrid key never lets its Ed25519 half sign alone.
+     `--require-post-quantum` rejects unsigned and Ed25519-only bundles.
+     Verification JSON adds `signature_algorithm` and `post_quantum`.
    - `--revoked-keys FILE` (ADR-0021) accepts a bounded UTF-8 text file
      (64 KiB maximum; blank lines and `#` comments ignored) whose remaining
-     lines are either 64-hex Ed25519 public keys or derived key IDs
-     (`key:sha256:` plus 64 hex characters, case-insensitive). Entries are
+     lines are 64-hex Ed25519 public keys, hybrid public keys or derived key IDs
+     (`key:sha256:` plus 64 hex characters, case-insensitive). A hybrid signer
+     is rejected when its hybrid key ID or the key ID of its Ed25519 half is
+     listed, so revoking an Ed25519 key also revokes hybrid keys built on it. Entries are
      normalized to derived key IDs; at least one entry is required and
      duplicates (including a public key and its own key ID) are rejected with
      the line number. Revocation wins over trust: a bundle signed by a listed
@@ -308,8 +326,9 @@ cargo run --locked -p pcara-cli -- cryptosec report cryptosec-out \
   --format html --output cryptosec-report.html
 ```
 
-Generate a signing keypair, build a deterministic signed report bundle, and
-verify it offline with the trusted public key:
+Generate a signing keypair (hybrid Ed25519 + ML-DSA-65 by default), build a
+deterministic signed report bundle, and verify it offline with the trusted
+public key, requiring the post-quantum signature:
 
 ```sh
 cargo run --locked -p pcara-cli -- cryptosec keygen \
@@ -317,7 +336,7 @@ cargo run --locked -p pcara-cli -- cryptosec keygen \
 cargo run --locked -p pcara-cli -- cryptosec bundle cryptosec-out \
   --signing-key signing.key --output cryptosec-report.tar.gz
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
-  cryptosec-report.tar.gz --public-key signing.pub --json
+  cryptosec-report.tar.gz --public-key signing.pub --require-post-quantum --json
 
 # Inspect a public key / key ID, or verify against a team trusted-keys file
 cargo run --locked -p pcara-cli -- cryptosec inspect-key \
@@ -329,7 +348,8 @@ cargo run --locked -p pcara-cli -- cryptosec verify-bundle \
 ```
 
 `trusted.keys` is UTF-8 text with blank lines and `#` comments ignored; each
-remaining line is one 64-hex Ed25519 public key. Key IDs are deterministic
+remaining line is one 64-hex Ed25519 public key or one hybrid public key
+(`ed25519+ml-dsa-65:...`, as written by `keygen`). Key IDs are deterministic
 `key:sha256:...` fingerprints (not certificates or identity proof), and
 trusted-key distribution remains the operator's responsibility.
 

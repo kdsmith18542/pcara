@@ -103,6 +103,7 @@ cargo run --locked -p pcara-cli -- cryptosec audit fixtures/cryptosec-evm-basic 
   --output /tmp/cryptosec-out --force
 
 # Export an offline triage report and a signed, offline-verifiable report bundle
+# (keygen writes a hybrid Ed25519 + ML-DSA-65 post-quantum key by default)
 cargo run --locked -p pcara-cli -- cryptosec report /tmp/cryptosec-out \
   --format html --output /tmp/cryptosec-report.html
 cargo run --locked -p pcara-cli -- cryptosec keygen \
@@ -110,7 +111,7 @@ cargo run --locked -p pcara-cli -- cryptosec keygen \
 cargo run --locked -p pcara-cli -- cryptosec bundle /tmp/cryptosec-out \
   --signing-key /tmp/cryptosec-signing.key --output /tmp/cryptosec-report.tar.gz
 cargo run --locked -p pcara-cli -- cryptosec verify-bundle /tmp/cryptosec-report.tar.gz \
-  --public-key /tmp/cryptosec-signing.pub --json
+  --public-key /tmp/cryptosec-signing.pub --require-post-quantum --json
 
 # Start the loopback-only local review UI (Ctrl-C to stop)
 cargo run --locked -p pcara-cli -- cryptosec review /tmp/cryptosec-out \
@@ -215,7 +216,7 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 
 ### Optional CryptoSec EVM module (first vertical slice)
 - Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
-- Supports project-specific threat model files (`--threat-model`), repeatable `--sarif`/`--slither-json` imports, human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), deterministic optionally Ed25519-signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`) with derived key IDs, trusted-key sets, `--require-signed`, offline signature/integrity verification and Unix private-key permission checks, a CI policy gate (`pcara cryptosec gate`), manual-review decision export (`pcara cryptosec decisions`), conservative retest diffs (`pcara cryptosec compare`) with JSON/Markdown output, static Foundry/Hardhat dependency metadata collection (`pcara cryptosec dependencies`) and recorded `forge test --json` normalization (`pcara cryptosec test-results`).
+- Supports project-specific threat model files (`--threat-model`), repeatable `--sarif`/`--slither-json` imports, human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), deterministic optionally signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`), hybrid Ed25519 + ML-DSA-65 post-quantum by default with Ed25519-only still available, with derived key IDs, trusted-key sets, `--require-signed`, offline signature/integrity verification and Unix private-key permission checks, a CI policy gate (`pcara cryptosec gate`), manual-review decision export (`pcara cryptosec decisions`), conservative retest diffs (`pcara cryptosec compare`) with JSON/Markdown output, static Foundry/Hardhat dependency metadata collection (`pcara cryptosec dependencies`) and recorded `forge test --json` normalization (`pcara cryptosec test-results`).
 - See [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) for the end-to-end local workflow.
 - Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 

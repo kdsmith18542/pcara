@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-bundle.schema.json",
+  "$id": "https://pcara.dev/schemas/1.1.0/cryptosec-bundle.schema.json",
   "title": "CryptoSec Report Bundle Manifest",
-  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the audit identity and SHA-256/size of every bundled report artifact; an optional Ed25519 signature signs the domain-separated bundle_id. When the audit declares attached sidecars, the canonical file list also includes dependencies.json and/or test-results.json.",
+  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the schema version, audit identity and SHA-256/size of every bundled report artifact. The optional signature is either Ed25519 alone or hybrid Ed25519 + ML-DSA-65 (FIPS 204), where both halves sign the same domain-separated payload and both must verify. When the audit declares attached sidecars, the canonical file list also includes dependencies.json and/or test-results.json. Bundles written by schema 1.0.0 (Ed25519 only) remain verifiable by CryptoSec verifiers that know both versions.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -27,6 +27,61 @@
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
         }
       }
+    },
+    "ed25519Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "public_key",
+        "signature"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519"
+        },
+        "public_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      }
+    },
+    "hybridSignature": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hybrid signature: Ed25519 and ML-DSA-65 (FIPS 204, deterministic variant, context 'cryptosec-bundle-v2') over the same domain-separated payload that binds bundle_id and both public keys. A verifier accepts it only when both halves verify.",
+      "required": [
+        "algorithm",
+        "public_key",
+        "signature",
+        "pq_public_key",
+        "pq_signature"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519+ml-dsa-65"
+        },
+        "public_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        },
+        "pq_public_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{3904}$"
+        },
+        "pq_signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{6618}$"
+        }
+      }
     }
   },
   "required": [
@@ -40,7 +95,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "bundle_id": {
       "type": "string",
@@ -90,26 +145,10 @@
           "type": "null"
         },
         {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "algorithm",
-            "public_key",
-            "signature"
-          ],
-          "properties": {
-            "algorithm": {
-              "const": "ed25519"
-            },
-            "public_key": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            },
-            "signature": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{128}$"
-            }
-          }
+          "$ref": "#/$defs/ed25519Signature"
+        },
+        {
+          "$ref": "#/$defs/hybridSignature"
         }
       ]
     }

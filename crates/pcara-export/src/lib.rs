@@ -148,7 +148,7 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
     },
     PublishedSchema {
         name: "cryptosec-bundle",
-        version: "1.0.0",
+        version: "1.1.0",
         file: CRYPTOSEC_BUNDLE_SCHEMA_FILE,
         content: CRYPTOSEC_BUNDLE_SCHEMA,
     },

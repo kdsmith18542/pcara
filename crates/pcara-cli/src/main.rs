@@ -6,15 +6,16 @@ use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProv
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig, ScanResult};
 use pcara_cryptosec::{
-    apply_triage, build_audit_with_options, build_bundle, collect_dependency_metadata,
-    compare_audits, evaluate_gate, export_triage_decisions, generate_keypair_files,
-    load_audit_directory, load_public_key_file, load_revoked_keys_file, load_signing_key_file,
-    load_trusted_keys_file, normalize_forge_test_results, parse_threat_model,
-    parse_triage_decisions, public_key_hex, public_key_id, render_comparison_markdown,
-    render_gate_text, render_html, render_markdown, render_triage_decisions_json,
-    verify_bundle_file_with_revocations, write_audit, write_bundle_file,
-    write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
-    GateOptions, ReviewServer, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
+    apply_triage, build_audit_with_options, build_bundle_with_key, collect_dependency_metadata,
+    compare_audits, evaluate_gate, export_triage_decisions, generate_hybrid_keypair_files,
+    generate_keypair_files, load_audit_directory, load_bundle_public_key_file,
+    load_bundle_signing_key_file, load_revoked_keys_file, load_trusted_bundle_keys_file,
+    normalize_forge_test_results, parse_threat_model, parse_triage_decisions,
+    render_comparison_markdown, render_gate_text, render_html, render_markdown,
+    render_triage_decisions_json, verify_bundle_file_with_options, write_audit, write_bundle_file,
+    write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus, BundlePublicKey,
+    BundleVerifyOptions, CryptoSecError, GateOptions, ReviewServer,
+    BUNDLE_HYBRID_SIGNATURE_ALGORITHM, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -265,9 +266,9 @@ enum CryptoSecCommand {
     Triage(CryptoSecTriageArgs),
     /// Render a self-contained HTML or Markdown report from an existing audit.
     Report(CryptoSecReportArgs),
-    /// Generate an Ed25519 report-bundle signing keypair.
+    /// Generate a report-bundle signing keypair (hybrid Ed25519 + ML-DSA-65 by default).
     Keygen(CryptoSecKeygenArgs),
-    /// Inspect an Ed25519 public key and print its key ID.
+    /// Inspect an Ed25519 or hybrid public key and print its key ID.
     InspectKey(CryptoSecInspectKeyArgs),
     /// Build a deterministic, optionally signed report bundle from an audit.
     Bundle(CryptoSecBundleArgs),
@@ -353,14 +354,25 @@ struct CryptoSecReportArgs {
     output: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CryptoSecKeyAlgorithm {
+    /// Ed25519 + ML-DSA-65 (FIPS 204); both halves sign and both must verify.
+    Hybrid,
+    /// Ed25519 only (not post-quantum).
+    Ed25519,
+}
+
 #[derive(Debug, clap::Args)]
 struct CryptoSecKeygenArgs {
-    /// Write the Ed25519 private key (64 hex characters, mode 0600 on Unix).
+    /// Write the private key (mode 0600 on Unix). Hybrid: `ed25519+ml-dsa-65:<seed hex>:<seed hex>`; Ed25519: 64 hex characters.
     #[arg(long, value_name = "FILE")]
     private_key: PathBuf,
-    /// Write the Ed25519 public key (64 hex characters).
+    /// Write the public key. Hybrid: `ed25519+ml-dsa-65:<ed25519 hex>:<ml-dsa-65 hex>`; Ed25519: 64 hex characters.
     #[arg(long, value_name = "FILE")]
     public_key: PathBuf,
+    /// Key algorithm.
+    #[arg(long, value_enum, default_value_t = CryptoSecKeyAlgorithm::Hybrid)]
+    algorithm: CryptoSecKeyAlgorithm,
     /// Overwrite existing key files.
     #[arg(long)]
     force: bool,
@@ -371,7 +383,7 @@ struct CryptoSecKeygenArgs {
 
 #[derive(Debug, clap::Args)]
 struct CryptoSecInspectKeyArgs {
-    /// Ed25519 public key file (64 hex characters).
+    /// Ed25519 (64 hex characters) or hybrid public key file.
     #[arg(long, value_name = "FILE")]
     public_key: PathBuf,
     /// Revoked keys text file to check this key against (JSON adds `revoked`; text adds revocation status).
@@ -389,7 +401,7 @@ struct CryptoSecBundleArgs {
     /// Output report bundle archive (.tar.gz).
     #[arg(long, value_name = "FILE")]
     output: PathBuf,
-    /// Ed25519 private key file (64 hex characters) to sign the bundle.
+    /// Hybrid (Ed25519 + ML-DSA-65) or Ed25519 private key file to sign the bundle.
     #[arg(long, value_name = "FILE")]
     signing_key: Option<PathBuf>,
     /// Overwrite an existing output bundle file.
@@ -401,18 +413,21 @@ struct CryptoSecBundleArgs {
 struct CryptoSecVerifyBundleArgs {
     /// CryptoSec report bundle archive (.tar.gz) to verify.
     bundle: PathBuf,
-    /// Trusted Ed25519 public key file (64 hex characters) expected to have signed the bundle.
+    /// Trusted public key file (Ed25519 or hybrid) expected to have signed the bundle. A hybrid key only accepts hybrid signatures.
     #[arg(long, value_name = "FILE")]
     public_key: Option<PathBuf>,
-    /// Trusted keys text file (one 64-hex Ed25519 public key per line, `#` comments allowed); any key in the set may sign.
+    /// Trusted keys text file (one Ed25519 or hybrid public key per line, `#` comments allowed); any key in the set may sign.
     #[arg(long, value_name = "FILE")]
     trusted_keys: Option<PathBuf>,
-    /// Revoked keys text file (one 64-hex Ed25519 public key or `key:sha256:...` key ID per line, `#` comments allowed); signers in this list are rejected even if trusted.
+    /// Revoked keys text file (one Ed25519 public key, hybrid public key or `key:sha256:...` key ID per line, `#` comments allowed); signers in this list are rejected even if trusted. Revoking an Ed25519 key also revokes hybrid keys built on it.
     #[arg(long, value_name = "FILE")]
     revoked_keys: Option<PathBuf>,
     /// Reject unsigned bundles even without an expected public key.
     #[arg(long)]
     require_signed: bool,
+    /// Reject unsigned and Ed25519-only bundles; require a hybrid Ed25519 + ML-DSA-65 signature.
+    #[arg(long)]
+    require_post_quantum: bool,
     /// Print verification result JSON to stdout.
     #[arg(long)]
     json: bool,
@@ -2009,12 +2024,22 @@ fn map_key_file_error(error: CryptoSecError, flag: &str, path: &Path) -> CliErro
 }
 
 fn run_cryptosec_keygen(args: CryptoSecKeygenArgs) -> Result<i32, CliError> {
-    let generated = generate_keypair_files(&args.private_key, &args.public_key, args.force)?;
+    let generated = match args.algorithm {
+        CryptoSecKeyAlgorithm::Hybrid => {
+            generate_hybrid_keypair_files(&args.private_key, &args.public_key, args.force)?
+        }
+        CryptoSecKeyAlgorithm::Ed25519 => {
+            generate_keypair_files(&args.private_key, &args.public_key, args.force)?
+        }
+    };
+    let hybrid = args.algorithm == CryptoSecKeyAlgorithm::Hybrid;
     if args.json {
         println!(
             "{}",
             serde_json::to_string(&serde_json::json!({
                 "ok": true,
+                "algorithm": generated.algorithm,
+                "post_quantum": hybrid,
                 "public_key": generated.public_key,
                 "key_id": generated.key_id,
                 "private_key_path": generated.private_key_path.display().to_string(),
@@ -2023,48 +2048,101 @@ fn run_cryptosec_keygen(args: CryptoSecKeygenArgs) -> Result<i32, CliError> {
         );
         std::io::Write::flush(&mut std::io::stdout())?;
     } else {
-        eprintln!("pcara cryptosec keygen: wrote Ed25519 keypair");
+        if hybrid {
+            eprintln!(
+                "pcara cryptosec keygen: wrote hybrid Ed25519 + ML-DSA-65 keypair (post-quantum)"
+            );
+        } else {
+            eprintln!("pcara cryptosec keygen: wrote Ed25519 keypair");
+        }
         eprintln!(
             "  private key: {} (mode 0600 on Unix; keep secret)",
             generated.private_key_path.display()
         );
-        eprintln!(
-            "  public key: {} -> {}",
-            generated.public_key,
-            generated.public_key_path.display()
-        );
+        if hybrid {
+            eprintln!(
+                "  public key: {} ({} hex characters)",
+                generated.public_key_path.display(),
+                generated.public_key.len()
+            );
+        } else {
+            eprintln!(
+                "  public key: {} -> {}",
+                generated.public_key,
+                generated.public_key_path.display()
+            );
+        }
         eprintln!("  key id: {}", generated.key_id);
+        if !hybrid {
+            eprintln!(
+                "pcara cryptosec: note: Ed25519-only keys are not post-quantum; omit --algorithm for a hybrid key"
+            );
+        }
         eprintln!("pcara cryptosec: the private key signs report bundle IDs; never share it");
     }
     Ok(EXIT_OK)
 }
 
 fn run_cryptosec_inspect_key(args: CryptoSecInspectKeyArgs) -> Result<i32, CliError> {
-    let key = load_public_key_file(&args.public_key)
+    let key = load_bundle_public_key_file(&args.public_key)
         .map_err(|error| map_key_file_error(error, "--public-key", &args.public_key))?;
-    let public_key = public_key_hex(&key);
-    let key_id = public_key_id(&key);
+    let public_key = key.to_text();
+    let key_id = key.key_id();
+    let ed25519_key_id = match &key {
+        BundlePublicKey::Hybrid(hybrid) => Some(hybrid.ed25519_key_id()),
+        BundlePublicKey::Ed25519(_) => None,
+    };
     let revoked = if let Some(path) = &args.revoked_keys {
         let revoked_ids = load_revoked_keys_file(path)
             .map_err(|error| map_key_file_error(error, "--revoked-keys", path))?;
-        Some(revoked_ids.iter().any(|revoked| revoked == &key_id))
+        Some(key.is_revoked(&revoked_ids))
     } else {
         None
     };
     if args.json {
         let mut value = serde_json::json!({
             "ok": true,
+            "algorithm": key.algorithm(),
+            "post_quantum": key.is_post_quantum(),
             "public_key": public_key,
             "key_id": key_id,
             "path": args.public_key.display().to_string(),
         });
-        if let (Some(revoked), Some(object)) = (revoked, value.as_object_mut()) {
-            object.insert("revoked".to_string(), serde_json::Value::Bool(revoked));
+        if let Some(object) = value.as_object_mut() {
+            if let Some(ed25519_key_id) = &ed25519_key_id {
+                object.insert(
+                    "ed25519_key_id".to_string(),
+                    serde_json::Value::String(ed25519_key_id.clone()),
+                );
+            }
+            if let Some(revoked) = revoked {
+                object.insert("revoked".to_string(), serde_json::Value::Bool(revoked));
+            }
         }
         println!("{}", serde_json::to_string(&value)?);
     } else {
         eprintln!("pcara cryptosec inspect-key: {key_id}");
-        eprintln!("  public key: {public_key}");
+        eprintln!(
+            "  algorithm: {}{}",
+            key.algorithm(),
+            if key.is_post_quantum() {
+                " (post-quantum hybrid)"
+            } else {
+                " (not post-quantum)"
+            }
+        );
+        match &key {
+            BundlePublicKey::Ed25519(_) => eprintln!("  public key: {public_key}"),
+            BundlePublicKey::Hybrid(hybrid) => {
+                eprintln!(
+                    "  ed25519 public key: {}",
+                    pcara_cryptosec::public_key_hex(hybrid.ed25519())
+                );
+                if let Some(ed25519_key_id) = &ed25519_key_id {
+                    eprintln!("  ed25519 key id: {ed25519_key_id}");
+                }
+            }
+        }
         eprintln!("  file: {}", args.public_key.display());
         if let Some(revoked) = revoked {
             eprintln!(
@@ -2091,22 +2169,35 @@ fn run_cryptosec_bundle(args: CryptoSecBundleArgs) -> Result<i32, CliError> {
     }
     let signing_key = if let Some(path) = &args.signing_key {
         Some(
-            load_signing_key_file(path)
+            load_bundle_signing_key_file(path)
                 .map_err(|error| map_key_file_error(error, "--signing-key", path))?,
         )
     } else {
         None
     };
-    let product = build_bundle(&audit_dir, signing_key.as_ref())?;
+    let product = build_bundle_with_key(&audit_dir, signing_key.as_ref())?;
     write_bundle_file(&args.output, &product, args.force)?;
-    let signed = product.manifest.signature.is_some();
+    let algorithm = product
+        .manifest
+        .signature
+        .as_ref()
+        .map(|signature| signature.algorithm.as_str());
+    let signed = algorithm.is_some();
     eprintln!(
         "pcara cryptosec bundle: {} ({} bytes, {}) -> {}",
         product.manifest.bundle_id,
         product.archive.len(),
-        if signed { "signed ed25519" } else { "unsigned" },
+        match algorithm {
+            Some(algorithm) => format!("signed {algorithm}"),
+            None => "unsigned".to_string(),
+        },
         args.output.display()
     );
+    if algorithm.is_some_and(|algorithm| algorithm != BUNDLE_HYBRID_SIGNATURE_ALGORITHM) {
+        eprintln!(
+            "pcara cryptosec: note: Ed25519-only signature is not post-quantum; sign with a hybrid key from `pcara cryptosec keygen` to add ML-DSA-65"
+        );
+    }
     if !signed {
         eprintln!(
             "pcara cryptosec: warning: bundle is unsigned; artifact integrity is not authenticated by a signer"
@@ -2134,13 +2225,13 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
     let mut trusted_keys = Vec::new();
     if let Some(path) = &args.public_key {
         trusted_keys.push(
-            load_public_key_file(path)
+            load_bundle_public_key_file(path)
                 .map_err(|error| map_key_file_error(error, "--public-key", path))?,
         );
     }
     if let Some(path) = &args.trusted_keys {
         trusted_keys.extend(
-            load_trusted_keys_file(path)
+            load_trusted_bundle_keys_file(path)
                 .map_err(|error| map_key_file_error(error, "--trusted-keys", path))?,
         );
     }
@@ -2149,8 +2240,13 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
         revoked_key_ids = load_revoked_keys_file(path)
             .map_err(|error| map_key_file_error(error, "--revoked-keys", path))?;
     }
-    let verification =
-        verify_bundle_file_with_revocations(&bundle_path, &trusted_keys, &revoked_key_ids)?;
+    let options = BundleVerifyOptions {
+        trusted_keys,
+        revoked_key_ids,
+        require_post_quantum: args.require_post_quantum,
+    };
+    let revoked_key_ids = &options.revoked_key_ids;
+    let verification = verify_bundle_file_with_options(&bundle_path, &options)?;
     if args.require_signed && !verification.signed {
         return Err(CliError::CryptoSec(CryptoSecError::InvalidSignature(
             "bundle is unsigned (--require-signed)".to_string(),
@@ -2171,9 +2267,17 @@ fn run_cryptosec_verify_bundle(args: CryptoSecVerifyBundleArgs) -> Result<i32, C
             verification.files.len(),
             verification.files.join(", ")
         );
-        if verification.signed {
+        if verification.signed && verification.post_quantum {
             eprintln!(
-                "  signature: verified Ed25519 ({})",
+                "  signature: verified hybrid Ed25519 + ML-DSA-65, both halves (post-quantum; Ed25519 half {})",
+                verification.public_key.as_deref().unwrap_or("unknown")
+            );
+            if let Some(key_id) = &verification.signer_key_id {
+                eprintln!("  signer key id: {key_id}");
+            }
+        } else if verification.signed {
+            eprintln!(
+                "  signature: verified Ed25519 ({}; not post-quantum)",
                 verification.public_key.as_deref().unwrap_or("unknown")
             );
             if let Some(key_id) = &verification.signer_key_id {

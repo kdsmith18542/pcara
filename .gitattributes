@@ -12,3 +12,4 @@
 fixtures/** text eol=lf
 fixtures/malformed/binary.py binary
 fixtures/malformed/invalid_utf8.ts binary
+*.tar.gz binary

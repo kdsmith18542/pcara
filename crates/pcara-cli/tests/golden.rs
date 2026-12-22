@@ -1734,6 +1734,8 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     let keygen = pcara()
         .arg("cryptosec")
         .arg("keygen")
+        .arg("--algorithm")
+        .arg("ed25519")
         .arg("--private-key")
         .arg(&private_key)
         .arg("--public-key")
@@ -1768,6 +1770,8 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     let keygen_again = pcara()
         .arg("cryptosec")
         .arg("keygen")
+        .arg("--algorithm")
+        .arg("ed25519")
         .arg("--private-key")
         .arg(&private_key)
         .arg("--public-key")
@@ -1779,6 +1783,8 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     let keygen_force = pcara()
         .arg("cryptosec")
         .arg("keygen")
+        .arg("--algorithm")
+        .arg("ed25519")
         .arg("--private-key")
         .arg(&private_key)
         .arg("--public-key")
@@ -1826,7 +1832,7 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     );
     let unsigned_verification: serde_json::Value =
         serde_json::from_slice(&unsigned_json.stdout).expect("unsigned verification JSON");
-    assert_eq!(unsigned_verification["schema_version"], "1.0.0");
+    assert_eq!(unsigned_verification["schema_version"], "1.1.0");
     assert_eq!(unsigned_verification["signed"], false);
     assert_eq!(unsigned_verification["signature_verified"], false);
     assert_eq!(unsigned_verification["trusted_public_key"], false);
@@ -1995,6 +2001,8 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
     let other_keygen = pcara()
         .arg("cryptosec")
         .arg("keygen")
+        .arg("--algorithm")
+        .arg("ed25519")
         .arg("--private-key")
         .arg(&other_private)
         .arg("--public-key")
@@ -2800,6 +2808,207 @@ fn cryptosec_audit_sidecar_bundle_and_triage_commands_work_end_to_end() {
 }
 
 #[test]
+fn cryptosec_hybrid_post_quantum_signing_round_trip() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let audit_dir = temp.path().join("audit");
+    let audit = pcara()
+        .arg("cryptosec")
+        .arg("audit")
+        .arg(fixture("cryptosec-evm-basic"))
+        .arg("--slither-json")
+        .arg(fixture("cryptosec-evm-basic/slither.json"))
+        .arg("--slither-version")
+        .arg("0.11.5")
+        .arg("--output")
+        .arg(&audit_dir)
+        .arg("--force")
+        .output()
+        .expect("run cryptosec audit");
+    assert!(
+        audit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&audit.stderr)
+    );
+
+    // keygen defaults to a hybrid Ed25519 + ML-DSA-65 key.
+    let private_key = temp.path().join("hybrid.key");
+    let public_key = temp.path().join("hybrid.pub");
+    let keygen = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--private-key")
+        .arg(&private_key)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--json")
+        .output()
+        .expect("run hybrid keygen");
+    assert!(
+        keygen.status.success(),
+        "{}",
+        String::from_utf8_lossy(&keygen.stderr)
+    );
+    let generated: serde_json::Value = serde_json::from_slice(&keygen.stdout).expect("keygen JSON");
+    assert_eq!(generated["algorithm"], "ed25519+ml-dsa-65");
+    assert_eq!(generated["post_quantum"], true);
+    let private_text = fs::read_to_string(&private_key).expect("private key");
+    assert!(private_text.starts_with("ed25519+ml-dsa-65:"));
+    assert!(!String::from_utf8_lossy(&keygen.stdout).contains(private_text.trim()));
+    assert!(!String::from_utf8_lossy(&keygen.stderr).contains(private_text.trim()));
+
+    let inspect = pcara()
+        .arg("cryptosec")
+        .arg("inspect-key")
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--json")
+        .output()
+        .expect("inspect hybrid key");
+    assert!(inspect.status.success());
+    let inspected: serde_json::Value =
+        serde_json::from_slice(&inspect.stdout).expect("inspect JSON");
+    assert_eq!(inspected["algorithm"], "ed25519+ml-dsa-65");
+    assert_eq!(inspected["post_quantum"], true);
+    assert_eq!(inspected["key_id"], generated["key_id"]);
+    assert!(inspected["ed25519_key_id"]
+        .as_str()
+        .expect("ed25519 key id")
+        .starts_with("key:sha256:"));
+    assert_ne!(inspected["ed25519_key_id"], inspected["key_id"]);
+
+    let bundle_path = temp.path().join("hybrid.tar.gz");
+    let bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&bundle_path)
+        .arg("--signing-key")
+        .arg(&private_key)
+        .output()
+        .expect("hybrid bundle");
+    assert!(
+        bundle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bundle.stderr)
+    );
+    let bundle_stderr = String::from_utf8_lossy(&bundle.stderr);
+    assert!(bundle_stderr.contains("signed ed25519+ml-dsa-65"));
+    assert!(!bundle_stderr.contains("not post-quantum"));
+
+    let verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_path)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--require-post-quantum")
+        .arg("--json")
+        .output()
+        .expect("verify hybrid bundle");
+    assert!(
+        verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let verification: serde_json::Value =
+        serde_json::from_slice(&verify.stdout).expect("verification JSON");
+    assert_eq!(verification["schema_version"], "1.1.0");
+    assert_eq!(verification["post_quantum"], true);
+    assert_eq!(verification["signature_algorithm"], "ed25519+ml-dsa-65");
+    assert_eq!(verification["trusted_public_key"], true);
+    assert_eq!(verification["signer_key_id"], generated["key_id"]);
+
+    let verify_text = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_path)
+        .arg("--trusted-keys")
+        .arg(&public_key)
+        .output()
+        .expect("verify hybrid bundle text");
+    assert!(verify_text.status.success());
+    assert!(String::from_utf8_lossy(&verify_text.stderr)
+        .contains("verified hybrid Ed25519 + ML-DSA-65, both halves"));
+
+    // Revoking the hybrid key, by its public key text, rejects the bundle.
+    let revoked = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_path)
+        .arg("--public-key")
+        .arg(&public_key)
+        .arg("--revoked-keys")
+        .arg(&public_key)
+        .output()
+        .expect("verify revoked hybrid bundle");
+    assert!(!revoked.status.success());
+    assert!(String::from_utf8_lossy(&revoked.stderr).contains("revoked"));
+
+    // Ed25519-only keys still work, with a note, and fail the post-quantum flag.
+    let ed_private = temp.path().join("ed.key");
+    let ed_public = temp.path().join("ed.pub");
+    let ed_keygen = pcara()
+        .arg("cryptosec")
+        .arg("keygen")
+        .arg("--algorithm")
+        .arg("ed25519")
+        .arg("--private-key")
+        .arg(&ed_private)
+        .arg("--public-key")
+        .arg(&ed_public)
+        .output()
+        .expect("ed25519 keygen");
+    assert!(ed_keygen.status.success());
+    assert!(String::from_utf8_lossy(&ed_keygen.stderr).contains("not post-quantum"));
+    let ed_bundle = temp.path().join("ed.tar.gz");
+    let ed_build = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&ed_bundle)
+        .arg("--signing-key")
+        .arg(&ed_private)
+        .output()
+        .expect("ed25519 bundle");
+    assert!(ed_build.status.success());
+    assert!(String::from_utf8_lossy(&ed_build.stderr).contains("not post-quantum"));
+    let ed_require_pq = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&ed_bundle)
+        .arg("--public-key")
+        .arg(&ed_public)
+        .arg("--require-post-quantum")
+        .output()
+        .expect("verify ed25519 bundle with pq requirement");
+    assert!(!ed_require_pq.status.success());
+    assert!(String::from_utf8_lossy(&ed_require_pq.stderr).contains("post-quantum"));
+
+    // A bundle written by schema 1.0.0 still verifies with its key.
+    let legacy = fixture("cryptosec-bundle-legacy");
+    let legacy_verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(legacy.join("signed-ed25519-1.0.0.tar.gz"))
+        .arg("--public-key")
+        .arg(legacy.join("signer-ed25519.pub"))
+        .arg("--json")
+        .output()
+        .expect("verify legacy bundle");
+    assert!(
+        legacy_verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&legacy_verify.stderr)
+    );
+    let legacy_value: serde_json::Value =
+        serde_json::from_slice(&legacy_verify.stdout).expect("legacy JSON");
+    assert_eq!(legacy_value["schema_version"], "1.0.0");
+    assert_eq!(legacy_value["post_quantum"], false);
+}
+
+#[test]
 fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");
@@ -2831,6 +3040,8 @@ fn cryptosec_key_management_commands_report_ids_and_trusted_key_sets() {
         let output = pcara()
             .arg("cryptosec")
             .arg("keygen")
+            .arg("--algorithm")
+            .arg("ed25519")
             .arg("--private-key")
             .arg(&private_path)
             .arg("--public-key")
