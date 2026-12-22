@@ -307,7 +307,7 @@ pcara cryptosec audit path/to/rust-repo --sarif /tmp/rust-check/findings.sarif \
 Python, Go and TypeScript-only repositories are still rejected with
 "no Solidity or Rust source files found".
 
-### Projects that mix Solidity and Rust (ADR-0026, Proposed)
+### Projects that mix Solidity and Rust (ADR-0026)
 
 A bridge and its relayer, a verifier and its prover, or a rollup's contracts
 and node often share one repository. Such a repository stays `ecosystem: evm`

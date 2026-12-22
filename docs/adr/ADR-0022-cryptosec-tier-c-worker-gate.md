@@ -1,6 +1,6 @@
 # ADR-0022 — Tier-C isolated worker execution remains gated
 
-**Status:** Accepted as a gate/decision (2026-12-18) — implementation blocked on owner security/product decisions  
+**Status:** Accepted — 2026-12-22 (owner acceptance of this gate; first recorded 2026-12-18). Tier-C worker execution stays disabled: implementing it still needs an owner-approved sandbox/host-execution policy meeting the criteria below  
 **Related:** [ADR-0013](ADR-0013-cryptosec-module.md), [ADR-0010](ADR-0010-business-model.md), `docs/CONTRACTS-V1.md` §3, `docs/CRYPTOSEC-EVM.md`, `docs/CRYPTOSEC-EVM-WORKFLOW.md`, `docs/REMAINING-WORK-AUDIT.md`
 
 ## Context
