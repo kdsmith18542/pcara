@@ -104,6 +104,23 @@ class ScoringTests(unittest.TestCase):
             bench.RULES_BY_CLASS["resource-exhaustion"] = original
         self.assertEqual(targeted["issues_found_by_class_rule"], 1)
 
+    def test_targeted_findings_outside_their_class_files_are_unmatched_alarms(self) -> None:
+        original = bench.RULES_BY_CLASS["resource-exhaustion"]
+        try:
+            bench.RULES_BY_CLASS["resource-exhaustion"] = ("RUST-PANIC-001",)
+            result = bench.score(
+                self.project,
+                [
+                    finding("RUST-PANIC-001", self.project["known_issues"][0]["files"][0]),
+                    finding("RUST-PANIC-001", "src/elsewhere.rs"),
+                    finding("PQC-INV-001", "src/elsewhere.rs", "Ed25519"),
+                ],
+            )
+        finally:
+            bench.RULES_BY_CLASS["resource-exhaustion"] = original
+        self.assertEqual(result["unmatched_alarms"], 1)
+        self.assertEqual(result["unmatched"], [{"rule_id": "RUST-PANIC-001", "files": ["src/elsewhere.rs"]}])
+
     def test_inventory_matches_case_insensitively_on_pqc_findings_only(self) -> None:
         findings = [
             finding("PQC-INV-001", "Cargo.toml", "BLS signatures on BLS12-381"),

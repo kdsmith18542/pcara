@@ -31,7 +31,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -65,7 +65,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -99,7 +99,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -133,11 +133,45 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
           "ruleId": "PQC-INV-001"
+        },
+        {
+          "level": "note",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "contracts/Permit.sol"
+                },
+                "region": {
+                  "endColumn": 42,
+                  "endLine": 10,
+                  "startColumn": 16,
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "`ecrecover` is called without rejecting an `s` above secp256k1n / 2 in this function, so a second signature (r, n - s, flipped v) recovers the same signer. Reject high-s values before recovering, or use a maintained ECDSA library, unless every caller already checks."
+          },
+          "partialFingerprints": {
+            "pcaraFindingId": "finding:sha256:4b7da9c97d6c30450e4dc8d25ca2242e404e6a3369b46ea1e1315e91f2214392"
+          },
+          "properties": {
+            "category": "signature-verification",
+            "confidence": "low",
+            "graph_entities": [],
+            "severity": "low",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
+            "status": "candidate",
+            "title": "malleable-signature"
+          },
+          "ruleId": "SOL-SIG-001"
         },
         {
           "level": "note",
@@ -167,7 +201,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -201,7 +235,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -235,7 +269,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -269,7 +303,7 @@
             "confidence": "low",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "unchecked-amount-arithmetic"
           },
@@ -303,7 +337,7 @@
             "confidence": "low",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "unchecked-amount-arithmetic"
           },
@@ -337,7 +371,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "nondeterminism-in-consensus-code"
           },
@@ -371,7 +405,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "nondeterminism-in-consensus-code"
           },
@@ -405,7 +439,7 @@
             "confidence": "low",
             "graph_entities": [],
             "severity": "low",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "nondeterminism-in-consensus-code"
           },
@@ -439,7 +473,7 @@
             "confidence": "low",
             "graph_entities": [],
             "severity": "low",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "nondeterminism-in-consensus-code"
           },
@@ -473,7 +507,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "panic-on-untrusted-input"
           },
@@ -507,7 +541,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "panic-on-untrusted-input"
           },
@@ -541,7 +575,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "medium",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "panic-on-untrusted-input"
           },
@@ -575,7 +609,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -609,7 +643,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -643,7 +677,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -677,7 +711,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "quantum-vulnerable-cryptography"
           },
@@ -711,7 +745,7 @@
             "confidence": "medium",
             "graph_entities": [],
             "severity": "high",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "secret-type-derives-debug"
           },
@@ -745,7 +779,7 @@
             "confidence": "high",
             "graph_entities": [],
             "severity": "informational",
-            "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+            "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
             "title": "unsafe-code"
           },
@@ -851,6 +885,22 @@
               },
               "shortDescription": {
                 "text": "unsafe-code"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "fullDescription": {
+                "text": "`ecrecover` is called without rejecting an `s` above secp256k1n / 2 in this function, so a second signature (r, n - s, flipped v) recovers the same signer. Reject high-s values before recovering, or use a maintained ECDSA library, unless every caller already checks."
+              },
+              "id": "SOL-SIG-001",
+              "properties": {
+                "category": "signature-verification",
+                "severity": "low"
+              },
+              "shortDescription": {
+                "text": "malleable-signature"
               }
             }
           ],

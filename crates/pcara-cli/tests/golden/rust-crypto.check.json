@@ -14,7 +14,8 @@
     ],
     "manifests_checked": 3,
     "not_checked": [
-      "security rules for Solidity, Python and TypeScript (only the post-quantum inventory runs for them)",
+      "security rules for Python and TypeScript (only the post-quantum inventory runs for them)",
+      "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped",
       "data flow beyond one function; untrusted input is recognised by parameter names and types",
       "call graph: findings are not ranked by reachability",
       "macro-expanded code and cfg-gated code are read as written",
@@ -26,7 +27,10 @@
       "RUST-NONDET-001",
       "RUST-PANIC-001",
       "RUST-SECRET-001",
-      "RUST-UNSAFE-001"
+      "RUST-UNSAFE-001",
+      "SOL-ARRAYS-001",
+      "SOL-CALLDATA-001",
+      "SOL-SIG-001"
     ]
   },
   "producer": {
@@ -103,18 +107,51 @@
       "name": "unsafe-code",
       "rule_id": "RUST-UNSAFE-001",
       "summary": "Inventory of unsafe blocks, functions, impls and traits."
+    },
+    {
+      "category": "input-validation",
+      "default_severity": "medium",
+      "help": "Extra entries in the second array are silently dropped, which can change what a proposal, batch or payout does. Require equal lengths where the arrays enter the contract.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "parallel-arrays-without-length-check",
+      "rule_id": "SOL-ARRAYS-001",
+      "summary": "A loop bounded by one array parameter reads another array parameter at the same index, and the function never compares the two lengths."
+    },
+    {
+      "category": "access-control",
+      "default_severity": "high",
+      "help": "Short calldata makes the subtraction wrap and the load read zeros, so the decoded sender becomes address(0). Check msg.data.length >= N first and fall back to msg.sender.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "calldata-suffix-without-length-check",
+      "rule_id": "SOL-CALLDATA-001",
+      "summary": "Yul reads calldataload(sub(calldatasize(), N)) with no check that the call carries at least N bytes, as in ERC-2771 sender extraction."
+    },
+    {
+      "category": "signature-verification",
+      "default_severity": "medium",
+      "help": "Either way one signature has a second valid encoding, which breaks replay protection keyed on signature bytes. Accept one encoding, reject s above secp256k1n / 2, and key replay protection on a nonce or the signed hash.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "malleable-signature",
+      "rule_id": "SOL-SIG-001",
+      "summary": "A signature accepted in both the 64-byte compact and the 65-byte form, or ecrecover called with no bound on s."
     }
   ],
   "rules_version": "0.1.0",
   "schema_version": "1.0.0",
-  "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+  "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
   "summary": {
     "by_severity": {
       "high": 1,
       "info": 12,
-      "low": 2,
+      "low": 3,
       "medium": 7
     },
-    "findings": 22
+    "findings": 23
   }
 }
