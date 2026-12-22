@@ -18,6 +18,7 @@ published schemas (`schemas/`):
 | `cryptosec-dependencies.valid.json` | `cryptosec-dependencies.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |
 | `check-report.valid.json` | `check-report.schema.json` (`schema_version: 1.0.0`) |
+| `cryptosec-worker-profile.valid.json` | `cryptosec-worker-profile.schema.json` (`profile_version: 1.0.0`, ADR-0027) |
 
 Compatibility rules:
 
