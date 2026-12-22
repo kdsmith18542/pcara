@@ -83,6 +83,10 @@ jobs:
           cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
             target/ci-scan/cryptosec-report.tar.gz \
             --public-key target/ci-scan/cryptosec-signing.pub \
+            --require-signed --require-post-quantum --json > /dev/null
+          cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
+            fixtures/cryptosec-bundle-legacy/signed-ed25519-1.0.0.tar.gz \
+            --public-key fixtures/cryptosec-bundle-legacy/signer-ed25519.pub \
             --require-signed --json > /dev/null
           if cargo run --quiet --locked -p pcara-cli -- cryptosec verify-bundle \
             target/ci-scan/cryptosec-report.tar.gz \

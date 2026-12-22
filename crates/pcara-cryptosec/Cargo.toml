@@ -12,6 +12,7 @@ categories = ["development-tools"]
 
 [dependencies]
 ed25519-dalek.workspace = true
+fips204.workspace = true
 flate2.workspace = true
 getrandom.workspace = true
 hex.workspace = true
