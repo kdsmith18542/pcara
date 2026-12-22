@@ -259,6 +259,46 @@ fuel-core 5, grin 1), none of them a published bug. Most look bounded by
 means the check cannot see (one request per peer, channel capacity, protocol
 limits). Each is a short question for a reviewer rather than a bug report.
 
+### Update 2026-12-22: first data-flow check (signed data stored before verification)
+
+`RUST-UNVERIFIED-001` uses a small data-flow pass over one Cargo package
+(ADR-0024): a public function that takes signed data (a transaction, block,
+header, attestation, proof and similar) and stores it on its own state before
+any verification call, in the function or in the crate functions it calls up
+to three deep. It is mapped to data-authenticity and signature-verification.
+
+| Project | Class hits before | after | Unmatched alarms before | after |
+|---|---:|---:|---:|---:|
+| BDK wallet `wallet-3.2.0` | 0 / 1 | 1 / 1 | 0 | 1 |
+| Zebra `v7.0.0` | 3 / 15 | 3 / 15 | 2 | 4 |
+| Lighthouse `v8.2.3` | 2 / 4 | 2 / 4 | 6 | 11 |
+| OpenZeppelin Contracts, consensus specs | 3 / 6 | 3 / 6 | 0 | 0 |
+| **Total** | **8 / 26** | **9 / 26** | **8** | **16** |
+
+- **The BDK hit is the bug itself:** `apply_unconfirmed_txs` passes the
+  caller's transactions straight to `batch_insert_relevant_unconfirmed`. The
+  fix (bdk_wallet PR 660, commit `76bcc71`) adds a helper that runs the script
+  interpreter over the wallet's own inputs, and the check is quiet there and
+  in `tx_builder.rs`, because that helper reaches a verify call.
+- **The 6 Zebra and Lighthouse data-authenticity issues stay out of reach.**
+  Their data is verified somewhere, just not for the property the advisory is
+  about (a coinbase height, a block body against its header, blob data in one
+  builder path), or the storing happens in another crate. Zebra's queued
+  blocks also arrive in types named as verified (`SemanticallyVerifiedBlock`),
+  so the check is quiet there.
+- **Alarms:** 9 in the benchmark besides the BDK hit: BDK's external-signer
+  list and foreign-UTXO builder (the second sits in a file the fix changed),
+  Zebra's mempool dependency graph and RPC queue, and Lighthouse's slasher
+  queues, fork-choice `on_block`, a builder method and historic data-column
+  import, all fed data verified in their callers or in other crates.
+
+On four Rust node code bases outside the benchmark it raises 19 alarms (reth
+8, grin 6, fuel-core 4, rust-lightning 1), none a published bug. Most are
+storage or execution layers that receive data verified upstream. A function
+whose callers in the same crate all pass the data to a verification call
+first is not reported, but that removes only 2 alarms (from 21): most callers sit in
+other crates of the workspace, which the pass does not read yet.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

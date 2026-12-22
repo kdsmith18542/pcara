@@ -16,7 +16,7 @@
     "not_checked": [
       "security rules for Python and TypeScript (only the post-quantum inventory runs for them)",
       "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped",
-      "data flow beyond one function; untrusted input is recognised by parameter names and types",
+      "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions by name only (no traits, generics, macros, callers or other crates)",
       "call graph: findings are not ranked by reachability",
       "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it",
       "macro-expanded code and cfg-gated code are read as written",
@@ -30,6 +30,7 @@
       "RUST-SECRET-001",
       "RUST-UNBOUNDED-001",
       "RUST-UNSAFE-001",
+      "RUST-UNVERIFIED-001",
       "SOL-ARRAYS-001",
       "SOL-CALLDATA-001",
       "SOL-SIG-001"
@@ -120,6 +121,17 @@
       "name": "unsafe-code",
       "rule_id": "RUST-UNSAFE-001",
       "summary": "Inventory of unsafe blocks, functions, impls and traits."
+    },
+    {
+      "category": "data-authenticity",
+      "default_severity": "medium",
+      "help": "A forged value from a peer, a chain source or a user is then kept as if it were valid. Verify signatures or proofs before storing, carry the result in a verified type, or document why the source is trusted. Verification done by callers or in other crates is not seen.",
+      "languages": [
+        "rust"
+      ],
+      "name": "signed-data-stored-before-verification",
+      "rule_id": "RUST-UNVERIFIED-001",
+      "summary": "A public function takes signed data (a transaction, block, header, attestation, proof and similar) and stores it in its own state before any verification call, looking through the crate functions it calls."
     },
     {
       "category": "input-validation",

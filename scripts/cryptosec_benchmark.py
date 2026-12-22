@@ -76,7 +76,7 @@ INVENTORY_FIELDS = {"algorithm", "family", "match", "evidence_file", "evidence_t
 RULES_BY_CLASS: dict[str, tuple[str, ...]] = {
     "access-control": ("SOL-CALLDATA-001",),
     "consensus-logic": (),
-    "data-authenticity": (),
+    "data-authenticity": ("RUST-UNVERIFIED-001",),
     "denial-of-service": ("RUST-UNBOUNDED-001",),
     "error-handling": (),
     "front-running": (),
@@ -84,7 +84,7 @@ RULES_BY_CLASS: dict[str, tuple[str, ...]] = {
     "proof-verification": (),
     "proxy": (),
     "resource-exhaustion": ("RUST-UNBOUNDED-001",),
-    "signature-verification": ("SOL-SIG-001",),
+    "signature-verification": ("SOL-SIG-001", "RUST-UNVERIFIED-001"),
     "uncontrolled-recursion": (),
 }
 
