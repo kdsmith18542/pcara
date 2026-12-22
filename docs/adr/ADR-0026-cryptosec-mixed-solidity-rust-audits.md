@@ -1,6 +1,6 @@
 # ADR-0026 — One CryptoSec audit for projects that mix Solidity and Rust
 
-**Status:** Proposed — 2026-12-22  
+**Status:** Accepted — 2026-12-22 (owner acceptance)  
 **Amends:** [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) (a repository with both languages was audited for its Solidity part only)  
 **Related:** [ADR-0013](ADR-0013-cryptosec-module.md) (module boundary), [ADR-0019](ADR-0019-findings-and-first-rules.md) (`pcara check`)
 
