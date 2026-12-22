@@ -519,6 +519,16 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
                     let _ = writeln!(out);
                 }
             }
+            if let Some(worker) = &sidecars.worker_result {
+                let _ = writeln!(out, "### Worker result: attached");
+                let _ = writeln!(out);
+                for (label, value) in worker_result_rows(worker) {
+                    let _ = writeln!(out, "- {label}: `{}`", cell(&value));
+                }
+                let _ = writeln!(out);
+                let _ = writeln!(out, "{WORKER_RESULT_NOTE}");
+                let _ = writeln!(out);
+            }
         }
     }
 
@@ -764,6 +774,50 @@ pub(crate) fn review_progress(findings: &[Value]) -> (u64, u64) {
         .count() as u64;
     let total = findings.len() as u64;
     (reviewed, total.saturating_sub(reviewed))
+}
+
+const WORKER_RESULT_NOTE: &str = "The worker result is executed-worker evidence from the opt-in gVisor worker (ADR-0027): the allowed command ran with no network, read-only inputs and the profile's limits, and ended as shown. It is not a finding, it does not change the static-analysis status or findings, and it does not prove that the command ran on this exact source tree.";
+
+fn worker_result_rows(
+    worker: &crate::types::WorkerResultSidecarInfo,
+) -> Vec<(&'static str, String)> {
+    vec![
+        ("File", worker.file.clone()),
+        ("Schema version", worker.schema_version.clone()),
+        ("SHA-256", worker.sha256.clone()),
+        ("Evidence", worker.evidence_kind.clone()),
+        (
+            "Profile",
+            format!("{} ({})", worker.profile_name, worker.profile_digest),
+        ),
+        ("Command", worker.command_id.clone()),
+        (
+            "Runtime",
+            format!(
+                "gVisor runsc {} ({})",
+                worker.runtime_version, worker.platform
+            ),
+        ),
+        ("Image SHA-256", worker.image_sha256.clone()),
+        (
+            "Status",
+            match worker.exit_code {
+                Some(code) => format!("{} (exit {code})", worker.status),
+                None => worker.status.clone(),
+            },
+        ),
+        (
+            "Outputs collected",
+            format!(
+                "{} of {}",
+                worker.outputs_collected, worker.outputs_declared
+            ),
+        ),
+        (
+            "Output truncated",
+            if worker.output_truncated { "yes" } else { "no" }.to_string(),
+        ),
+    ]
 }
 
 pub(crate) fn html_escape(value: &str) -> String {
@@ -1414,6 +1468,22 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                     }
                     out.push_str("</tbody></table>\n<p class=\"muted\">Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities.</p>\n");
                 }
+            }
+            if let Some(worker) = &sidecars.worker_result {
+                out.push_str("<h3>Worker result: attached</h3>\n<table><tbody>\n");
+                for (label, value) in worker_result_rows(worker) {
+                    let _ = writeln!(
+                        out,
+                        "<tr><th>{}</th><td><code>{}</code></td></tr>",
+                        html_escape(label),
+                        html_escape(&value)
+                    );
+                }
+                let _ = writeln!(
+                    out,
+                    "</tbody></table>\n<p class=\"muted\">{}</p>",
+                    html_escape(WORKER_RESULT_NOTE)
+                );
             }
         }
     }

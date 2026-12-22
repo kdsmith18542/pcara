@@ -255,6 +255,91 @@
           "minimum": 0
         }
       }
+    },
+    "sidecar_worker_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of a validated cryptosec-worker-result sidecar attached as worker-result.json: evidence that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended. Executed-worker evidence, not a finding; it does not prove the command ran on this exact source tree.",
+      "required": [
+        "schema_version",
+        "file",
+        "sha256",
+        "evidence_kind",
+        "profile_name",
+        "profile_digest",
+        "command_id",
+        "runtime_version",
+        "platform",
+        "image_sha256",
+        "status",
+        "outputs_collected",
+        "outputs_declared",
+        "output_truncated"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "file": {
+          "const": "worker-result.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "evidence_kind": {
+          "const": "executed-worker"
+        },
+        "profile_name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "profile_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "command_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "runtime_version": {
+          "type": "string",
+          "pattern": "^release-[0-9]{8}\\.[0-9]+$"
+        },
+        "platform": {
+          "enum": [
+            "systrap",
+            "kvm"
+          ]
+        },
+        "image_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "killed",
+            "timed-out"
+          ]
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "outputs_collected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputs_declared": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "output_truncated": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "required": [
@@ -765,7 +850,7 @@
     "artifacts": {
       "type": "array",
       "minItems": 3,
-      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json).",
+      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -782,7 +867,8 @@
               "report-markdown",
               "findings-sarif",
               "dependencies-json",
-              "test-results-json"
+              "test-results-json",
+              "worker-result-json"
             ]
           },
           "file": {
@@ -799,7 +885,7 @@
     "sidecars": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional validated sidecars attached to this audit: static dependency metadata and/or externally recorded test results. Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
+      "description": "Optional validated sidecars attached to this audit: static dependency metadata, externally recorded test results and/or a worker result from the opt-in gVisor worker (ADR-0027). Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
       "minProperties": 1,
       "properties": {
         "dependencies": {
@@ -807,6 +893,9 @@
         },
         "test_results": {
           "$ref": "#/$defs/sidecar_test_results"
+        },
+        "worker_result": {
+          "$ref": "#/$defs/sidecar_worker_result"
         }
       }
     },

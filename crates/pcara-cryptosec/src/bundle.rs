@@ -29,7 +29,7 @@ use tar::{Archive, Builder, EntryType, Header};
 use crate::{
     io_error, render_html, AuditManifest, CryptoSecError, CRYPTOSEC_PRODUCT,
     DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND, TEST_RESULTS_SIDECAR_FILE,
-    TEST_RESULTS_SIDECAR_KIND,
+    TEST_RESULTS_SIDECAR_KIND, WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 
 /// Schema version written by this producer.
@@ -76,7 +76,11 @@ pub const BUNDLE_ARTIFACT_FILES: [&str; 5] = [
 ];
 
 /// Optional sidecar files a bundle also contains when the audit declares them.
-pub const BUNDLE_SIDECAR_FILES: [&str; 2] = [DEPENDENCIES_SIDECAR_FILE, TEST_RESULTS_SIDECAR_FILE];
+pub const BUNDLE_SIDECAR_FILES: [&str; 3] = [
+    DEPENDENCIES_SIDECAR_FILE,
+    TEST_RESULTS_SIDECAR_FILE,
+    WORKER_RESULT_SIDECAR_FILE,
+];
 
 const ARCHIVE_FILES: [&str; 6] = [
     "audit.json",
@@ -1132,7 +1136,11 @@ fn sign_bundle_id(
     }
 }
 
-fn canonical_bundle_files(has_dependencies: bool, has_test_results: bool) -> Vec<&'static str> {
+fn canonical_bundle_files(
+    has_dependencies: bool,
+    has_test_results: bool,
+    has_worker_result: bool,
+) -> Vec<&'static str> {
     let mut files = vec!["audit.json"];
     if has_dependencies {
         files.push(DEPENDENCIES_SIDECAR_FILE);
@@ -1145,6 +1153,9 @@ fn canonical_bundle_files(has_dependencies: bool, has_test_results: bool) -> Vec
     ]);
     if has_test_results {
         files.push(TEST_RESULTS_SIDECAR_FILE);
+    }
+    if has_worker_result {
+        files.push(WORKER_RESULT_SIDECAR_FILE);
     }
     files
 }
@@ -1179,7 +1190,12 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
         .files
         .iter()
         .any(|file| file.path == TEST_RESULTS_SIDECAR_FILE);
-    let expected_files = canonical_bundle_files(has_dependencies, has_test_results);
+    let has_worker_result = manifest
+        .files
+        .iter()
+        .any(|file| file.path == WORKER_RESULT_SIDECAR_FILE);
+    let expected_files =
+        canonical_bundle_files(has_dependencies, has_test_results, has_worker_result);
     if manifest.files.len() != expected_files.len()
         || manifest
             .files
@@ -1188,7 +1204,7 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
             .any(|(file, expected)| file.path != *expected)
     {
         return Err(bundle_error(format!(
-            "bundle files must be the canonical report artifacts [{}] (plus dependencies.json and/or test-results.json when attached) in order",
+            "bundle files must be the canonical report artifacts [{}] (plus dependencies.json, test-results.json and/or worker-result.json when attached) in order",
             BUNDLE_ARTIFACT_FILES.join(", ")
         )));
     }
@@ -1349,6 +1365,7 @@ pub fn build_bundle_with_key(
     let mut sidecar_map: BTreeMap<String, Vec<u8>> = sidecar_files.into_iter().collect();
     let dependencies_bytes = sidecar_map.remove(DEPENDENCIES_SIDECAR_FILE);
     let test_results_bytes = sidecar_map.remove(TEST_RESULTS_SIDECAR_FILE);
+    let worker_result_bytes = sidecar_map.remove(WORKER_RESULT_SIDECAR_FILE);
 
     let mut artifact_bytes: Vec<(&str, &[u8])> = Vec::new();
     artifact_bytes.push(("audit.json", audit_bytes.as_slice()));
@@ -1361,6 +1378,9 @@ pub fn build_bundle_with_key(
     artifact_bytes.push(("report.md", report_md_bytes.as_slice()));
     if let Some(bytes) = &test_results_bytes {
         artifact_bytes.push((TEST_RESULTS_SIDECAR_FILE, bytes.as_slice()));
+    }
+    if let Some(bytes) = &worker_result_bytes {
+        artifact_bytes.push((WORKER_RESULT_SIDECAR_FILE, bytes.as_slice()));
     }
     let files: Vec<BundleFile> = artifact_bytes
         .iter()
@@ -1585,6 +1605,15 @@ fn validate_bundled_audit(
                 .and_then(|sidecars| sidecars.test_results.as_ref())
                 .is_some(),
         ),
+        (
+            WORKER_RESULT_SIDECAR_KIND,
+            WORKER_RESULT_SIDECAR_FILE,
+            audit
+                .sidecars
+                .as_ref()
+                .and_then(|sidecars| sidecars.worker_result.as_ref())
+                .is_some(),
+        ),
     ];
     for (kind, file, declared) in sidecar_checks {
         let in_bundle = bundle.files.iter().any(|entry| entry.path == file);
@@ -1621,10 +1650,25 @@ fn validate_bundled_audit(
                 crate::sidecars::parse_dependencies_sidecar(bytes).map_err(|error| {
                     bundle_error(format!("bundled '{file}' is invalid: {error}"))
                 })?;
-            } else {
+            } else if kind == TEST_RESULTS_SIDECAR_KIND {
                 crate::sidecars::parse_test_results_sidecar(bytes).map_err(|error| {
                     bundle_error(format!("bundled '{file}' is invalid: {error}"))
                 })?;
+            } else {
+                let parsed =
+                    crate::sidecars::parse_worker_result_sidecar(bytes).map_err(|error| {
+                        bundle_error(format!("bundled '{file}' is invalid: {error}"))
+                    })?;
+                if audit
+                    .sidecars
+                    .as_ref()
+                    .and_then(|sidecars| sidecars.worker_result.as_ref())
+                    != Some(&parsed.info)
+                {
+                    return Err(bundle_error(format!(
+                        "bundled '{file}' does not match the sidecars.worker_result summary in audit.json"
+                    )));
+                }
             }
         }
     }

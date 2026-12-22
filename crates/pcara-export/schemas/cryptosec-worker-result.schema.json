@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-worker-result.schema.json",
+  "title": "CryptoSec Worker Result",
+  "description": "Evidence written by `pcara cryptosec worker run` (worker-result.json) for one allowed command run inside gVisor under an ADR-0027 worker profile. It records that the command ran, how it ended and digests of what it produced; it is not a finding and makes no claim about the code beyond that.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "worker_result_version",
+    "evidence_kind",
+    "profile_name",
+    "profile_digest",
+    "command_id",
+    "argv",
+    "backend",
+    "runtime_version",
+    "platform",
+    "image_sha256",
+    "dependency_sha256",
+    "repository_name",
+    "status",
+    "time_limit_seconds",
+    "wall_milliseconds",
+    "stdout",
+    "stderr",
+    "outputs",
+    "limits",
+    "network"
+  ],
+  "properties": {
+    "worker_result_version": {
+      "const": "1.0.0"
+    },
+    "evidence_kind": {
+      "const": "executed-worker"
+    },
+    "profile_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "profile_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "command_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "backend": {
+      "const": "gvisor-runsc"
+    },
+    "runtime_version": {
+      "type": "string",
+      "pattern": "^release-[0-9]{8}\\.[0-9]+$"
+    },
+    "platform": {
+      "enum": [
+        "systrap",
+        "kvm"
+      ]
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dependency_sha256": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "repository_name": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "killed",
+        "timed-out"
+      ]
+    },
+    "exit_code": {
+      "type": "integer"
+    },
+    "signal": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64
+    },
+    "time_limit_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "wall_milliseconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stdout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "bytes_seen",
+        "bytes_kept",
+        "truncated",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "const": "stdout.log"
+        },
+        "bytes_seen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes_kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "stderr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "bytes_seen",
+        "bytes_kept",
+        "truncated",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "const": "stderr.log"
+        },
+        "bytes_seen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes_kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "state"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+            "maxLength": 512
+          },
+          "state": {
+            "enum": [
+              "collected",
+              "missing",
+              "too-large",
+              "refused"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "if": {
+          "properties": {
+            "state": {
+              "const": "collected"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "bytes",
+            "sha256"
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "bytes"
+                ]
+              },
+              {
+                "required": [
+                  "sha256"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpus",
+        "memory_mb",
+        "pids",
+        "stdout_bytes",
+        "stderr_bytes",
+        "wall_seconds"
+      ],
+      "properties": {
+        "cpus": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 131072
+        },
+        "pids": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 65536
+        },
+        "stdout_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 67108864
+        },
+        "stderr_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 67108864
+        },
+        "wall_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      }
+    },
+    "network": {
+      "const": "none"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "succeeded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "exit_code"
+        ],
+        "properties": {
+          "exit_code": {
+            "const": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "exit_code"
+        ],
+        "properties": {
+          "exit_code": {
+            "not": {
+              "const": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}
