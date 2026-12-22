@@ -16,7 +16,7 @@
     "not_checked": [
       "security rules for Python and TypeScript (only the post-quantum inventory runs for them)",
       "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped",
-      "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions by name only (no traits, generics, macros, callers or other crates)",
+      "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions and callers across the Cargo workspace by name only (no traits, generics, macros, struct fields or renamed values)",
       "call graph: findings are not ranked by reachability",
       "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it",
       "macro-expanded code and cfg-gated code are read as written",

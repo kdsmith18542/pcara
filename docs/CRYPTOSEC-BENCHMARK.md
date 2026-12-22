@@ -299,6 +299,29 @@ whose callers in the same crate all pass the data to a verification call
 first is not reported, but that removes only 2 alarms (from 21): most callers sit in
 other crates of the workspace, which the pass does not read yet.
 
+### Update 2026-12-22: callers across the workspace
+
+`RUST-UNVERIFIED-001` now counts callers in every crate of the same Cargo
+workspace, not only in the storing function's crate, and a value bound from a
+verification call's result (`let checked = verify_block(raw)?;`) counts as
+verified when it is passed on. Verification inside the storing function is
+still judged with its own crate's functions.
+
+| | Before | After |
+|---|---:|---:|
+| Benchmark class hits | 9 / 26 | 9 / 26 |
+| `RUST-UNVERIFIED-001` alarms in the benchmark | 9 | 8 |
+| Unmatched alarms in the benchmark (all rules) | 16 | 15 |
+| Alarms on reth, grin, fuel-core, rust-lightning | 19 | 16 |
+
+It cuts 4 alarms of 28: Lighthouse's `weak_subjectivity_state`, reth's
+`append_block` and `insert_bal`, and one fuel-core input-spending path. The
+BDK hit stays. Most of the rest are reached through many call sites, and one
+site that the pass cannot show was verified (data renamed through a method,
+a field of a verified struct, a trait call) keeps the finding. Following
+values through method results and struct fields is the next step that would
+cut more, and it needs type information the name-based pass does not have.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

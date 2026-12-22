@@ -37,9 +37,12 @@ imports and same-file references, but no call graph or data flow
    through a generic bound) and passes it to a storing method on its own state
    (`insert`, `apply`, `push`, `commit`, `put`, `write` and similar) with no
    verification call before it in the function or in the crate functions it
-   calls. It is not reported when every call of the function in the crate
-   comes after the caller passed one of the same values to a verification
-   call. Types whose names say they were verified (`VerifiedUnminedTx`,
+   calls. It is not reported when every call of the function in its Cargo
+   workspace comes after the caller passed one of the same values to a
+   verification call, or passed a value bound from a verification call's
+   result. Call sites are read across the workspace (packages that share a
+   `workspace_manifest_path`); verification inside the storing function is
+   judged with its own crate's functions. Types whose names say they were verified (`VerifiedUnminedTx`,
    `SemanticallyVerifiedBlock`), database transactions and unsigned
    transaction outputs are not signed data. Medium severity, candidate
    confidence.
@@ -49,13 +52,14 @@ imports and same-file references, but no call graph or data flow
 - The BDK wallet advisory in the benchmark (unconfirmed transactions applied
   without verifying the wallet's own inputs) is reported at the exact call,
   and the fix commit is quiet there, because its new helper calls a verifier.
-- Verification done by callers in other crates, or by the type system beyond
-  type names, is invisible, so storage and fork-choice layers that are fed
+- Verification done through renamed values, struct fields, trait calls or
+  callers outside the workspace, or by the type system beyond type names, is
+  invisible, so storage and fork-choice layers that are fed
   verified data upstream are reported. Each finding is a question for a
   reviewer, and the benchmark doc lists them.
 - The same index can later quiet `RUST-UNBOUNDED-001` when a limit lives in a
-  helper. Reading callers across a workspace's crates is the next step that
-  would cut the remaining alarms.
+  helper. Reading callers across a workspace cut only 4 of 28 alarms; following
+  values through method results and struct fields needs type information.
 
 ## Alternatives considered
 

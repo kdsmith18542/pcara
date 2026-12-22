@@ -1,4 +1,5 @@
-//! Data flow within one Rust crate, and the first rule that uses it.
+//! Data flow within one Rust crate (and its workspace's callers), and the
+//! first rule that uses it.
 //!
 //! The analysis is deliberately small. Inside a function it follows a
 //! parameter through `let` bindings and `for` loops to the calls it reaches.
@@ -169,10 +170,10 @@ pub(crate) struct CrateSources<'s> {
 }
 
 /// Group checked Rust files by the Cargo package whose root contains them.
-pub(crate) fn group_by_crate<'s>(
+fn group_by_crate<'s>(
     snapshot: &Snapshot,
     files: &[(&'s FileRecord, &'s str)],
-) -> Vec<CrateSources<'s>> {
+) -> Vec<(String, CrateSources<'s>)> {
     let roots: Vec<String> = snapshot
         .packages
         .iter()
@@ -192,21 +193,25 @@ pub(crate) fn group_by_crate<'s>(
         groups.entry(root).or_default().push((*file, *source));
     }
     groups
-        .into_values()
-        .map(|files| CrateSources { files })
+        .into_iter()
+        .map(|(root, files)| (root, CrateSources { files }))
         .collect()
 }
 
-pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)> {
-    let trees: Vec<_> = sources
+fn parse_all(sources: &CrateSources<'_>) -> Vec<Option<tree_sitter::Tree>> {
+    sources
         .files
         .iter()
         .map(|(_, source)| parse(source, rust_language()))
-        .collect();
-    let mut index = CrateIndex {
-        functions: BTreeMap::new(),
-        call_sites: BTreeMap::new(),
-    };
+        .collect()
+}
+
+/// Index every function in `sources` by simple name with the names it calls.
+fn index_functions(
+    sources: &CrateSources<'_>,
+    trees: &[Option<tree_sitter::Tree>],
+    functions: &mut BTreeMap<String, Vec<FunctionInfo>>,
+) {
     for (file, tree) in trees.iter().enumerate() {
         let Some(tree) = tree else { continue };
         let source = sources.files[file].1;
@@ -225,8 +230,7 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
                         }
                         true
                     });
-                    index
-                        .functions
+                    functions
                         .entry(text(name, source).to_string())
                         .or_default()
                         .push(FunctionInfo { calls });
@@ -235,8 +239,16 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
             true
         });
     }
-    // Second pass: call sites, and whether each caller verified first.
-    let mut call_sites: BTreeMap<String, Vec<bool>> = BTreeMap::new();
+}
+
+/// Every call site in `sources`, and whether the caller had already passed
+/// one of the same values to a verification call (judged by `index`).
+fn collect_call_sites(
+    sources: &CrateSources<'_>,
+    trees: &[Option<tree_sitter::Tree>],
+    index: &CrateIndex,
+    call_sites: &mut BTreeMap<String, Vec<bool>>,
+) {
     for (file, tree) in trees.iter().enumerate() {
         let Some(tree) = tree else { continue };
         let source = sources.files[file].1;
@@ -248,6 +260,30 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
                 // Names a verification call has looked at so far in this caller.
                 let mut verified_names: BTreeSet<String> = BTreeSet::new();
                 walk(body, |child, _| {
+                    // `let checked = verify(x)?;` makes `checked` verified too.
+                    if child.kind() == "let_declaration" {
+                        if let (Some(pattern), Some(value)) = (
+                            child.child_by_field_name("pattern"),
+                            child.child_by_field_name("value"),
+                        ) {
+                            let mut verifies = false;
+                            walk(value, |part, _| {
+                                if part.kind() == "closure_expression" {
+                                    return false;
+                                }
+                                if part.kind() == "call_expression" {
+                                    if let Some(callee) = callee_name(part, source) {
+                                        verifies |=
+                                            index.verifies(callee, MAX_DEPTH, &mut BTreeSet::new());
+                                    }
+                                }
+                                !verifies
+                            });
+                            if verifies {
+                                verified_names.extend(bound_names(pattern, source));
+                            }
+                        }
+                    }
                     if child.kind() == "call_expression" {
                         if let Some(callee) = callee_name(child, source) {
                             let passed = call_inputs(child, source);
@@ -266,14 +302,95 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
             true
         });
     }
+}
+
+/// The crates of one Cargo workspace (or one package outside a workspace).
+pub(crate) struct Workspace<'s> {
+    pub crates: Vec<CrateSources<'s>>,
+}
+
+/// Group checked Rust files by crate, and crates by the workspace that lists them.
+pub(crate) fn group_by_workspace<'s>(
+    snapshot: &Snapshot,
+    files: &[(&'s FileRecord, &'s str)],
+) -> Vec<Workspace<'s>> {
+    let mut workspaces: BTreeMap<String, Vec<CrateSources<'s>>> = BTreeMap::new();
+    for (root, sources) in group_by_crate(snapshot, files) {
+        let key = snapshot
+            .packages
+            .iter()
+            .find(|package| package.ecosystem == "cargo" && package.root == root)
+            .map(|package| {
+                package
+                    .workspace_manifest_path
+                    .clone()
+                    .unwrap_or_else(|| package.manifest_path.clone())
+            })
+            .unwrap_or(root);
+        workspaces.entry(key).or_default().push(sources);
+    }
+    workspaces
+        .into_values()
+        .map(|crates| Workspace { crates })
+        .collect()
+}
+
+/// Run the crate rules for every crate of a workspace. Verification inside a
+/// function is judged with the crate's own functions; call sites are counted
+/// across the whole workspace, each judged with the workspace's functions.
+pub(crate) fn check_workspace<'s>(workspace: &Workspace<'s>) -> Vec<(&'s FileRecord, Hit)> {
+    let parsed: Vec<Vec<Option<tree_sitter::Tree>>> =
+        workspace.crates.iter().map(parse_all).collect();
+    let mut everything = CrateIndex {
+        functions: BTreeMap::new(),
+        call_sites: BTreeMap::new(),
+    };
+    for (sources, trees) in workspace.crates.iter().zip(&parsed) {
+        index_functions(sources, trees, &mut everything.functions);
+    }
+    let mut call_sites = BTreeMap::new();
+    for (sources, trees) in workspace.crates.iter().zip(&parsed) {
+        collect_call_sites(sources, trees, &everything, &mut call_sites);
+    }
+    let mut hits = Vec::new();
+    for (sources, trees) in workspace.crates.iter().zip(&parsed) {
+        let mut index = CrateIndex {
+            functions: BTreeMap::new(),
+            call_sites: call_sites.clone(),
+        };
+        index_functions(sources, trees, &mut index.functions);
+        hits.extend(report(sources, trees, &index));
+    }
+    hits
+}
+
+/// One crate on its own (call sites from this crate only).
+#[cfg(test)]
+pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)> {
+    let trees = parse_all(sources);
+    let mut index = CrateIndex {
+        functions: BTreeMap::new(),
+        call_sites: BTreeMap::new(),
+    };
+    index_functions(sources, &trees, &mut index.functions);
+    let mut call_sites = BTreeMap::new();
+    collect_call_sites(sources, &trees, &index, &mut call_sites);
     index.call_sites = call_sites;
+    report(sources, &trees, &index)
+}
+
+fn report<'s>(
+    sources: &CrateSources<'s>,
+    trees: &[Option<tree_sitter::Tree>],
+    index: &CrateIndex,
+) -> Vec<(&'s FileRecord, Hit)> {
     let mut hits = Vec::new();
     for (file, tree) in trees.iter().enumerate() {
         let Some(tree) = tree else { continue };
         let (record, source) = sources.files[file];
         walk(tree.root_node(), |node, _| {
             if node.kind() == "function_item" {
-                stored_before_verified(node, source, &index, &mut |hit| hits.push((record, hit)));
+                stored_before_verified(node, source, index, &mut |hit| hits.push((record, hit)));
                 return false;
             }
             true
@@ -681,5 +798,40 @@ mod tests {
         );
         // No caller in the crate: a public API, so it is reported.
         assert_eq!(run(&[("src/queue.rs", store)]).len(), 1);
+    }
+
+    #[test]
+    fn callers_in_other_crates_of_the_workspace_count() {
+        let store_records = [record("slasher/src/queue.rs")];
+        let caller_records = [record("chain/src/lib.rs")];
+        let store =
+            "impl Queue { pub fn queue(&mut self, block: Block) { self.blocks.push(block); } }";
+        let caller = "impl Chain { fn import(&mut self, block: Block) { let ok = self.verify_block(&block)?; self.slasher.queue(block); } fn verify_block(&self, block: &Block) -> bool { signature_check(block) } }";
+        let workspace = Workspace {
+            crates: vec![
+                CrateSources {
+                    files: vec![(&store_records[0], store)],
+                },
+                CrateSources {
+                    files: vec![(&caller_records[0], caller)],
+                },
+            ],
+        };
+        assert!(check_workspace(&workspace).is_empty());
+        // The same storing crate on its own has no callers in sight and is reported.
+        let alone = Workspace {
+            crates: vec![CrateSources {
+                files: vec![(&store_records[0], store)],
+            }],
+        };
+        assert_eq!(check_workspace(&alone).len(), 1);
+    }
+
+    #[test]
+    fn values_returned_by_a_verification_call_count_as_verified() {
+        let store =
+            "impl Queue { pub fn queue(&mut self, block: Block) { self.blocks.push(block); } }";
+        let caller = "impl Node { fn on_gossip(&mut self, raw: Block) { let checked = verify_block(raw)?; self.queue.queue(checked.into_inner()); } }";
+        assert!(run(&[("src/queue.rs", store), ("src/node.rs", caller)]).is_empty());
     }
 }
