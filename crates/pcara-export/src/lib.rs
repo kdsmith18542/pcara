@@ -61,6 +61,10 @@ pub const CRYPTOSEC_TEST_RESULTS_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-test-results.schema.json"
 ));
+pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-worker-profile.schema.json"
+));
 pub const CHECK_REPORT_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/check-report.schema.json"
@@ -83,6 +87,7 @@ pub const CRYPTOSEC_AUDIT_SCHEMA_FILE: &str = "cryptosec-audit.schema.json";
 pub const CRYPTOSEC_BUNDLE_SCHEMA_FILE: &str = "cryptosec-bundle.schema.json";
 pub const CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE: &str = "cryptosec-dependencies.schema.json";
 pub const CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE: &str = "cryptosec-test-results.schema.json";
+pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA_FILE: &str = "cryptosec-worker-profile.schema.json";
 pub const CHECK_REPORT_SCHEMA_FILE: &str = "check-report.schema.json";
 pub const SCHEMA_REGISTRY_FILE: &str = "registry.json";
 pub const FINDINGS_FILE: &str = "findings.json";
@@ -163,6 +168,12 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.0.0",
         file: CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE,
         content: CRYPTOSEC_TEST_RESULTS_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-worker-profile",
+        version: "1.0.0",
+        file: CRYPTOSEC_WORKER_PROFILE_SCHEMA_FILE,
+        content: CRYPTOSEC_WORKER_PROFILE_SCHEMA,
     },
     PublishedSchema {
         name: "check-report",
@@ -2040,6 +2051,8 @@ mod tests {
             }
             let version_field = if published.name == "extension-manifest" {
                 "manifest_version"
+            } else if published.name == "cryptosec-worker-profile" {
+                "profile_version"
             } else if published.name == "event" {
                 "event_schema_version"
             } else {
@@ -2144,6 +2157,11 @@ mod tests {
                 CHECK_REPORT_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/check-report.valid.json"),
                 "schema_version",
+            ),
+            (
+                CRYPTOSEC_WORKER_PROFILE_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-worker-profile.valid.json"),
+                "profile_version",
             ),
         ];
         for (schema, fixture, version_field) in fixtures {

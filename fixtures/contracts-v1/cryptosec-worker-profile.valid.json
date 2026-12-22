@@ -1,0 +1,66 @@
+{
+  "profile_version": "1.0.0",
+  "name": "rust-1.96-cargo",
+  "backend": {
+    "kind": "gvisor-runsc",
+    "runtime_version": "release-20261222.0",
+    "platform": "auto"
+  },
+  "image": {
+    "rootfs_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "format": "tar",
+    "sbom_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "license_review": {
+      "reviewer": "fixture-reviewer",
+      "date": "2026-12-22"
+    }
+  },
+  "toolchain": [
+    { "name": "rustc", "version": "1.96.0" },
+    { "name": "cargo", "version": "1.96.0" }
+  ],
+  "workload": { "uid": 65534, "gid": 65534 },
+  "inputs": {
+    "repository_mount": "/work/repo",
+    "dependencies": [
+      {
+        "name": "cargo-home",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "format": "tar",
+        "mount": "/work/deps/cargo-home"
+      }
+    ]
+  },
+  "scratch": { "mount": "/work/scratch", "size_mb": 4096 },
+  "commands": [
+    {
+      "id": "build",
+      "argv": ["cargo", "build", "--offline", "--locked", "--all-targets"],
+      "workdir": "/work/repo",
+      "timeout_seconds": 1800
+    },
+    {
+      "id": "test",
+      "argv": ["cargo", "test", "--offline", "--locked"],
+      "workdir": "/work/repo",
+      "timeout_seconds": 1800
+    }
+  ],
+  "outputs": [
+    { "path": "results/test.log", "max_bytes": 10485760 }
+  ],
+  "limits": {
+    "cpus": 4,
+    "memory_mb": 8192,
+    "pids": 4096,
+    "stdout_bytes": 4194304,
+    "stderr_bytes": 4194304,
+    "wall_seconds": 3600
+  },
+  "network": "none",
+  "env": {
+    "CARGO_HOME": "/work/deps/cargo-home",
+    "CARGO_TARGET_DIR": "/work/scratch/target",
+    "PATH": "/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin"
+  }
+}

@@ -321,6 +321,17 @@ compiler and the toolchain sections and one parse row per language. Run
 `pcara check` once on the whole repository: it applies the Solidity and the
 Rust rules, and its SARIF carries both into the audit.
 
+### Opt-in worker: profiles and plans (ADR-0027)
+
+ADR-0027 approves an opt-in, Linux-only worker that may run a project's
+toolchain inside gVisor. This release has its first part only: a versioned
+worker profile (`cryptosec-worker-profile` `1.0.0`) and a planner that turns
+one allowed command into an OCI runtime spec and `runsc` arguments.
+`pcara cryptosec worker validate-profile PROFILE [--json]` checks a profile and
+prints its digest; `pcara cryptosec worker plan PROFILE --command ID --rootfs
+DIR --repo DIR [--dependency NAME=DIR]...` prints the plan. Neither runs
+anything, and `cryptosec audit` never calls the worker.
+
 ## 3. Usage
 
 The module imports analyzer results; it does not run Slither itself. Run your

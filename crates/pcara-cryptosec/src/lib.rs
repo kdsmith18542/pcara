@@ -17,6 +17,7 @@ mod sidecars;
 mod slither;
 mod test_results;
 mod types;
+mod worker;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -81,6 +82,13 @@ pub use types::{
     SidecarTestSummary, SidecarTestTool, SidecarsInfo, TestResultsSidecarInfo, ThreatModel,
     ToolsInfo, AUDIT_SCHEMA_VERSION, AUDIT_SCHEMA_VERSION_MIXED, AUDIT_SCHEMA_VERSION_RUST,
     ECOSYSTEM_EVM, ECOSYSTEM_RUST,
+};
+pub use worker::{
+    load_worker_profile, plan_worker_command, ArchiveFormat, LicenseReview, PlanInputs,
+    ValidatedProfile, WorkerBackend, WorkerCommand, WorkerDependency, WorkerIdentity, WorkerImage,
+    WorkerInputs, WorkerLimits, WorkerOutput, WorkerPlan, WorkerPlatform, WorkerProfile,
+    WorkerScratch, WorkerTool, MAX_WORKER_PROFILE_BYTES, WORKER_BACKEND_GVISOR,
+    WORKER_PROFILE_VERSION,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -161,6 +169,8 @@ pub enum CryptoSecError {
     InvalidDependencies(String),
     #[error("invalid recorded test results: {0}")]
     InvalidTestResults(String),
+    #[error("invalid worker profile: {0}")]
+    InvalidWorkerProfile(String),
     #[error("invalid Ed25519 key: {0}")]
     InvalidKey(String),
     #[error("invalid report bundle: {0}")]

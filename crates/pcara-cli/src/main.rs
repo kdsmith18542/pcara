@@ -17,6 +17,9 @@ use pcara_cryptosec::{
     BundleVerifyOptions, CryptoSecError, GateOptions, ReviewServer,
     BUNDLE_HYBRID_SIGNATURE_ALGORITHM, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
+use pcara_cryptosec::{
+    load_worker_profile, plan_worker_command, PlanInputs, WorkerPlatform, MAX_WORKER_PROFILE_BYTES,
+};
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
     snapshot_report_markdown, snapshot_to_jsonl, validate_document, validate_export_pair,
@@ -286,6 +289,52 @@ enum CryptoSecCommand {
     Dependencies(CryptoSecDependenciesArgs),
     /// Normalize externally recorded Foundry `forge test --json` results.
     TestResults(CryptoSecTestResultsArgs),
+    /// Opt-in sandboxed worker (ADR-0027): validate profiles and plan sandbox runs.
+    Worker(CryptoSecWorkerArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecWorkerArgs {
+    #[command(subcommand)]
+    command: CryptoSecWorkerCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum CryptoSecWorkerCommand {
+    /// Validate a worker profile and print its digest. Runs nothing.
+    ValidateProfile(CryptoSecWorkerProfileArgs),
+    /// Print the OCI runtime spec and runsc arguments for one allowed command. Runs nothing.
+    Plan(CryptoSecWorkerPlanArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecWorkerProfileArgs {
+    /// Worker profile JSON (cryptosec-worker-profile 1.0.0).
+    profile: PathBuf,
+    /// Print a JSON summary instead of text.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecWorkerPlanArgs {
+    /// Worker profile JSON (cryptosec-worker-profile 1.0.0).
+    profile: PathBuf,
+    /// Allowed command id from the profile.
+    #[arg(long, value_name = "ID")]
+    command: String,
+    /// Unpacked toolchain root filesystem directory.
+    #[arg(long, value_name = "DIR")]
+    rootfs: PathBuf,
+    /// Repository directory, mounted read-only.
+    #[arg(long, value_name = "DIR")]
+    repo: PathBuf,
+    /// Unpacked dependency directory as NAME=DIR (repeatable).
+    #[arg(long, value_name = "NAME=DIR")]
+    dependency: Vec<String>,
+    /// gVisor platform to plan for (default: the profile's, with auto resolved from /dev/kvm).
+    #[arg(long, value_name = "PLATFORM")]
+    platform: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -658,7 +707,8 @@ impl CliError {
                 | CryptoSecError::InvalidKey(_)
                 | CryptoSecError::InvalidGate(_)
                 | CryptoSecError::InvalidDependencies(_)
-                | CryptoSecError::InvalidTestResults(_),
+                | CryptoSecError::InvalidTestResults(_)
+                | CryptoSecError::InvalidWorkerProfile(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1715,7 +1765,126 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Decisions(args) => run_cryptosec_decisions(args),
         CryptoSecCommand::Dependencies(args) => run_cryptosec_dependencies(args),
         CryptoSecCommand::TestResults(args) => run_cryptosec_test_results(args),
+        CryptoSecCommand::Worker(args) => match args.command {
+            CryptoSecWorkerCommand::ValidateProfile(args) => run_cryptosec_worker_validate(args),
+            CryptoSecWorkerCommand::Plan(args) => run_cryptosec_worker_plan(args),
+        },
     }
+}
+
+fn read_worker_profile(path: &Path) -> Result<pcara_cryptosec::ValidatedProfile, CliError> {
+    let metadata = std::fs::metadata(path).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot read worker profile {}: {error}",
+            path.display()
+        ))
+    })?;
+    if !metadata.is_file() {
+        return Err(CliError::Usage(format!(
+            "{} is not a worker profile file",
+            path.display()
+        )));
+    }
+    if metadata.len() > MAX_WORKER_PROFILE_BYTES as u64 {
+        return Err(CliError::Usage(format!(
+            "worker profile exceeds the maximum size of {MAX_WORKER_PROFILE_BYTES} bytes"
+        )));
+    }
+    let bytes = std::fs::read(path).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot read worker profile {}: {error}",
+            path.display()
+        ))
+    })?;
+    Ok(load_worker_profile(&bytes)?)
+}
+
+fn run_cryptosec_worker_validate(args: CryptoSecWorkerProfileArgs) -> Result<i32, CliError> {
+    let validated = read_worker_profile(&args.profile)?;
+    let profile = &validated.profile;
+    if args.json {
+        let summary = serde_json::json!({
+            "valid": true,
+            "name": profile.name,
+            "digest": validated.digest,
+            "backend": profile.backend.kind,
+            "runtime_version": profile.backend.runtime_version,
+            "image_sha256": profile.image.rootfs_sha256,
+            "commands": profile.commands.iter().map(|command| command.id.as_str()).collect::<Vec<_>>(),
+            "network": profile.network,
+        });
+        println!("{}", serde_json::to_string_pretty(&summary)?);
+    } else {
+        println!(
+            "worker profile {} is valid ({}): {} command(s), runsc {}, network {}",
+            profile.name,
+            validated.digest,
+            profile.commands.len(),
+            profile.backend.runtime_version,
+            profile.network
+        );
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_worker_plan(args: CryptoSecWorkerPlanArgs) -> Result<i32, CliError> {
+    let validated = read_worker_profile(&args.profile)?;
+    let platform = match args.platform.as_deref() {
+        Some("systrap") => WorkerPlatform::Systrap,
+        Some("kvm") => WorkerPlatform::Kvm,
+        Some(other) => {
+            return Err(CliError::Usage(format!(
+                "unknown gVisor platform {other}; use systrap or kvm"
+            )))
+        }
+        None => match validated.profile.backend.platform {
+            WorkerPlatform::Auto => {
+                if std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open("/dev/kvm")
+                    .is_ok()
+                {
+                    WorkerPlatform::Kvm
+                } else {
+                    WorkerPlatform::Systrap
+                }
+            }
+            platform => platform,
+        },
+    };
+    let resolve = |path: &Path, what: &str| {
+        let resolved = path.canonicalize().map_err(|error| {
+            CliError::Usage(format!("cannot resolve {what} {}: {error}", path.display()))
+        })?;
+        if !resolved.is_dir() {
+            return Err(CliError::Usage(format!(
+                "{what} {} is not a directory",
+                path.display()
+            )));
+        }
+        Ok(resolved)
+    };
+    let mut dependencies = std::collections::BTreeMap::new();
+    for entry in &args.dependency {
+        let (name, dir) = entry
+            .split_once('=')
+            .ok_or_else(|| CliError::Usage(format!("--dependency {entry} must be NAME=DIR")))?;
+        if dependencies
+            .insert(name.to_string(), resolve(Path::new(dir), "dependency")?)
+            .is_some()
+        {
+            return Err(CliError::Usage(format!("--dependency {name} given twice")));
+        }
+    }
+    let inputs = PlanInputs {
+        rootfs: resolve(&args.rootfs, "rootfs")?,
+        repository: resolve(&args.repo, "repository")?,
+        dependencies,
+    };
+    let plan = plan_worker_command(&validated, &args.command, &inputs, platform)?;
+    println!("{}", serde_json::to_string_pretty(&plan)?);
+    Ok(EXIT_OK)
 }
 
 fn read_cryptosec_sidecar_input(path: &Path, flag: &str) -> Result<Vec<u8>, CliError> {
