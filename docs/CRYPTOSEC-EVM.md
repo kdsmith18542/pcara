@@ -271,7 +271,7 @@ discovery, refuses `--output` equal to the scan root, and supports `--force`.
 A partial PCARA snapshot still writes honest partial artifacts and exits `4`
 unless `--allow-partial` is supplied.
 
-### Rust node and wallet projects (ADR-0025, Proposed)
+### Rust node and wallet projects (ADR-0025)
 
 A repository with no Solidity sources but with Rust sources is audited as a
 Rust project. A repository with both is audited as EVM, exactly as before.
