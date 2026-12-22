@@ -18,7 +18,9 @@ use pcara_semantic::sha256_hex;
 use serde_json::Value;
 
 use crate::dependencies::{DependencyReport, DEPENDENCIES_SCHEMA_VERSION};
-use crate::test_results::{TestResultsReport, TEST_RESULTS_SCHEMA_VERSION};
+use crate::test_results::{
+    TestResultsReport, SUPPORTED_TEST_RESULTS_VERSIONS, TEST_RESULTS_SCHEMA_VERSION,
+};
 use crate::types::{
     ArtifactRef, AuditManifest, DependencySidecarInfo, SidecarTestInput, SidecarTestSummary,
     SidecarTestTool, TestResultsSidecarInfo, WorkerResultSidecarInfo,
@@ -227,6 +229,10 @@ pub fn parse_test_results_sidecar(
             skipped: report.summary.skipped,
         },
         warning_count: report.warnings.len() as u64,
+        worker_result_sha256: report
+            .worker
+            .as_ref()
+            .map(|worker| worker.worker_result_sha256.clone()),
     };
     Ok(TestResultsSidecarProduct { info, json })
 }
@@ -330,7 +336,10 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
             "test_results",
             TEST_RESULTS_SIDECAR_KIND,
             TEST_RESULTS_SIDECAR_FILE,
-            TEST_RESULTS_SCHEMA_VERSION,
+            test_results
+                .map(|info| info.schema_version.as_str())
+                .filter(|version| SUPPORTED_TEST_RESULTS_VERSIONS.contains(version))
+                .unwrap_or(TEST_RESULTS_SCHEMA_VERSION),
             test_results.map(|info| {
                 (
                     info.file.as_str(),

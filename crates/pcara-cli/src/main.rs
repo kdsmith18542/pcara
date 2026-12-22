@@ -10,11 +10,12 @@ use pcara_cryptosec::{
     compare_audits, evaluate_gate, export_triage_decisions, generate_hybrid_keypair_files,
     generate_keypair_files, load_audit_directory, load_bundle_public_key_file,
     load_bundle_signing_key_file, load_revoked_keys_file, load_trusted_bundle_keys_file,
-    normalize_forge_test_results, parse_threat_model, parse_triage_decisions,
-    render_comparison_markdown, render_gate_text, render_html, render_markdown,
-    render_triage_decisions_json, verify_bundle_file_with_options, write_audit, write_bundle_file,
+    normalize_cargo_test_output, normalize_forge_test_results, parse_threat_model,
+    parse_triage_decisions, render_comparison_markdown, render_gate_text, render_html,
+    render_markdown, render_triage_decisions_json, test_results_from_worker,
+    verify_bundle_file_with_options, write_audit, write_bundle_file,
     write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus, BundlePublicKey,
-    BundleVerifyOptions, CryptoSecError, GateOptions, ReviewServer,
+    BundleVerifyOptions, CryptoSecError, GateOptions, ReviewServer, WorkerTestFormat,
     BUNDLE_HYBRID_SIGNATURE_ALGORITHM, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_cryptosec::{
@@ -585,10 +586,20 @@ struct CryptoSecDependenciesArgs {
 
 #[derive(Debug, clap::Args)]
 struct CryptoSecTestResultsArgs {
-    /// Externally produced Foundry `forge test --json` output file.
+    /// Recorded output file (`forge test --json`, or `cargo test` stdout with --format cargo-test),
+    /// or with --from-worker a `cryptosec worker run` output directory.
     input: PathBuf,
-    /// Forge version to record with the recorded results.
-    #[arg(long, value_name = "VERSION")]
+    /// Output format: forge-json (default) or cargo-test.
+    #[arg(long, value_name = "FORMAT", default_value = "forge-json")]
+    format: String,
+    /// Read the test output from a `cryptosec worker run` output directory (checks its digests).
+    #[arg(long)]
+    from_worker: bool,
+    /// cargo's stderr for recorded `cargo test` output, to name each test binary.
+    #[arg(long, value_name = "FILE")]
+    stderr: Option<PathBuf>,
+    /// Tool version (Forge or cargo) to record with the results.
+    #[arg(long, value_name = "VERSION", visible_alias = "tool-version")]
     forge_version: Option<String>,
     /// Write normalized test results JSON to a file instead of stdout.
     #[arg(long, value_name = "FILE")]
@@ -2795,6 +2806,34 @@ fn run_cryptosec_dependencies(args: CryptoSecDependenciesArgs) -> Result<i32, Cl
 }
 
 fn run_cryptosec_test_results(args: CryptoSecTestResultsArgs) -> Result<i32, CliError> {
+    let cargo = match args.format.as_str() {
+        "forge-json" => false,
+        "cargo-test" => true,
+        other => {
+            return Err(CliError::Usage(format!(
+                "unknown test output format {other}; use forge-json or cargo-test"
+            )))
+        }
+    };
+    if args.from_worker {
+        if args.stderr.is_some() {
+            return Err(CliError::Usage(
+                "--stderr is read from the worker directory with --from-worker".to_string(),
+            ));
+        }
+        let format = if cargo {
+            WorkerTestFormat::CargoTest
+        } else {
+            WorkerTestFormat::ForgeJson
+        };
+        let product = test_results_from_worker(&args.input, format, args.forge_version.as_deref())?;
+        return emit_test_results(&product, args.output.as_deref());
+    }
+    if args.stderr.is_some() && !cargo {
+        return Err(CliError::Usage(
+            "--stderr is only used with --format cargo-test".to_string(),
+        ));
+    }
     let input = args.input.canonicalize().map_err(|error| {
         CliError::Usage(format!(
             "cannot resolve recorded test results {}: {error}",
@@ -2828,8 +2867,28 @@ fn run_cryptosec_test_results(args: CryptoSecTestResultsArgs) -> Result<i32, Cli
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("forge-test.json");
-    let product = normalize_forge_test_results(file_name, &bytes, args.forge_version.as_deref())?;
-    if let Some(output) = &args.output {
+    let product = if cargo {
+        let stderr = match &args.stderr {
+            Some(path) => Some(read_cryptosec_sidecar_input(path, "--stderr")?),
+            None => None,
+        };
+        normalize_cargo_test_output(
+            file_name,
+            &bytes,
+            stderr.as_deref(),
+            args.forge_version.as_deref(),
+        )?
+    } else {
+        normalize_forge_test_results(file_name, &bytes, args.forge_version.as_deref())?
+    };
+    emit_test_results(&product, args.output.as_deref())
+}
+
+fn emit_test_results(
+    product: &pcara_cryptosec::TestResultsProduct,
+    output: Option<&Path>,
+) -> Result<i32, CliError> {
+    if let Some(output) = output {
         write_bytes_file(output, product.json.as_bytes())?;
         eprintln!(
             "pcara cryptosec test-results: {} suite(s), {} test(s): {} passed, {} failed, {} skipped, {} warning(s) -> {}",

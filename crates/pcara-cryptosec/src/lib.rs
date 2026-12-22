@@ -74,9 +74,11 @@ pub use sidecars::{
     WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 pub use test_results::{
-    normalize_forge_test_results, TestCaseResult, TestResultInput, TestResultSummary,
-    TestResultTool, TestResultsProduct, TestResultsReport, TestSuiteResult, FORGE_TEST_JSON_FORMAT,
-    MAX_TEST_RESULTS_BYTES, TEST_RESULTS_SCHEMA_VERSION,
+    normalize_cargo_test_output, normalize_forge_test_results, test_results_from_worker,
+    TestCaseResult, TestResultInput, TestResultSummary, TestResultTool, TestResultWorker,
+    TestResultsProduct, TestResultsReport, TestSuiteResult, WorkerTestFormat,
+    CARGO_TEST_OUTPUT_FORMAT, FORGE_TEST_JSON_FORMAT, MAX_TEST_RESULTS_BYTES,
+    SUPPORTED_TEST_RESULTS_VERSIONS, TEST_RESULTS_SCHEMA_VERSION, TEST_RESULTS_SCHEMA_VERSION_1_1,
 };
 pub use tree::{repository_tree_sha256, MAX_TREE_ENTRIES, TREE_DIGEST_VERSION};
 pub use types::{
@@ -1543,14 +1545,43 @@ pub fn build_audit_with_options(
         .as_ref()
         .and_then(|sidecars| sidecars.test_results.as_ref())
     {
-        push_unique(
-            &mut limitations,
-            "Attached recorded test results were imported from a validated cryptosec-test-results sidecar; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree.",
-        );
+        match &info.worker_result_sha256 {
+            None => push_unique(
+                &mut limitations,
+                "Attached recorded test results were imported from a validated cryptosec-test-results sidecar; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree.",
+            ),
+            Some(test_run) => {
+                push_unique(
+                    &mut limitations,
+                    "Attached test results were read from a run of the opt-in gVisor worker (ADR-0027): the tests ran there with no network, read-only inputs and the profile's limits; CryptoSec itself did not execute them.",
+                );
+                let attached = sidecars
+                    .as_ref()
+                    .and_then(|sidecars| sidecars.worker_result.as_ref());
+                match attached {
+                    None => push_unique(
+                        &mut unknowns,
+                        "Attached test results came from a worker run whose worker-result.json is not attached; attach it with --worker-result to record how the run was sandboxed and which tree it saw.".to_string(),
+                    ),
+                    Some(worker) if &worker.sha256 != test_run => push_unique(
+                        &mut unknowns,
+                        "Attached test results came from a different worker run than the attached worker result.".to_string(),
+                    ),
+                    Some(_) => {}
+                }
+            }
+        }
         if info.tool.version == "unknown" {
             push_unique(
                 &mut unknowns,
-                "Attached recorded test results do not identify the Forge version.".to_string(),
+                format!(
+                    "Attached test results do not identify the {} version.",
+                    if info.tool.name == "cargo-test" {
+                        "cargo"
+                    } else {
+                        "Forge"
+                    }
+                ),
             );
         }
         if info.warning_count > 0 {

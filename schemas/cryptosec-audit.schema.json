@@ -155,7 +155,7 @@
     "sidecar_test_results": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Summary of a validated cryptosec-test-results sidecar attached to this audit as test-results.json. Recorded external output only; CryptoSec did not execute tests or verify the output matches the current source tree.",
+      "description": "Summary of a validated cryptosec-test-results sidecar attached to this audit as test-results.json. Recorded external output, or (with worker_result_sha256) output of a command that ran inside the opt-in gVisor worker.",
       "required": [
         "schema_version",
         "file",
@@ -168,7 +168,10 @@
       ],
       "properties": {
         "schema_version": {
-          "const": "1.0.0"
+          "enum": [
+            "1.0.0",
+            "1.1.0"
+          ]
         },
         "file": {
           "const": "test-results.json"
@@ -253,6 +256,11 @@
         "warning_count": {
           "type": "integer",
           "minimum": 0
+        },
+        "worker_result_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Set when the test results were read from a gVisor worker run: SHA-256 of that run's canonical worker-result.json."
         }
       }
     },

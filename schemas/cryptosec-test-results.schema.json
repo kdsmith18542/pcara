@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-test-results.schema.json",
+  "$id": "https://pcara.dev/schemas/1.1.0/cryptosec-test-results.schema.json",
   "title": "CryptoSec Recorded Test Results",
-  "description": "Normalized recorded test results imported from an externally produced Foundry forge test --json document. CryptoSec does not execute tests or verify that recorded output matches the current source tree.",
+  "description": "Normalized recorded test results imported from an externally produced Foundry forge test --json document. CryptoSec does not execute tests or verify that recorded output matches the current source tree. Version 1.1.0 adds Rust `cargo test` output and an optional `worker` record for results taken from a run of the opt-in gVisor worker (ADR-0027); 1.0.0 documents remain valid.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -41,7 +41,10 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
     },
     "producer": {
       "$ref": "#/$defs/producer"
@@ -55,7 +58,10 @@
       ],
       "properties": {
         "name": {
-          "const": "forge"
+          "enum": [
+            "forge",
+            "cargo-test"
+          ]
         },
         "version": {
           "type": "string",
@@ -73,7 +79,10 @@
       ],
       "properties": {
         "format": {
-          "const": "forge-test-json"
+          "enum": [
+            "forge-test-json",
+            "cargo-test-output"
+          ]
         },
         "file": {
           "type": "string",
@@ -195,6 +204,113 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Present when the results were read from a `cryptosec worker run` output directory: the tests ran inside the opt-in gVisor worker.",
+      "required": [
+        "worker_result_sha256",
+        "profile_digest",
+        "command_id",
+        "repository_tree_sha256",
+        "status"
+      ],
+      "properties": {
+        "worker_result_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "profile_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "command_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "repository_tree_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "killed",
+            "timed-out"
+          ]
+        }
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tool": {
+            "properties": {
+              "name": {
+                "const": "forge"
+              }
+            }
+          },
+          "input": {
+            "properties": {
+              "format": {
+                "const": "forge-test-json"
+              }
+            }
+          }
+        },
+        "not": {
+          "required": [
+            "worker"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tool": {
+            "properties": {
+              "name": {
+                "const": "forge"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "properties": {
+              "format": {
+                "const": "forge-test-json"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "input": {
+            "properties": {
+              "format": {
+                "const": "cargo-test-output"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

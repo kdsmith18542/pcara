@@ -308,3 +308,143 @@ fn a_worker_result_without_a_tree_digest_is_refused() {
         Err(CryptoSecError::InvalidWorkerResult(_))
     ));
 }
+
+mod from_worker {
+    use super::*;
+    use pcara_cryptosec::{parse_test_results_sidecar, test_results_from_worker, WorkerTestFormat};
+
+    const STDOUT: &str = "\nrunning 2 tests\ntest wallet::sign ... ok\ntest wallet::verify ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n";
+    const STDERR: &str =
+        "     Running unittests src/lib.rs (/work/scratch/target/debug/deps/demo-0123abcd)\n";
+
+    /// A worker output directory whose logs match its worker-result.json.
+    fn worker_dir(root: &Path, stdout: &str, stderr: &str, stdout_truncated: bool) -> PathBuf {
+        let dir = root.join("worker-out");
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(dir.join("stdout.log"), stdout).expect("stdout");
+        fs::write(dir.join("stderr.log"), stderr).expect("stderr");
+        let mut value = worker_result_value();
+        for (key, text) in [("stdout", stdout), ("stderr", stderr)] {
+            value[key]["sha256"] = json!(sha256_hex(text.as_bytes()));
+            value[key]["bytes_kept"] = json!(text.len());
+            value[key]["bytes_seen"] =
+                json!(text.len() + usize::from(stdout_truncated && key == "stdout"));
+            value[key]["truncated"] = json!(stdout_truncated && key == "stdout");
+        }
+        fs::write(dir.join("worker-result.json"), bytes(&value)).expect("result");
+        dir
+    }
+
+    #[test]
+    fn cargo_test_results_from_a_worker_run_carry_its_provenance() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = worker_dir(temp.path(), STDOUT, STDERR, false);
+        let product = test_results_from_worker(&dir, WorkerTestFormat::CargoTest, Some("1.96.0"))
+            .expect("reads");
+        let report = &product.report;
+        assert_eq!(report.schema_version, "1.1.0");
+        assert_eq!(report.summary.passed, 2);
+        assert_eq!(report.suites[0].name, "demo: unittests src/lib.rs");
+        let worker = report.worker.as_ref().expect("provenance");
+        let expected = parse_worker_result_sidecar(
+            &fs::read(dir.join("worker-result.json")).expect("read"),
+            None,
+        )
+        .expect("worker result")
+        .info
+        .sha256;
+        assert_eq!(worker.worker_result_sha256, expected);
+        assert!(report.limitations[0].contains("ran inside the opt-in gVisor worker"));
+        let sidecar = parse_test_results_sidecar(product.json.as_bytes()).expect("valid sidecar");
+        assert_eq!(
+            sidecar.info.worker_result_sha256.as_deref(),
+            Some(expected.as_str())
+        );
+    }
+
+    #[test]
+    fn edited_or_truncated_worker_logs_are_refused() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = worker_dir(temp.path(), STDOUT, STDERR, false);
+        fs::write(dir.join("stdout.log"), STDOUT.replace("ok\n", "ok \n")).expect("edit");
+        let error = test_results_from_worker(&dir, WorkerTestFormat::CargoTest, None)
+            .expect_err("edited stdout refused");
+        assert!(
+            error.to_string().contains("does not match the digest"),
+            "{error}"
+        );
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = worker_dir(temp.path(), STDOUT, STDERR, true);
+        let error = test_results_from_worker(&dir, WorkerTestFormat::CargoTest, None)
+            .expect_err("truncated stdout refused");
+        assert!(error.to_string().contains("truncated"), "{error}");
+    }
+
+    #[test]
+    fn audits_check_test_results_against_the_attached_worker_result() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = worker_dir(temp.path(), STDOUT, STDERR, false);
+        let results = test_results_from_worker(&dir, WorkerTestFormat::CargoTest, Some("1.96.0"))
+            .expect("reads")
+            .json
+            .into_bytes();
+        let worker_bytes = fs::read(dir.join("worker-result.json")).expect("read");
+        let build = |worker: Option<Vec<u8>>| {
+            let root = fixture_path("cryptosec-evm-metadata");
+            let scan_result = scan(&root, &ScanConfig::default()).expect("scan");
+            build_audit_with_options(
+                &root,
+                &scan_result.snapshot,
+                scan_result.partial,
+                &[],
+                &AuditOptions {
+                    test_results_sidecar: Some(results.clone()),
+                    worker_result_sidecar: worker,
+                    ..AuditOptions::default()
+                },
+            )
+            .expect("audit builds")
+        };
+
+        let together = build(Some(worker_bytes.clone()));
+        let manifest_value: Value = serde_json::from_str(&together.manifest_json).expect("JSON");
+        assert!(schema_errors(CRYPTOSEC_AUDIT_SCHEMA, &manifest_value)
+            .expect("schema")
+            .is_empty());
+        assert!(!together
+            .manifest
+            .unknowns
+            .iter()
+            .any(|line| line.contains("worker run")));
+        assert!(together
+            .report_markdown
+            .contains("- Ran in the gVisor worker: worker result SHA-256"));
+        assert!(together.report_markdown.contains("the tests ran there"));
+
+        let alone = build(None);
+        assert!(alone
+            .manifest
+            .unknowns
+            .iter()
+            .any(|line| line.contains("is not attached")));
+
+        let mut other = worker_result_value();
+        other["command_id"] = json!("build");
+        let mismatched = build(Some(bytes(&other)));
+        assert!(mismatched
+            .manifest
+            .unknowns
+            .iter()
+            .any(|line| line.contains("different worker run")));
+
+        // Written and bundled together, both verify.
+        let out = temp.path().join("audit");
+        write_audit(&out, &together, false).expect("write");
+        load_audit_directory(&out).expect("reloads");
+        let bundle = build_bundle(&out, None).expect("bundle");
+        let path = temp.path().join("b.tar.gz");
+        fs::write(&path, &bundle.archive).expect("write bundle");
+        verify_bundle_file(&path, None).expect("verifies");
+    }
+}
