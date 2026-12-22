@@ -12,6 +12,7 @@
 //! document ([`CheckReport::report_document`]). See ADR-0019.
 
 mod bounds;
+mod flow;
 mod pqc;
 mod rust;
 mod solidity;
@@ -324,6 +325,8 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
         ..Coverage::default()
     };
     let mut hits: Vec<(&FileRecord, Hit)> = Vec::new();
+    // Checked Rust sources, kept for the crate-wide data-flow pass.
+    let mut rust_sources: Vec<(&FileRecord, String)> = Vec::new();
 
     for file in &snapshot.files {
         let manifest = is_cargo_manifest(&file.path);
@@ -390,7 +393,12 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
                 .entry(language.unwrap_or_default().to_string())
                 .or_insert(0) += 1;
             match language {
-                Some("rust") => rust::check(file, text),
+                Some("rust") => {
+                    if !bounds::is_test_helper_path(&file.path) {
+                        rust_sources.push((file, text.to_string()));
+                    }
+                    rust::check(file, text)
+                }
                 Some("solidity") => {
                     let mut file_hits = pqc::solidity_source(text);
                     file_hits.extend(solidity::check(file, text));
@@ -404,6 +412,14 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
 
     for (file, hit) in pqc::imports(snapshot) {
         hits.push((file, hit));
+    }
+
+    let borrowed: Vec<(&FileRecord, &str)> = rust_sources
+        .iter()
+        .map(|(file, text)| (*file, text.as_str()))
+        .collect();
+    for sources in flow::group_by_crate(snapshot, &borrowed) {
+        hits.extend(flow::check(&sources));
     }
 
     CheckReport {
@@ -502,7 +518,7 @@ fn not_checked() -> Vec<String> {
     vec![
         "security rules for Python and TypeScript (only the post-quantum inventory runs for them)".to_string(),
         "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped".to_string(),
-        "data flow beyond one function; untrusted input is recognised by parameter names and types".to_string(),
+        "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions by name only (no traits, generics, macros, callers or other crates)".to_string(),
         "call graph: findings are not ranked by reachability".to_string(),
         "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it".to_string(),
         "macro-expanded code and cfg-gated code are read as written".to_string(),
@@ -593,6 +609,15 @@ pub fn rules() -> Vec<RuleInfo> {
             &["rust"],
             "Inventory of unsafe blocks, functions, impls and traits.",
             "Each unsafe site needs a written safety argument and a reviewer. Keep them small and covered by tests or Miri.",
+        ),
+        rule(
+            flow::UNVERIFIED,
+            "signed-data-stored-before-verification",
+            "data-authenticity",
+            Severity::Medium,
+            &["rust"],
+            "A public function takes signed data (a transaction, block, header, attestation, proof and similar) and stores it in its own state before any verification call, looking through the crate functions it calls.",
+            "A forged value from a peer, a chain source or a user is then kept as if it were valid. Verify signatures or proofs before storing, carry the result in a verified type, or document why the source is trusted. Verification done by callers or in other crates is not seen.",
         ),
         rule(
             solidity::ARRAYS,
