@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/1.1.0/cryptosec-audit.schema.json",
+  "$id": "https://pcara.dev/schemas/1.2.0/cryptosec-audit.schema.json",
   "title": "CryptoSec Static Audit Manifest",
-  "description": "Versioned scope, compiler or toolchain, tool provenance and status manifest for the optional CryptoSec static-audit module, for EVM projects (schema_version 1.0.0 or 1.1.0) and Rust projects (1.1.0, with the rust fields). Static candidates are not a completed professional audit.",
+  "description": "Versioned scope, compiler or toolchain, tool provenance and status manifest for the optional CryptoSec static-audit module, for EVM projects (schema_version 1.0.0 or 1.1.0), Rust projects (1.1.0, with the rust fields) and EVM projects that also hold Rust sources (1.2.0, with the rust fields). Static candidates are not a completed professional audit.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -279,7 +279,8 @@
       "type": "string",
       "enum": [
         "1.0.0",
-        "1.1.0"
+        "1.1.0",
+        "1.2.0"
       ]
     },
     "audit_id": {
@@ -872,26 +873,65 @@
         }
       },
       "else": {
-        "properties": {
-          "project": {
-            "not": {
+        "if": {
+          "properties": {
+            "schema_version": {
+              "const": "1.2.0"
+            }
+          },
+          "required": [
+            "schema_version"
+          ]
+        },
+        "then": {
+          "properties": {
+            "project": {
               "required": [
                 "rust"
               ]
-            }
-          },
-          "scope": {
-            "not": {
+            },
+            "scope": {
               "required": [
                 "rust_file_count"
-              ]
-            }
-          },
-          "coverage": {
-            "not": {
+              ],
+              "properties": {
+                "rust_file_count": {
+                  "minimum": 1
+                },
+                "solidity_file_count": {
+                  "minimum": 1
+                }
+              }
+            },
+            "coverage": {
               "required": [
                 "rust_files"
               ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "project": {
+              "not": {
+                "required": [
+                  "rust"
+                ]
+              }
+            },
+            "scope": {
+              "not": {
+                "required": [
+                  "rust_file_count"
+                ]
+              }
+            },
+            "coverage": {
+              "not": {
+                "required": [
+                  "rust_files"
+                ]
+              }
             }
           }
         }

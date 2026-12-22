@@ -10,8 +10,8 @@
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.1.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`
 
 ## 1. Modular boundary
 
@@ -274,7 +274,8 @@ unless `--allow-partial` is supplied.
 ### Rust node and wallet projects (ADR-0025)
 
 A repository with no Solidity sources but with Rust sources is audited as a
-Rust project. A repository with both is audited as EVM, exactly as before.
+Rust project. A repository with both is audited as EVM with its Rust part
+added (next section).
 
 - **Classification.** `project.ecosystem` is `rust`, `frameworks` is
   `["cargo"]`, and `project.rust` records the toolchain channel from the root
@@ -305,6 +306,20 @@ pcara cryptosec audit path/to/rust-repo --sarif /tmp/rust-check/findings.sarif \
 
 Python, Go and TypeScript-only repositories are still rejected with
 "no Solidity or Rust source files found".
+
+### Projects that mix Solidity and Rust (ADR-0026, Proposed)
+
+A bridge and its relayer, a verifier and its prover, or a rollup's contracts
+and node often share one repository. Such a repository stays `ecosystem: evm`
+and the audit adds its Rust part: `.rs` source and test files in `scope`, Cargo
+and toolchain files in the configuration list, `cargo` in `frameworks`,
+`project.rust` (toolchain and packages), `scope.rust_file_count` and
+`coverage.rust_files`, in a `cryptosec-audit` `1.2.0` manifest. Solidity-only
+audits stay on `1.0.0` and Rust-only audits on `1.1.0`, unchanged. A partial
+parse in either language marks the audit partial, and the report shows the
+compiler and the toolchain sections and one parse row per language. Run
+`pcara check` once on the whole repository: it applies the Solidity and the
+Rust rules, and its SARIF carries both into the audit.
 
 ## 3. Usage
 

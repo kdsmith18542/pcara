@@ -79,7 +79,8 @@ pub use types::{
     CoverageInfo, DependencySidecarInfo, FileCounts, FindingsSummary, ProducerInfo, ProjectInfo,
     RepositoryInfo, RustPackageInfo, RustProjectInfo, ScopeFile, ScopeInfo, SidecarTestInput,
     SidecarTestSummary, SidecarTestTool, SidecarsInfo, TestResultsSidecarInfo, ThreatModel,
-    ToolsInfo, AUDIT_SCHEMA_VERSION, AUDIT_SCHEMA_VERSION_RUST, ECOSYSTEM_EVM, ECOSYSTEM_RUST,
+    ToolsInfo, AUDIT_SCHEMA_VERSION, AUDIT_SCHEMA_VERSION_MIXED, AUDIT_SCHEMA_VERSION_RUST,
+    ECOSYSTEM_EVM, ECOSYSTEM_RUST,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -1256,13 +1257,14 @@ pub fn build_audit_with_options(
     }
 
     let is_rust = classification.project.is_rust();
-    let audited_extension = if is_rust { ".rs" } else { ".sol" };
+    let has_rust = classification.project.has_rust();
+    let has_solidity = classification.project.has_solidity();
+    let is_mixed = classification.project.is_mixed();
     for snapshot_diagnostic in &snapshot.diagnostics {
-        let is_solidity = snapshot_diagnostic
-            .path
-            .as_deref()
-            .is_some_and(|path| path.ends_with(audited_extension));
-        if is_solidity || snapshot_diagnostic.code.starts_with("parse.") {
+        let is_audited = snapshot_diagnostic.path.as_deref().is_some_and(|path| {
+            (has_solidity && path.ends_with(".sol")) || (has_rust && path.ends_with(".rs"))
+        });
+        if is_audited || snapshot_diagnostic.code.starts_with("parse.") {
             diagnostics.push(AuditDiagnostic {
                 severity: snapshot_diagnostic.severity.as_str().to_string(),
                 code: snapshot_diagnostic.code.clone(),
@@ -1314,8 +1316,10 @@ pub fn build_audit_with_options(
     });
 
     let scope = classification.scope;
-    // Parse-status counts of the audited language's files (Solidity or Rust).
-    let (parsed_solidity, partial_solidity, failed_solidity) = project::parse_status_counts(&scope);
+    // Parse-status counts per audited language.
+    let (parsed_solidity, partial_solidity, failed_solidity) =
+        project::parse_status_counts(&scope, ".sol");
+    let (parsed_rust, partial_rust, failed_rust) = project::parse_status_counts(&scope, ".rs");
     let static_analysis_supplied = !analyzers.is_empty();
     let has_import_warning = diagnostics
         .iter()
@@ -1325,6 +1329,8 @@ pub fn build_audit_with_options(
     } else if snapshot_partial_effective
         || partial_solidity > 0
         || failed_solidity > 0
+        || partial_rust > 0
+        || failed_rust > 0
         || has_import_warning
     {
         AuditStatus::StaticAnalysisPartial
@@ -1382,15 +1388,15 @@ pub fn build_audit_with_options(
         snapshot_completeness: snapshot.inventory.completeness.as_str().to_string(),
         snapshot_partial: snapshot_partial_effective,
         solidity_files_total: scope.solidity_file_count,
-        solidity_files_parsed: if is_rust { 0 } else { parsed_solidity },
-        solidity_files_partial: if is_rust { 0 } else { partial_solidity },
-        solidity_files_failed: if is_rust { 0 } else { failed_solidity },
+        solidity_files_parsed: parsed_solidity,
+        solidity_files_partial: partial_solidity,
+        solidity_files_failed: failed_solidity,
         static_analysis_supplied,
         rust_files: scope.rust_file_count.map(|total| FileCounts {
             total,
-            parsed: parsed_solidity,
-            partial: partial_solidity,
-            failed: failed_solidity,
+            parsed: parsed_rust,
+            partial: partial_rust,
+            failed: failed_rust,
         }),
     };
 
@@ -1406,7 +1412,12 @@ pub fn build_audit_with_options(
         &mut limitations,
         "This static-audit module did not execute project build scripts, tests, fuzzing, symbolic execution, fork/private-chain simulation, or exploit reproduction.",
     );
-    if !static_analysis_supplied && is_rust {
+    if !static_analysis_supplied && is_mixed {
+        push_unique(
+            &mut limitations,
+            "No static analyzer results were supplied; run `pcara check` (Rust and Solidity rules) and a pinned Solidity analyzer such as Slither, and import their output, before treating this as a static audit.",
+        );
+    } else if !static_analysis_supplied && is_rust {
         push_unique(
             &mut limitations,
             "No static analyzer results were supplied; run `pcara check` (or another pinned analyzer) and import its findings.sarif before treating this as a static audit.",
@@ -1434,18 +1445,24 @@ pub fn build_audit_with_options(
             );
         }
     }
-    if classification.project.frameworks.is_empty() && is_rust {
+    let frameworks = &classification.project.frameworks;
+    if has_rust && !frameworks.iter().any(|framework| framework == "cargo") {
         push_unique(
             &mut limitations,
             "No Cargo manifest was detected; package and build configuration is unknown.",
         );
-    } else if classification.project.frameworks.is_empty() {
+    }
+    if has_solidity
+        && !frameworks
+            .iter()
+            .any(|framework| framework == "foundry" || framework == "hardhat")
+    {
         push_unique(
             &mut limitations,
             "No Foundry or Hardhat project configuration was detected; compiler and build configuration versions are unknown.",
         );
     }
-    if is_rust {
+    if has_rust {
         push_unique(
             &mut limitations,
             "Rust audit scope is source inspection only: Cargo features, build scripts, procedural macros and dependency source are not resolved or executed.",
@@ -1520,7 +1537,7 @@ pub fn build_audit_with_options(
         );
     }
     let compiler = &classification.project.compiler;
-    if is_rust {
+    if has_rust {
         let toolchain_known = classification
             .project
             .rust
@@ -1532,7 +1549,9 @@ pub fn build_audit_with_options(
                 "Rust toolchain could not be statically determined; no rust-toolchain file pins it.",
             );
         }
-    } else if compiler.foundry_solc.is_none()
+    }
+    if has_solidity
+        && compiler.foundry_solc.is_none()
         && compiler.hardhat_solc_versions.is_empty()
         && compiler.pragma_versions.is_empty()
     {
@@ -1550,7 +1569,9 @@ pub fn build_audit_with_options(
         None => {
             push_unique(
                 &mut unknowns,
-                if is_rust {
+                if is_mixed {
+                    "No project-specific threat model was supplied; static findings use generic EVM detector and Rust rule semantics only."
+                } else if is_rust {
                     "No project-specific threat model was supplied; static findings use generic Rust rule semantics only."
                 } else {
                     "No project-specific threat model was supplied; static findings use generic EVM detector semantics only."
@@ -1570,7 +1591,9 @@ pub fn build_audit_with_options(
     };
 
     let manifest = AuditManifest {
-        schema_version: if is_rust {
+        schema_version: if is_mixed {
+            AUDIT_SCHEMA_VERSION_MIXED
+        } else if is_rust {
             AUDIT_SCHEMA_VERSION_RUST
         } else {
             AUDIT_SCHEMA_VERSION

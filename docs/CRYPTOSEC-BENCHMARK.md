@@ -340,6 +340,31 @@ only in part, which the audit reports rather than hides. The consensus specs
 (Python) are still rejected with "no Solidity or Rust source files found".
 Detection is unchanged at 9 of 26 class hits.
 
+### Update 2026-12-22: projects that mix Solidity and Rust (ADR-0026)
+
+None of the corpus projects mixes the two languages, so the check ran on four
+public repositories that do, pinned by tag and commit, with `pcara check`
+then `pcara cryptosec audit --sarif` (release build):
+
+| Project | Pin | Before | After | Rust files added | Packages | Toolchain | Findings |
+|---|---|---|---|---:|---:|---|---:|
+| risc0-ethereum | `v3.2.0` `bc57ee1b` | `1.0.0` evm, 33 Solidity | `1.2.0` evm + Rust | 34 | 11 | 1.97.1 | 20 / 20 |
+| sp1-contracts | `v6.1.1` `d3629729` | `1.0.0` evm, 90 Solidity | `1.2.0` evm + Rust | 1 | 1 | not pinned | 0 / 0 |
+| op-succinct | `v5.0.0` `bc3de311` | `1.0.0` evm, 24 Solidity | `1.2.0` evm + Rust | 120 | 18 | nightly-2026-05-15 | 50 / 50 |
+| hyperlane-monorepo | `agents-v4.0.0` `229da1a1` | `1.0.0` evm, 355 Solidity | `1.2.0` evm + Rust | 988 | 59 | not pinned at the root | 1,082 / 1,082 |
+
+Findings on Rust files already came through the SARIF import before this
+change (all of risc0-ethereum's 20 are Rust); what was missing was the Rust
+part of the scope, coverage, configuration and report. The findings counts are
+the same before and after. Hyperlane's status is partial both before and after,
+from snapshot diagnostics outside the audited files.
+
+On four of the owner's own repositories, none of which mixes the languages,
+`audit.json` and `report.md` are byte-for-byte identical before and after:
+Resurgence-Protocol (`c795309`, Solidity), CanvasContracts (`9d1207c`), BaaLS
+(`97cffcf`) and chrononode (`af3c704`) (Rust). Benchmark detection is unchanged
+at 9 of 26 class hits.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

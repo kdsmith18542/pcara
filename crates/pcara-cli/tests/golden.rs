@@ -1494,6 +1494,111 @@ fn cryptosec_audits_a_rust_project_from_pcara_check_sarif() {
 }
 
 #[test]
+fn cryptosec_audits_a_project_mixing_solidity_and_rust() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let check_dir = temp.path().join("check");
+    let check = run_check("cryptosec-mixed-basic", &check_dir, &[]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let check_findings = read_json(&check_dir.join("findings.json"));
+    let audit = |output: &Path| {
+        pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(fixture("cryptosec-mixed-basic"))
+            .arg("--output")
+            .arg(output)
+            .arg("--sarif")
+            .arg(check_dir.join("findings.sarif"))
+            .arg("--force")
+            .output()
+            .expect("run mixed audit")
+    };
+    let audit_dir = temp.path().join("audit");
+    let first = audit(&audit_dir);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let manifest = read_json(&audit_dir.join("audit.json"));
+    let errors = pcara_export::schema_errors(pcara_export::CRYPTOSEC_AUDIT_SCHEMA, &manifest)
+        .expect("audit schema compiles");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(manifest["schema_version"], "1.2.0");
+    assert_eq!(manifest["project"]["ecosystem"], "evm");
+    assert_eq!(
+        manifest["project"]["frameworks"],
+        serde_json::json!(["cargo", "foundry"])
+    );
+    // Both languages' configuration is recorded.
+    assert_eq!(manifest["project"]["compiler"]["foundry_solc"], "0.8.24");
+    assert_eq!(manifest["project"]["rust"]["toolchain"], "1.90.0");
+    assert_eq!(
+        manifest["project"]["rust"]["packages"][0]["name"],
+        "bridge-relayer"
+    );
+    assert_eq!(manifest["scope"]["solidity_file_count"], 2);
+    assert_eq!(manifest["scope"]["rust_file_count"], 2);
+    let paths = |key: &str| -> Vec<String> {
+        manifest["scope"][key]
+            .as_array()
+            .expect("scope files")
+            .iter()
+            .filter_map(|file| file["path"].as_str().map(str::to_string))
+            .collect()
+    };
+    assert_eq!(
+        paths("source_files"),
+        ["relayer/src/lib.rs", "src/Bridge.sol"]
+    );
+    assert_eq!(
+        paths("test_files"),
+        ["relayer/tests/relay.rs", "test/Bridge.t.sol"]
+    );
+    assert_eq!(
+        paths("config_files"),
+        ["foundry.toml", "relayer/Cargo.toml", "rust-toolchain.toml"]
+    );
+    assert_eq!(manifest["coverage"]["solidity_files_parsed"], 2);
+    assert_eq!(manifest["coverage"]["rust_files"]["parsed"], 2);
+    assert_eq!(manifest["status"], "static-analysis-imported");
+
+    // Findings from both languages arrive.
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let findings = findings.as_array().expect("findings array");
+    assert_eq!(
+        findings.len(),
+        check_findings.as_array().map(Vec::len).unwrap_or(0)
+    );
+    let rules: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding["rule_id"].as_str())
+        .collect();
+    assert!(rules.contains(&"SOL-SIG-001"), "{rules:?}");
+    assert!(rules.contains(&"RUST-UNVERIFIED-001"), "{rules:?}");
+    assert!(rules.contains(&"PQC-INV-001"), "{rules:?}");
+
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("report");
+    assert!(report.contains("# CryptoSec EVM and Rust static audit"));
+    assert!(report.contains("## Compiler configuration (static inspection)"));
+    assert!(report.contains("## Toolchain and packages (static inspection)"));
+    assert!(report.contains("| Total Solidity and Rust files | 4 |"));
+    assert!(report.contains("| Solidity files parsed / partial / failed | 2 / 0 / 0 |"));
+    assert!(report.contains("| Rust files parsed / partial / failed | 2 / 0 / 0 |"));
+
+    let again_dir = temp.path().join("again");
+    assert!(audit(&again_dir).status.success());
+    assert_eq!(
+        fs::read(audit_dir.join("audit.json")).expect("audit"),
+        fs::read(again_dir.join("audit.json")).expect("audit again")
+    );
+}
+
+#[test]
 fn cryptosec_triage_and_threat_model_commands_preserve_provenance_and_are_idempotent() {
     let temp = tempfile::tempdir().expect("temp dir");
     let fixture_root = fixture("cryptosec-evm-basic");

@@ -142,7 +142,7 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
     },
     PublishedSchema {
         name: "cryptosec-audit",
-        version: "1.1.0",
+        version: "1.2.0",
         file: CRYPTOSEC_AUDIT_SCHEMA_FILE,
         content: CRYPTOSEC_AUDIT_SCHEMA,
     },
@@ -2052,8 +2052,9 @@ mod tests {
             };
             let field = &schema["properties"][version_field];
             if published.name == "cryptosec-audit" {
-                // The audit schema accepts 1.0.0 (EVM manifests, unchanged)
-                // and 1.1.0 (Rust manifests); the newest is the published one.
+                // The audit schema accepts 1.0.0 (EVM manifests, unchanged),
+                // 1.1.0 (Rust manifests) and 1.2.0 (EVM manifests that also
+                // cover Rust); the newest is the published one.
                 let versions = field["enum"].as_array().expect("audit versions enum");
                 assert_eq!(versions.last(), Some(&Value::from(expected)));
                 assert!(versions.contains(&Value::from("1.0.0")));
@@ -2117,6 +2118,11 @@ mod tests {
             (
                 CRYPTOSEC_AUDIT_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/cryptosec-audit-rust.valid.json"),
+                "schema_version",
+            ),
+            (
+                CRYPTOSEC_AUDIT_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-audit-mixed.valid.json"),
                 "schema_version",
             ),
             (
@@ -2196,7 +2202,39 @@ mod tests {
 
         let mut evm_with_rust = evm;
         evm_with_rust["project"]["rust"] = rust["project"]["rust"].clone();
-        assert!(rejected(&evm_with_rust), "EVM audits carry no Rust block");
+        assert!(
+            rejected(&evm_with_rust),
+            "EVM audits before 1.2.0 carry no Rust block"
+        );
+
+        // An EVM project that also holds Rust (ADR-0026) declares 1.2.0 and
+        // carries every Rust field.
+        let mixed: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/contracts-v1/cryptosec-audit-mixed.valid.json"
+        ))
+        .expect("mixed fixture");
+        assert!(!rejected(&mixed));
+        let mut mixed_as_rust_version = mixed.clone();
+        mixed_as_rust_version["schema_version"] = Value::String("1.1.0".to_string());
+        assert!(
+            rejected(&mixed_as_rust_version),
+            "a mixed audit must declare 1.2.0"
+        );
+        let mut mixed_without_counts = mixed.clone();
+        mixed_without_counts["coverage"]
+            .as_object_mut()
+            .expect("coverage")
+            .remove("rust_files");
+        assert!(
+            rejected(&mixed_without_counts),
+            "mixed coverage needs Rust counts"
+        );
+        let mut mixed_without_solidity = mixed;
+        mixed_without_solidity["scope"]["solidity_file_count"] = Value::from(0);
+        assert!(
+            rejected(&mixed_without_solidity),
+            "a mixed audit has Solidity files"
+        );
     }
 
     #[test]

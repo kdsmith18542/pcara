@@ -36,24 +36,32 @@ fn status_explanation(status: AuditStatus, language: &str) -> String {
     }
 }
 
-/// Total files of the audited language (Solidity, or Rust for Rust projects).
+/// Total files of the audited languages (Solidity, Rust, or both).
 fn audited_file_total(manifest: &AuditManifest) -> u64 {
-    manifest
-        .scope
-        .rust_file_count
-        .unwrap_or(manifest.scope.solidity_file_count)
+    manifest.scope.solidity_file_count + manifest.scope.rust_file_count.unwrap_or(0)
 }
 
-/// Parsed / partial / failed counts of the audited language's files.
-fn audited_parse_counts(manifest: &AuditManifest) -> (u64, u64, u64) {
-    match &manifest.coverage.rust_files {
-        Some(counts) => (counts.parsed, counts.partial, counts.failed),
-        None => (
-            manifest.coverage.solidity_files_parsed,
-            manifest.coverage.solidity_files_partial,
-            manifest.coverage.solidity_files_failed,
-        ),
+/// One "parsed / partial / failed" row per audited language.
+fn parse_count_rows(manifest: &AuditManifest) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    if manifest.project.has_solidity() {
+        rows.push((
+            "Solidity files parsed / partial / failed".to_string(),
+            format!(
+                "{} / {} / {}",
+                manifest.coverage.solidity_files_parsed,
+                manifest.coverage.solidity_files_partial,
+                manifest.coverage.solidity_files_failed
+            ),
+        ));
     }
+    if let Some(counts) = &manifest.coverage.rust_files {
+        rows.push((
+            "Rust files parsed / partial / failed".to_string(),
+            format!("{} / {} / {}", counts.parsed, counts.partial, counts.failed),
+        ));
+    }
+    rows
 }
 
 fn rust_packages(manifest: &AuditManifest) -> Vec<String> {
@@ -188,7 +196,7 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     let _ = writeln!(out, "| Ecosystem | `{}` |", manifest.project.ecosystem);
     let _ = writeln!(out);
 
-    if manifest.project.is_rust() {
+    if manifest.project.has_rust() {
         let _ = writeln!(out, "## Toolchain and packages (static inspection)");
         let _ = writeln!(out);
         let _ = writeln!(out, "- Rust toolchain: `{}`", rust_toolchain(manifest));
@@ -215,7 +223,8 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
             "Toolchain and package values are read statically from the repository; Cargo and build scripts are not run."
         );
         let _ = writeln!(out);
-    } else {
+    }
+    if manifest.project.has_solidity() {
         let _ = writeln!(out, "## Compiler configuration (static inspection)");
         let _ = writeln!(out);
         let _ = writeln!(
@@ -325,11 +334,9 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
         "| Snapshot files / analysed | {} / {} |",
         manifest.coverage.snapshot_file_count, manifest.coverage.snapshot_analyzed_file_count
     );
-    let (parsed, partial, failed) = audited_parse_counts(manifest);
-    let _ = writeln!(
-        out,
-        "| {language} files parsed / partial / failed | {parsed} / {partial} / {failed} |"
-    );
+    for (label, value) in parse_count_rows(manifest) {
+        let _ = writeln!(out, "| {label} | {value} |");
+    }
     let _ = writeln!(
         out,
         "| Static analyzer results supplied | {} |",
@@ -1029,6 +1036,7 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     let _ = writeln!(out, "<title>CryptoSec static audit — {root}</title>");
     let _ = writeln!(out, "<style>{HTML_STYLE}</style>\n</head>\n<body>\n<main>");
     let language = manifest.project.language_label();
+    let files_label = format!("{language} files");
     let _ = writeln!(
         out,
         "<h1>CryptoSec {} static audit — <code>{root}</code></h1>",
@@ -1057,11 +1065,7 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
             manifest.findings_summary.validated_count.to_string(),
         ),
         (
-            if manifest.project.is_rust() {
-                "Rust files"
-            } else {
-                "Solidity files"
-            },
+            files_label.as_str(),
             audited_file_total(manifest).to_string(),
         ),
         (
@@ -1141,7 +1145,7 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     }
     out.push_str("</tbody></table></div>\n");
 
-    if manifest.project.is_rust() {
+    if manifest.project.has_rust() {
         out.push_str("<h2>Toolchain and packages (static inspection)</h2>\n<div class=\"card\">\n");
         let _ = writeln!(
             out,
@@ -1159,7 +1163,8 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
             html_list(&manifest.project.config_files)
         );
         out.push_str("<p class=\"muted\">Toolchain and package values are read statically from the repository; Cargo and build scripts are not run.</p>\n</div>\n");
-    } else {
+    }
+    if manifest.project.has_solidity() {
         out.push_str("<h2>Compiler configuration (static inspection)</h2>\n<div class=\"card\">\n");
         let _ = writeln!(
             out,
@@ -1415,38 +1420,34 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     out.push_str("</div>\n");
 
     out.push_str("<h2>Coverage</h2>\n<div class=\"card\"><table><tbody>\n");
-    let parsed_label = format!("{language} files parsed / partial / failed");
-    let coverage_rows = [
+    let mut coverage_rows = vec![
         (
-            "PCARA snapshot completeness",
+            "PCARA snapshot completeness".to_string(),
             manifest.coverage.snapshot_completeness.clone(),
         ),
         (
-            "Snapshot files / analysed",
+            "Snapshot files / analysed".to_string(),
             format!(
                 "{} / {}",
                 manifest.coverage.snapshot_file_count,
                 manifest.coverage.snapshot_analyzed_file_count
             ),
         ),
-        (parsed_label.as_str(), {
-            let (parsed, partial, failed) = audited_parse_counts(manifest);
-            format!("{parsed} / {partial} / {failed}")
-        }),
-        (
-            "Static analyzer results supplied",
-            if manifest.coverage.static_analysis_supplied {
-                "yes".to_string()
-            } else {
-                "no".to_string()
-            },
-        ),
     ];
+    coverage_rows.extend(parse_count_rows(manifest));
+    coverage_rows.push((
+        "Static analyzer results supplied".to_string(),
+        if manifest.coverage.static_analysis_supplied {
+            "yes".to_string()
+        } else {
+            "no".to_string()
+        },
+    ));
     for (label, value) in coverage_rows {
         let _ = writeln!(
             out,
             "<tr><th>{}</th><td>{}</td></tr>",
-            html_escape(label),
+            html_escape(&label),
             html_escape(&value)
         );
     }

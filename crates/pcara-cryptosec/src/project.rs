@@ -407,6 +407,31 @@ pub(crate) fn classify_project(
         ));
     }
 
+    let solidity_file_count = (source_files.len() + test_files.len()) as u64;
+    let mut config_files: Vec<ScopeFile> = config_files;
+    let mut config_paths = config_paths;
+    // An EVM project that also holds Rust (a relayer, node or prover next to
+    // the contracts) is audited for both languages (ADR-0026).
+    let mut rust_file_count = None;
+    let mut rust_info = None;
+    if let Some(rust) = collect_rust(canonical_root, snapshot, &mut diagnostics) {
+        rust_file_count = Some(rust.file_count());
+        if rust.has_cargo_manifest {
+            frameworks.insert("cargo".to_string());
+        }
+        source_files.extend(rust.source_files);
+        test_files.extend(rust.test_files);
+        config_files.extend(rust.config_files);
+        config_paths.extend(rust.config_paths);
+        source_files.sort_by(|left, right| left.path.cmp(&right.path));
+        test_files.sort_by(|left, right| left.path.cmp(&right.path));
+        config_files.sort_by(|left, right| left.path.cmp(&right.path));
+        config_files.dedup_by(|left, right| left.path == right.path);
+        config_paths.sort();
+        config_paths.dedup();
+        rust_info = Some(rust.info);
+    }
+
     let repository = repository_info(snapshot);
     let project = ProjectInfo {
         ecosystem: ECOSYSTEM_EVM.to_string(),
@@ -419,15 +444,14 @@ pub(crate) fn classify_project(
             pragma_versions,
         },
         config_files: config_paths,
-        rust: None,
+        rust: rust_info,
     };
-    let solidity_file_count = (source_files.len() + test_files.len()) as u64;
     let scope = ScopeInfo {
         source_files,
         test_files,
         config_files,
         solidity_file_count,
-        rust_file_count: None,
+        rust_file_count,
     };
     Ok(ProjectClassification {
         project,
@@ -513,13 +537,30 @@ fn rust_toolchain(
         })
 }
 
-/// Classify a repository with no Solidity source as a Rust project, from the
-/// Rust files and Cargo packages in the PCARA snapshot.
-fn classify_rust_project(
+/// The Rust part of a repository: its `.rs` files, Cargo and toolchain
+/// configuration, packages and pinned toolchain.
+struct RustParts {
+    source_files: Vec<ScopeFile>,
+    test_files: Vec<ScopeFile>,
+    config_files: Vec<ScopeFile>,
+    config_paths: Vec<String>,
+    has_cargo_manifest: bool,
+    info: RustProjectInfo,
+}
+
+impl RustParts {
+    fn file_count(&self) -> u64 {
+        (self.source_files.len() + self.test_files.len()) as u64
+    }
+}
+
+/// Collect the Rust files, Cargo configuration and packages from the PCARA
+/// snapshot, or `None` when the repository has no Rust source.
+fn collect_rust(
     canonical_root: &Path,
     snapshot: &Snapshot,
-) -> Result<ProjectClassification, CryptoSecError> {
-    let mut diagnostics = Vec::new();
+    diagnostics: &mut Vec<AuditDiagnostic>,
+) -> Option<RustParts> {
     let mut source_files = Vec::new();
     let mut test_files = Vec::new();
     let mut config_records = Vec::new();
@@ -537,9 +578,7 @@ fn classify_rust_project(
         }
     }
     if source_files.is_empty() && test_files.is_empty() {
-        return Err(CryptoSecError::NoSoliditySources(
-            snapshot.repository.root_name.clone(),
-        ));
+        return None;
     }
     source_files.sort_by(|left, right| left.path.cmp(&right.path));
     test_files.sort_by(|left, right| left.path.cmp(&right.path));
@@ -563,13 +602,10 @@ fn classify_rust_project(
     packages.sort_by(|left, right| {
         (&left.manifest_path, &left.name).cmp(&(&right.manifest_path, &right.name))
     });
-    let mut frameworks = BTreeSet::new();
-    if config_paths
+    let has_cargo_manifest = config_paths
         .iter()
-        .any(|path| file_name(path) == "Cargo.toml")
-    {
-        frameworks.insert("cargo".to_string());
-    } else {
+        .any(|path| file_name(path) == "Cargo.toml");
+    if !has_cargo_manifest {
         diagnostics.push(diagnostic(
             "warning",
             "cryptosec.project.framework_not_detected",
@@ -577,11 +613,41 @@ fn classify_rust_project(
             None,
         ));
     }
-    let toolchain = rust_toolchain(canonical_root, &config_paths, &mut diagnostics);
+    let toolchain = rust_toolchain(canonical_root, &config_paths, diagnostics);
+    Some(RustParts {
+        source_files,
+        test_files,
+        config_files,
+        config_paths,
+        has_cargo_manifest,
+        info: RustProjectInfo {
+            toolchain,
+            packages,
+        },
+    })
+}
 
+/// Classify a repository with no Solidity source as a Rust project, from the
+/// Rust files and Cargo packages in the PCARA snapshot.
+fn classify_rust_project(
+    canonical_root: &Path,
+    snapshot: &Snapshot,
+) -> Result<ProjectClassification, CryptoSecError> {
+    let mut diagnostics = Vec::new();
+    let Some(rust) = collect_rust(canonical_root, snapshot, &mut diagnostics) else {
+        return Err(CryptoSecError::NoSoliditySources(
+            snapshot.repository.root_name.clone(),
+        ));
+    };
+    let rust_file_count = rust.file_count();
+    let frameworks = if rust.has_cargo_manifest {
+        vec!["cargo".to_string()]
+    } else {
+        Vec::new()
+    };
     let project = ProjectInfo {
         ecosystem: ECOSYSTEM_RUST.to_string(),
-        frameworks: frameworks.into_iter().collect(),
+        frameworks,
         repository: repository_info(snapshot),
         compiler: CompilerInfo {
             foundry_solc: None,
@@ -589,17 +655,13 @@ fn classify_rust_project(
             evm_versions: Vec::new(),
             pragma_versions: Vec::new(),
         },
-        config_files: config_paths,
-        rust: Some(RustProjectInfo {
-            toolchain,
-            packages,
-        }),
+        config_files: rust.config_paths,
+        rust: Some(rust.info),
     };
-    let rust_file_count = (source_files.len() + test_files.len()) as u64;
     let scope = ScopeInfo {
-        source_files,
-        test_files,
-        config_files,
+        source_files: rust.source_files,
+        test_files: rust.test_files,
+        config_files: rust.config_files,
         solidity_file_count: 0,
         rust_file_count: Some(rust_file_count),
     };
@@ -610,11 +672,18 @@ fn classify_rust_project(
     })
 }
 
-pub(crate) fn parse_status_counts(scope: &ScopeInfo) -> (u64, u64, u64) {
+/// Parse-status counts (parsed, partial, failed) of the scope's source and
+/// test files whose path ends with `extension` (`.sol` or `.rs`).
+pub(crate) fn parse_status_counts(scope: &ScopeInfo, extension: &str) -> (u64, u64, u64) {
     let mut parsed = 0u64;
     let mut partial = 0u64;
     let mut failed = 0u64;
-    for file in scope.source_files.iter().chain(scope.test_files.iter()) {
+    for file in scope
+        .source_files
+        .iter()
+        .chain(scope.test_files.iter())
+        .filter(|file| file.path.ends_with(extension))
+    {
         if file.parse_status == ParseStatus::Parsed.as_str() {
             parsed += 1;
         } else if file.parse_status == ParseStatus::Partial.as_str() {
