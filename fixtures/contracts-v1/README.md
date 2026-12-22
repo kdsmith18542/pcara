@@ -11,7 +11,8 @@ published schemas (`schemas/`):
 | `event.valid.json` | `event.schema.json` (`event_schema_version: 1.0.0`) |
 | `extension-protocol-request.valid.json` | `extension-protocol.schema.json` request definition (`protocol_version: 1`) |
 | `extension-protocol-response.valid.json` | `extension-protocol.schema.json` response definition (`protocol_version: 1`) |
-| `cryptosec-audit.valid.json` | `cryptosec-audit.schema.json` (`schema_version: 1.0.0`) |
+| `cryptosec-audit.valid.json` | `cryptosec-audit.schema.json` (`schema_version: 1.0.0`, EVM) |
+| `cryptosec-audit-rust.valid.json` | `cryptosec-audit.schema.json` (`schema_version: 1.1.0`, Rust; see ADR-0025) |
 | `cryptosec-bundle.valid.json` | `cryptosec-bundle.schema.json` (`schema_version: 1.1.0`; 1.0.0 bundles stay verifiable, see ADR-0023) |
 | `cryptosec-dependencies.valid.json` | `cryptosec-dependencies.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |

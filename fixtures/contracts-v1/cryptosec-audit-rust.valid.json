@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.1.0",
+  "audit_id": "audit:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "producer": {
+    "product": "cryptosec",
+    "version": "0.1.0",
+    "engine_version": "0.1.0"
+  },
+  "snapshot_id": "pcara:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "project": {
+    "ecosystem": "rust",
+    "frameworks": [
+      "cargo"
+    ],
+    "repository": {
+      "root_name": "fixture-relay-wallet",
+      "vcs": "none",
+      "origin": null,
+      "commit_sha": null,
+      "tree_hash": null,
+      "dirty": null
+    },
+    "compiler": {
+      "foundry_solc": null,
+      "hardhat_solc_versions": [],
+      "evm_versions": [],
+      "pragma_versions": []
+    },
+    "config_files": [
+      "Cargo.toml",
+      "rust-toolchain.toml"
+    ],
+    "rust": {
+      "toolchain": "1.90.0",
+      "packages": [
+        {
+          "name": "relay-wallet",
+          "version": "0.1.0",
+          "manifest_path": "Cargo.toml"
+        }
+      ]
+    }
+  },
+  "scope": {
+    "source_files": [
+      {
+        "path": "src/lib.rs",
+        "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "parse_status": "parsed"
+      }
+    ],
+    "test_files": [
+      {
+        "path": "tests/wallet.rs",
+        "content_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "parse_status": "parsed"
+      }
+    ],
+    "config_files": [
+      {
+        "path": "Cargo.toml",
+        "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "parse_status": "skipped"
+      },
+      {
+        "path": "rust-toolchain.toml",
+        "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "parse_status": "skipped"
+      }
+    ],
+    "solidity_file_count": 0,
+    "rust_file_count": 2
+  },
+  "threat_model": {
+    "status": "not-collected",
+    "assets": [],
+    "actors": [],
+    "trust_boundaries": [],
+    "assumptions": [
+      "No project-specific threat model was supplied; scope and assumptions are limited to static source inspection."
+    ]
+  },
+  "tools": {
+    "pcara": {
+      "product": "pcara",
+      "version": "0.1.0",
+      "engine_version": "0.1.0"
+    },
+    "parser_versions": [
+      {
+        "language_id": "rust",
+        "parser": "tree-sitter-rust",
+        "parser_version": "0.24.2",
+        "grammar": "tree-sitter-rust",
+        "grammar_version": "0.24.2"
+      }
+    ],
+    "analyzers": []
+  },
+  "coverage": {
+    "snapshot_file_count": 5,
+    "snapshot_analyzed_file_count": 2,
+    "snapshot_completeness": "complete",
+    "snapshot_partial": false,
+    "solidity_files_total": 0,
+    "solidity_files_parsed": 0,
+    "solidity_files_partial": 0,
+    "solidity_files_failed": 0,
+    "static_analysis_supplied": false,
+    "rust_files": {
+      "total": 2,
+      "parsed": 2,
+      "partial": 0,
+      "failed": 0
+    }
+  },
+  "status": "static-analysis-not-run",
+  "findings_summary": {
+    "total": 0,
+    "candidate_count": 0,
+    "validated_count": 0,
+    "by_severity": {},
+    "by_status": {}
+  },
+  "artifacts": [
+    {
+      "kind": "findings-json",
+      "file": "findings.json",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "kind": "findings-sarif",
+      "file": "findings.sarif",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "kind": "report-markdown",
+      "file": "report.md",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+  ],
+  "limitations": [
+    "CryptoSec Rust static-audit output contains static analysis candidates only; it is not a completed professional audit or proof of absence of vulnerabilities.",
+    "This static-audit module did not execute project build scripts, tests, fuzzing, symbolic execution, fork/private-chain simulation, or exploit reproduction.",
+    "No static analyzer results were supplied; run `pcara check` (or another pinned analyzer) and import its findings.sarif before treating this as a static audit.",
+    "Rust audit scope is source inspection only: Cargo features, build scripts, procedural macros and dependency source are not resolved or executed."
+  ],
+  "unknowns": [
+    "No project-specific threat model was supplied; static findings use generic Rust rule semantics only."
+  ],
+  "diagnostics": []
+}

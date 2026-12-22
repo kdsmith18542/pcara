@@ -322,6 +322,24 @@ a field of a verified struct, a trait call) keeps the finding. Following
 values through method results and struct fields is the next step that would
 cut more, and it needs type information the name-based pass does not have.
 
+### Update 2026-12-22: CryptoSec audits for the Rust projects (ADR-0025)
+
+`pcara cryptosec audit` now accepts Rust projects, so the `pcara check`
+findings on the three Rust checkouts can be imported into a full audit. Run
+with `--sarif` on each project's `findings.sarif` (release build):
+
+| Project | Audit | Toolchain | Packages | Rust files | Status | Check findings | Imported |
+|---|---|---|---:|---:|---|---:|---:|
+| Zebra | `1.1.0` rust | 1.91.0 | 13 | 745 | partial (1 file parsed in part) | 321 | 321 |
+| Lighthouse | `1.1.0` rust | not pinned | 86 | 895 | partial (3 files parsed in part) | 206 | 206 |
+| BDK wallet | `1.1.0` rust | 1.96.0 | 1 | 45 | imported | 50 | 50 |
+| OpenZeppelin | `1.0.0` evm | n/a | n/a | n/a | imported | 14 | 14 |
+
+Every finding arrives. "Partial" means the PCARA snapshot parsed a few files
+only in part, which the audit reports rather than hides. The consensus specs
+(Python) are still rejected with "no Solidity or Rust source files found".
+Detection is unchanged at 9 of 26 class hits.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

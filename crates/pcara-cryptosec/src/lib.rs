@@ -1,4 +1,4 @@
-//! Optional CryptoSec EVM static-audit module for PCARA.
+//! Optional CryptoSec static-audit module for PCARA (EVM contracts and Rust projects).
 //!
 //! This crate is a first-party module around the PCARA core: it consumes a
 //! PCARA snapshot plus recorded analyzer output (`SARIF 2.1.0` or Slither JSON),
@@ -76,9 +76,10 @@ pub use test_results::{
 };
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
-    CoverageInfo, DependencySidecarInfo, FindingsSummary, ProducerInfo, ProjectInfo,
-    RepositoryInfo, ScopeFile, ScopeInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool,
-    SidecarsInfo, TestResultsSidecarInfo, ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
+    CoverageInfo, DependencySidecarInfo, FileCounts, FindingsSummary, ProducerInfo, ProjectInfo,
+    RepositoryInfo, RustPackageInfo, RustProjectInfo, ScopeFile, ScopeInfo, SidecarTestInput,
+    SidecarTestSummary, SidecarTestTool, SidecarsInfo, TestResultsSidecarInfo, ThreatModel,
+    ToolsInfo, AUDIT_SCHEMA_VERSION, AUDIT_SCHEMA_VERSION_RUST, ECOSYSTEM_EVM, ECOSYSTEM_RUST,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -135,7 +136,7 @@ impl AnalyzerInput {
 
 #[derive(Debug, Error)]
 pub enum CryptoSecError {
-    #[error("no Solidity source files found in {0}")]
+    #[error("no Solidity or Rust source files found in {0}")]
     NoSoliditySources(String),
     #[error("invalid analyzer input ({format} {file}): {message}")]
     InvalidAnalyzerInput {
@@ -1254,11 +1255,13 @@ pub fn build_audit_with_options(
         }
     }
 
+    let is_rust = classification.project.is_rust();
+    let audited_extension = if is_rust { ".rs" } else { ".sol" };
     for snapshot_diagnostic in &snapshot.diagnostics {
         let is_solidity = snapshot_diagnostic
             .path
             .as_deref()
-            .is_some_and(|path| path.ends_with(".sol"));
+            .is_some_and(|path| path.ends_with(audited_extension));
         if is_solidity || snapshot_diagnostic.code.starts_with("parse.") {
             diagnostics.push(AuditDiagnostic {
                 severity: snapshot_diagnostic.severity.as_str().to_string(),
@@ -1311,6 +1314,7 @@ pub fn build_audit_with_options(
     });
 
     let scope = classification.scope;
+    // Parse-status counts of the audited language's files (Solidity or Rust).
     let (parsed_solidity, partial_solidity, failed_solidity) = project::parse_status_counts(&scope);
     let static_analysis_supplied = !analyzers.is_empty();
     let has_import_warning = diagnostics
@@ -1378,22 +1382,36 @@ pub fn build_audit_with_options(
         snapshot_completeness: snapshot.inventory.completeness.as_str().to_string(),
         snapshot_partial: snapshot_partial_effective,
         solidity_files_total: scope.solidity_file_count,
-        solidity_files_parsed: parsed_solidity,
-        solidity_files_partial: partial_solidity,
-        solidity_files_failed: failed_solidity,
+        solidity_files_parsed: if is_rust { 0 } else { parsed_solidity },
+        solidity_files_partial: if is_rust { 0 } else { partial_solidity },
+        solidity_files_failed: if is_rust { 0 } else { failed_solidity },
         static_analysis_supplied,
+        rust_files: scope.rust_file_count.map(|total| FileCounts {
+            total,
+            parsed: parsed_solidity,
+            partial: partial_solidity,
+            failed: failed_solidity,
+        }),
     };
 
     let mut limitations = Vec::new();
     push_unique(
         &mut limitations,
-        "CryptoSec EVM static-audit output contains static analysis candidates only; it is not a completed professional audit or proof of absence of vulnerabilities.",
+        format!(
+            "CryptoSec {} static-audit output contains static analysis candidates only; it is not a completed professional audit or proof of absence of vulnerabilities.",
+            classification.project.audit_label()
+        ),
     );
     push_unique(
         &mut limitations,
         "This static-audit module did not execute project build scripts, tests, fuzzing, symbolic execution, fork/private-chain simulation, or exploit reproduction.",
     );
-    if !static_analysis_supplied {
+    if !static_analysis_supplied && is_rust {
+        push_unique(
+            &mut limitations,
+            "No static analyzer results were supplied; run `pcara check` (or another pinned analyzer) and import its findings.sarif before treating this as a static audit.",
+        );
+    } else if !static_analysis_supplied {
         push_unique(
             &mut limitations,
             "No static analyzer results were supplied; run a pinned analyzer (for example Slither) and import its SARIF or JSON output before treating this as a static audit.",
@@ -1416,10 +1434,21 @@ pub fn build_audit_with_options(
             );
         }
     }
-    if classification.project.frameworks.is_empty() {
+    if classification.project.frameworks.is_empty() && is_rust {
+        push_unique(
+            &mut limitations,
+            "No Cargo manifest was detected; package and build configuration is unknown.",
+        );
+    } else if classification.project.frameworks.is_empty() {
         push_unique(
             &mut limitations,
             "No Foundry or Hardhat project configuration was detected; compiler and build configuration versions are unknown.",
+        );
+    }
+    if is_rust {
+        push_unique(
+            &mut limitations,
+            "Rust audit scope is source inspection only: Cargo features, build scripts, procedural macros and dependency source are not resolved or executed.",
         );
     }
 
@@ -1491,7 +1520,19 @@ pub fn build_audit_with_options(
         );
     }
     let compiler = &classification.project.compiler;
-    if compiler.foundry_solc.is_none()
+    if is_rust {
+        let toolchain_known = classification
+            .project
+            .rust
+            .as_ref()
+            .is_some_and(|rust| rust.toolchain.is_some());
+        if !toolchain_known {
+            push_unique(
+                &mut unknowns,
+                "Rust toolchain could not be statically determined; no rust-toolchain file pins it.",
+            );
+        }
+    } else if compiler.foundry_solc.is_none()
         && compiler.hardhat_solc_versions.is_empty()
         && compiler.pragma_versions.is_empty()
     {
@@ -1509,7 +1550,11 @@ pub fn build_audit_with_options(
         None => {
             push_unique(
                 &mut unknowns,
-                "No project-specific threat model was supplied; static findings use generic EVM detector semantics only.",
+                if is_rust {
+                    "No project-specific threat model was supplied; static findings use generic Rust rule semantics only."
+                } else {
+                    "No project-specific threat model was supplied; static findings use generic EVM detector semantics only."
+                },
             );
             ThreatModel {
                 status: "not-collected".to_string(),
@@ -1525,7 +1570,12 @@ pub fn build_audit_with_options(
     };
 
     let manifest = AuditManifest {
-        schema_version: AUDIT_SCHEMA_VERSION.to_string(),
+        schema_version: if is_rust {
+            AUDIT_SCHEMA_VERSION_RUST
+        } else {
+            AUDIT_SCHEMA_VERSION
+        }
+        .to_string(),
         audit_id,
         producer,
         snapshot_id: snapshot.snapshot_id.clone(),

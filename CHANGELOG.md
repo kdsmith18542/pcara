@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — CryptoSec audits Rust node and wallet projects (2026-12-22)
+- `pcara cryptosec audit` accepts a repository with Rust sources and no Solidity (ADR-0025, Proposed, amending ADR-0013's EVM-only first slice). It records the pinned toolchain channel and the Cargo packages, lists `Cargo.toml`, `Cargo.lock` and `rust-toolchain(.toml)` as configuration, splits `.rs` files into source and test files, and imports findings from SARIF such as `pcara check`'s. Nothing is built or executed. A repository with Solidity is still audited as EVM, unchanged; one with neither is rejected with "no Solidity or Rust source files found".
+- `cryptosec-audit.schema.json` is now `1.1.0` and still accepts `1.0.0`: new optional `project.rust`, `scope.rust_file_count`, `coverage.rust_files` and the `rust` ecosystem, which the schema requires for Rust audits and forbids for EVM ones. EVM audits keep writing `1.0.0` and every EVM golden is unchanged.
+- Triage, reports, review, gate, compare, decisions and bundles work on Rust audits unchanged; Markdown and HTML reports title the audit by language and show the toolchain and packages instead of the compiler section.
+- On the benchmark's Zebra, Lighthouse and BDK checkouts the audit imports all 321, 206 and 50 `pcara check` findings. Added `fixtures/cryptosec-rust-basic/`, `fixtures/contracts-v1/cryptosec-audit-rust.valid.json`, CLI `cryptosec_audits_a_rust_project_from_pcara_check_sarif` and `pcara-export` `cryptosec_audit_schema_ties_version_to_ecosystem`.
+
 ### Fixed — `pcara check` findings keep their details through SARIF into CryptoSec audits (2026-12-22)
 - `export_sarif` now writes the finding's remediation as the rule's `help` and carries `impact`, the first `rule-match` evidence's facts and the finding's `extensions` in the result's properties bag; `import_sarif` reads them back, never overriding the facts and `sarif`/`cryptosec` extensions the import records itself. Other SARIF producers are unaffected.
 - Before this, a `pcara check` finding imported with `pcara cryptosec audit --sarif` lost its impact, remediation, rule facts (for the post-quantum inventory: the algorithm, family and NIST replacement) and its `pcara` severity and confidence labels. On the benchmark's OpenZeppelin checkout all 14 findings now arrive with every one of these unchanged. Benchmark results are unchanged.

@@ -1372,7 +1372,125 @@ fn cryptosec_audit_command_writes_schema_valid_artifacts_and_is_deterministic() 
         .output()
         .expect("run non-evm audit");
     assert_eq!(non_evm.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&non_evm.stderr).contains("no Solidity source files found"));
+    assert!(
+        String::from_utf8_lossy(&non_evm.stderr).contains("no Solidity or Rust source files found")
+    );
+}
+
+#[test]
+fn cryptosec_audits_a_rust_project_from_pcara_check_sarif() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let check_dir = temp.path().join("check");
+    let check = run_check("cryptosec-rust-basic", &check_dir, &[]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let check_findings = read_json(&check_dir.join("findings.json"));
+    let audit = |output: &Path| {
+        pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(fixture("cryptosec-rust-basic"))
+            .arg("--output")
+            .arg(output)
+            .arg("--sarif")
+            .arg(check_dir.join("findings.sarif"))
+            .arg("--force")
+            .output()
+            .expect("run rust audit")
+    };
+    let audit_dir = temp.path().join("audit");
+    let first = audit(&audit_dir);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let manifest = read_json(&audit_dir.join("audit.json"));
+    let errors = pcara_export::schema_errors(pcara_export::CRYPTOSEC_AUDIT_SCHEMA, &manifest)
+        .expect("audit schema compiles");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(manifest["schema_version"], "1.1.0");
+    assert_eq!(manifest["project"]["ecosystem"], "rust");
+    assert_eq!(
+        manifest["project"]["frameworks"],
+        serde_json::json!(["cargo"])
+    );
+    assert_eq!(manifest["project"]["rust"]["toolchain"], "1.90.0");
+    assert_eq!(
+        manifest["project"]["rust"]["packages"][0]["name"],
+        "relay-wallet"
+    );
+    assert_eq!(manifest["scope"]["solidity_file_count"], 0);
+    assert_eq!(manifest["scope"]["rust_file_count"], 2);
+    assert_eq!(
+        manifest["scope"]["test_files"][0]["path"],
+        "tests/wallet.rs"
+    );
+    assert_eq!(manifest["coverage"]["rust_files"]["total"], 2);
+    assert_eq!(manifest["status"], "static-analysis-imported");
+
+    // Every pcara check finding arrives with its details.
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let findings = findings.as_array().expect("findings array");
+    assert_eq!(
+        findings.len(),
+        check_findings.as_array().map(Vec::len).unwrap_or(0)
+    );
+    let rules: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding["rule_id"].as_str())
+        .collect();
+    assert!(rules.contains(&"PQC-INV-001"), "{rules:?}");
+    assert!(rules.contains(&"RUST-UNVERIFIED-001"), "{rules:?}");
+    let inventory = findings
+        .iter()
+        .find(|finding| finding["rule_id"] == "PQC-INV-001")
+        .expect("inventory finding");
+    assert!(inventory["evidence"][0]["facts"]["algorithm"]
+        .as_str()
+        .is_some_and(|algorithm| algorithm.contains("ECDSA")));
+
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("report");
+    assert!(report.contains("# CryptoSec Rust static audit"));
+    assert!(report.contains("- Rust toolchain: `1.90.0`"));
+    assert!(report.contains("| Total Rust files | 2 |"));
+    assert!(!report.contains("Solidity"));
+
+    // Deterministic, and bundles and verifies like an EVM audit.
+    let again_dir = temp.path().join("again");
+    assert!(audit(&again_dir).status.success());
+    assert_eq!(
+        fs::read(audit_dir.join("audit.json")).expect("audit"),
+        fs::read(again_dir.join("audit.json")).expect("audit again")
+    );
+    let bundle = temp.path().join("rust.tar.gz");
+    let bundled = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&bundle)
+        .output()
+        .expect("bundle rust audit");
+    assert!(
+        bundled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bundled.stderr)
+    );
+    let verified = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle)
+        .output()
+        .expect("verify rust bundle");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
 }
 
 #[test]

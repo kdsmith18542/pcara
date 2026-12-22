@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Optional CryptoSec EVM static-audit module and normalized finding adapters for PCARA."
+description = "Optional CryptoSec static-audit module (EVM and Rust) and normalized finding adapters for PCARA."
 keywords = ["static-analysis", "evm", "solidity", "security", "plugin"]
 categories = ["development-tools"]
 

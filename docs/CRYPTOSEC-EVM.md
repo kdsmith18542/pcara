@@ -10,8 +10,8 @@
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.0.0`, `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.1.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`
 
 ## 1. Modular boundary
 
@@ -270,6 +270,41 @@ The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
 A partial PCARA snapshot still writes honest partial artifacts and exits `4`
 unless `--allow-partial` is supplied.
+
+### Rust node and wallet projects (ADR-0025, Proposed)
+
+A repository with no Solidity sources but with Rust sources is audited as a
+Rust project. A repository with both is audited as EVM, exactly as before.
+
+- **Classification.** `project.ecosystem` is `rust`, `frameworks` is
+  `["cargo"]`, and `project.rust` records the toolchain channel from the root
+  `rust-toolchain.toml` or `rust-toolchain` (null when none is pinned) and the
+  Cargo packages the snapshot reads from `Cargo.toml` files. `Cargo.toml`,
+  `Cargo.lock` and `rust-toolchain(.toml)` are listed as configuration and
+  never executed; Cargo features, build scripts, procedural macros and
+  dependency sources are not resolved.
+- **Scope.** `.rs` files under `tests/`, `benches/`, `examples/` or `fuzz/`,
+  or ending in `_test.rs`, are test files; every other `.rs` file is a source
+  file. `scope.rust_file_count` and `coverage.rust_files` (total, parsed,
+  partial, failed) replace the Solidity counts, which are 0.
+- **Findings.** Import SARIF from `pcara check` (or any SARIF 2.1.0
+  producer); impact, remediation, rule facts and labels are kept. With no
+  import the status is `static-analysis-not-run`.
+- **Schema.** Rust audits write `cryptosec-audit` `1.1.0`; the schema requires
+  the Rust fields for `rust` and forbids them for `evm`.
+- **Everything after the audit** (triage, report, review, gate, compare,
+  decisions, bundle, verify-bundle) is shared. Reports title the audit
+  "CryptoSec Rust static audit" and show "Toolchain and packages (static
+  inspection)" instead of the compiler section.
+
+```bash
+pcara check path/to/rust-repo --output /tmp/rust-check
+pcara cryptosec audit path/to/rust-repo --sarif /tmp/rust-check/findings.sarif \
+  --output /tmp/rust-audit --force
+```
+
+Python, Go and TypeScript-only repositories are still rejected with
+"no Solidity or Rust source files found".
 
 ## 3. Usage
 
