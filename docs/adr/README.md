@@ -27,6 +27,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0023](ADR-0023-cryptosec-hybrid-post-quantum-signing.md) | Hybrid Ed25519 + ML-DSA-65 signatures for CryptoSec report bundles | Accepted — 2026-12-22 |
 | [ADR-0024](ADR-0024-crate-data-flow-for-rules.md) | Data flow within one Rust crate for rules | Accepted — 2026-12-22 |
 | [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) | CryptoSec audits Rust node and wallet projects (amends ADR-0013) | Accepted — 2026-12-22 |
+| [ADR-0026](ADR-0026-cryptosec-mixed-solidity-rust-audits.md) | One CryptoSec audit for projects that mix Solidity and Rust (amends ADR-0025) | Proposed — 2026-12-22 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

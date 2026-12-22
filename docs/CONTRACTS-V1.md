@@ -24,7 +24,7 @@ by `pcara schemas --output <dir>`, and mirrored in
 | `artifact.schema.json` | Content-addressed artifact metadata | `1.0.0` | Digest, media type, size, producer, classification, retention, opaque locator, references |
 | `event.schema.json` | Event envelope | `1.0.0` | Producer/version, timestamp, correlation, subject, data |
 | `extension-protocol.schema.json` | Wire protocol v1 request/response | `1.0.0` | `oneOf` request/response; stdout JSON only; limits required |
-| `cryptosec-audit.schema.json` | CryptoSec static-audit manifest (EVM and Rust) | `1.1.0` (accepts `1.0.0`) | Project/framework/compiler/scope/threat-model/tools/coverage/status/findings summary/artifacts/limitations; `1.1.0` adds optional Rust toolchain, packages and file counts, required for `rust` audits and forbidden for `evm` ones, which still write `1.0.0` (ADR-0025); added by the optional module |
+| `cryptosec-audit.schema.json` | CryptoSec static-audit manifest (EVM and Rust) | `1.2.0` (accepts `1.0.0` and `1.1.0`) | Project/framework/compiler/scope/threat-model/tools/coverage/status/findings summary/artifacts/limitations; `1.1.0` adds optional Rust toolchain, packages and file counts, required for `rust` audits (ADR-0025); `1.2.0` lets an `evm` audit carry them too when the project also holds Rust, and requires them then (ADR-0026); Solidity-only audits still write `1.0.0` with no Rust fields; added by the optional module |
 | `cryptosec-bundle.schema.json` | CryptoSec report bundle manifest | `1.1.0` | `bundle_id` over schema version, audit identity and ordered artifact SHA-256/size list; optional Ed25519 signature over domain-separated `bundle_id` (ADR-0014) or hybrid Ed25519 + ML-DSA-65 signature where both halves must verify (ADR-0023); `1.0.0` bundles still verify |
 | `cryptosec-dependencies.schema.json` | Static Foundry/Hardhat dependency metadata | `1.0.0` | Parsed metadata files with SHA-256, frameworks, declared dependencies/remappings, warnings and limitations; no execution or resolved dependency graph |
 | `cryptosec-test-results.schema.json` | Recorded Forge test results | `1.0.0` | Normalized recorded `forge test --json` suites/tests/statuses/kinds, counts, input digest/tool version, warnings and limitations; no test execution |
@@ -34,7 +34,7 @@ by `pcara schemas --output <dir>`, and mirrored in
 `pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
 `schemas_well_formed()` compiles every schema and checks that `registry.json`
 lists exactly the embedded set, and `pcara schemas` writes all thirteen files.
-`cryptosec-audit.valid.json`, `cryptosec-audit-rust.valid.json`, `cryptosec-bundle.valid.json`,
+`cryptosec-audit.valid.json`, `cryptosec-audit-rust.valid.json`, `cryptosec-audit-mixed.valid.json`, `cryptosec-bundle.valid.json`,
 `cryptosec-dependencies.valid.json` and `cryptosec-test-results.valid.json`
 are included in the compatibility fixture list; the schemas were added by the
 optional module documented in [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).

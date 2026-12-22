@@ -1,5 +1,6 @@
 //! Versioned CryptoSec audit manifest types (schema `1.0.0` for EVM projects,
-//! `1.1.0` when a Rust project adds the `rust` fields).
+//! `1.1.0` when a Rust project adds the `rust` fields, `1.2.0` when an EVM
+//! project also has Rust sources).
 
 use std::collections::BTreeMap;
 
@@ -9,6 +10,9 @@ use serde::{Deserialize, Serialize};
 pub const AUDIT_SCHEMA_VERSION: &str = "1.0.0";
 /// Written for Rust projects, whose manifests carry the 1.1.0 `rust` fields.
 pub const AUDIT_SCHEMA_VERSION_RUST: &str = "1.1.0";
+/// Written for EVM projects that also hold Rust sources (ADR-0026): the
+/// manifest is `ecosystem: evm` and carries the `rust` fields too.
+pub const AUDIT_SCHEMA_VERSION_MIXED: &str = "1.2.0";
 
 pub const ECOSYSTEM_EVM: &str = "evm";
 pub const ECOSYSTEM_RUST: &str = "rust";
@@ -77,19 +81,39 @@ pub struct ProjectInfo {
     pub repository: RepositoryInfo,
     pub compiler: CompilerInfo,
     pub config_files: Vec<String>,
-    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    /// Present for `ecosystem: rust` (schema 1.1.0) and for EVM projects
+    /// that also hold Rust sources (schema 1.2.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rust: Option<RustProjectInfo>,
 }
 
 impl ProjectInfo {
+    /// A Rust-only project (`ecosystem: rust`).
     pub fn is_rust(&self) -> bool {
         self.ecosystem == ECOSYSTEM_RUST
     }
 
-    /// The audited source language, as shown in reports.
+    /// Whether the audit covers Rust sources: a Rust project, or an EVM
+    /// project that also holds Rust.
+    pub fn has_rust(&self) -> bool {
+        self.is_rust() || self.rust.is_some()
+    }
+
+    /// Whether the audit covers Solidity sources.
+    pub fn has_solidity(&self) -> bool {
+        !self.is_rust()
+    }
+
+    /// An EVM project that also holds Rust sources (ADR-0026).
+    pub fn is_mixed(&self) -> bool {
+        self.has_solidity() && self.has_rust()
+    }
+
+    /// The audited source languages, as shown in reports.
     pub fn language_label(&self) -> &'static str {
-        if self.is_rust() {
+        if self.is_mixed() {
+            "Solidity and Rust"
+        } else if self.is_rust() {
             "Rust"
         } else {
             "Solidity"
@@ -98,7 +122,9 @@ impl ProjectInfo {
 
     /// The audit kind, as shown in report titles and limitations.
     pub fn audit_label(&self) -> &'static str {
-        if self.is_rust() {
+        if self.is_mixed() {
+            "EVM and Rust"
+        } else if self.is_rust() {
             "Rust"
         } else {
             "EVM"
@@ -121,7 +147,7 @@ pub struct ScopeInfo {
     pub test_files: Vec<ScopeFile>,
     pub config_files: Vec<ScopeFile>,
     pub solidity_file_count: u64,
-    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    /// Present when the audit covers Rust sources (schema 1.1.0 or 1.2.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rust_file_count: Option<u64>,
 }
@@ -167,7 +193,7 @@ pub struct CoverageInfo {
     pub solidity_files_partial: u64,
     pub solidity_files_failed: u64,
     pub static_analysis_supplied: bool,
-    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    /// Present when the audit covers Rust sources (schema 1.1.0 or 1.2.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rust_files: Option<FileCounts>,
 }
