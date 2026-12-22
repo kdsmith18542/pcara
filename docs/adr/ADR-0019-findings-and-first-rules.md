@@ -1,6 +1,6 @@
 # ADR-0019 — First open rules, `pcara check` and a post-quantum inventory
 
-**Status:** Proposed (2026-12-17)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-17)  
 **Related:** [ADR-0006](ADR-0006-output-schemas.md) (schema rules); [ADR-0011](ADR-0011-cryptosec-language-order.md) (CryptoSec scope); [ADR-0012](ADR-0012-cargo-packages-in-snapshot.md) (Cargo packages in the snapshot); [ADR-0013](ADR-0013-cryptosec-module.md) (CryptoSec module); [ADR-0018](ADR-0018-rust-and-solidity-import-bindings.md) (Rust and Solidity import bindings, used by the post-quantum inventory); [`CONTRACTS-V1.md`](../CONTRACTS-V1.md)
 
 This ADR replaces the findings format proposed in the unmerged PR #5 (which was numbered ADR-0014 there). That PR defined its own `findings.schema.json` `0.1.0`. This repository already publishes the normalized `finding` `1.0.0` contract and a SARIF 2.1.0 exporter, so the rules reuse them instead of adding a second findings format.

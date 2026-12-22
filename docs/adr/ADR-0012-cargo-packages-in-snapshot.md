@@ -1,6 +1,6 @@
 # ADR-0012 — Cargo packages in the snapshot (schema 0.2.0)
 
-**Status:** Proposed (2026-12-12)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-12)  
 **Related:** [ADR-0006](ADR-0006-output-schemas.md) (schema change rules); [ADR-0011](ADR-0011-cryptosec-language-order.md) (Rust adapter, CryptoSec scope)
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0023 — Hybrid Ed25519 + ML-DSA-65 signatures for CryptoSec report bundles
 
-**Status:** Proposed (2026-12-22)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-22)  
 **Related:** [ADR-0014](ADR-0014-cryptosec-signed-bundles.md), [ADR-0016](ADR-0016-cryptosec-key-management.md), [ADR-0021](ADR-0021-cryptosec-key-revocation.md), `docs/CRYPTOSEC-EVM.md`, `schemas/cryptosec-bundle.schema.json`
 
 ## Context

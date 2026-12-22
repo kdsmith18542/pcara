@@ -1,6 +1,6 @@
 # ADR-0024 — Data flow within one Rust crate for rules
 
-**Status:** Proposed (2026-12-22)  
+**Status:** Accepted — 2026-12-22 (owner acceptance; proposed 2026-12-22)  
 **Related:** [ADR-0019](ADR-0019-findings-and-first-rules.md) (open rules, `pcara check`), [ADR-0012](ADR-0012-cargo-packages-in-snapshot.md) (Cargo packages in the snapshot), `docs/CRYPTOSEC-BENCHMARK.md`
 
 ## Context
