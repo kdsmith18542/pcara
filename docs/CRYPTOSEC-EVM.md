@@ -370,8 +370,13 @@ audit or verifying a bundle refuses a worker result whose bytes or summary
 don't match `audit.json`. The worker result is evidence, not a finding: it does
 not change the audit's status, findings or `audit_id`. A command that did not
 succeed, truncated output and uncollected outputs are listed under unknowns.
-The result names the repository directory but does not prove that the command
-ran on this exact source tree.
+The worker also records `repository_tree_sha256`, a `pcara-tree-v1` digest of
+the repository tree it mounted (every entry except `.git`; symlinks by target,
+never followed), taken before the command runs. `cryptosec audit` computes the
+same digest for the directory it audits and records `matches_audited_tree`: a
+match is stated as a limitation, a mismatch is listed under unknowns, and the
+report's "Source tree" row says which. A one-line edit to the tree is enough to
+turn a match into a mismatch.
 
 The `pids` limit is the workload's own process limit: the worker sets it as
 `RLIMIT_NPROC`, which gVisor enforces inside the sandbox on every platform, and

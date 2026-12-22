@@ -1,9 +1,4 @@
 {
-  "worker_result_version": "1.0.0",
-  "evidence_kind": "executed-worker",
-  "profile_name": "rust-1.96-bdk-bench",
-  "profile_digest": "sha256:6a0bf3e3023f9adf69f460d008cd17455bb4fffbf99e2a6b53b6d53281ad8be7",
-  "command_id": "test",
   "argv": [
     "/usr/local/rustup/toolchains/1.96.0-x86_64-unknown-linux-gnu/bin/cargo",
     "test",
@@ -14,39 +9,45 @@
     "x86_64-unknown-linux-gnu"
   ],
   "backend": "gvisor-runsc",
-  "runtime_version": "release-20261222.0",
-  "platform": "systrap",
-  "image_sha256": "9cb390a9f431079eeec43b67777dd7fd62155e771bd39f57ededa0573f22e266",
+  "command_id": "test",
   "dependency_sha256": {
     "cargo-home": "9aa0f7f664cb06fd1af7ade9fc3b3afeb0637a438a9770d05861063efcba8e7f"
   },
-  "repository_name": "bdk-src",
-  "status": "succeeded",
+  "evidence_kind": "executed-worker",
   "exit_code": 0,
-  "time_limit_seconds": 1800,
-  "wall_milliseconds": 139567,
-  "stdout": {
-    "file": "stdout.log",
-    "bytes_seen": 27562,
-    "bytes_kept": 27562,
-    "truncated": false,
-    "sha256": "fdbfd2ffa34f3bfc1755965af2fad45fcad71e85b71083e1a0fb2d8822aa9ab4"
-  },
-  "stderr": {
-    "file": "stderr.log",
-    "bytes_seen": 7084,
-    "bytes_kept": 7084,
-    "truncated": false,
-    "sha256": "ce6e62b077fba022dbef59b85932645b4fdae083757f1d4cdf5fe27ca6d7e5ab"
-  },
-  "outputs": [],
+  "image_sha256": "9cb390a9f431079eeec43b67777dd7fd62155e771bd39f57ededa0573f22e266",
   "limits": {
     "cpus": 4,
     "memory_mb": 12288,
     "pids": 4096,
-    "stdout_bytes": 4194304,
     "stderr_bytes": 4194304,
+    "stdout_bytes": 4194304,
     "wall_seconds": 3600
   },
-  "network": "none"
+  "network": "none",
+  "outputs": [],
+  "platform": "systrap",
+  "profile_digest": "sha256:6a0bf3e3023f9adf69f460d008cd17455bb4fffbf99e2a6b53b6d53281ad8be7",
+  "profile_name": "rust-1.96-bdk-bench",
+  "repository_name": "bdk-src",
+  "repository_tree_sha256": "ec8b7171ee9376d5472ae2c2e48d66c8e64361c98d56d576f2f6f455d74cd8aa",
+  "runtime_version": "release-20261222.0",
+  "status": "succeeded",
+  "stderr": {
+    "bytes_kept": 7084,
+    "bytes_seen": 7084,
+    "file": "stderr.log",
+    "sha256": "d938dc06215c396236696f8a75d90160b62267eb992d0502bbd3a072342c4761",
+    "truncated": false
+  },
+  "stdout": {
+    "bytes_kept": 27562,
+    "bytes_seen": 27562,
+    "file": "stdout.log",
+    "sha256": "a677fd16fc327d47e6103298a5d545b88f1b3ded1fedf6ed9d273e04e8768210",
+    "truncated": false
+  },
+  "time_limit_seconds": 1800,
+  "wall_milliseconds": 140287,
+  "worker_result_version": "1.0.0"
 }

@@ -259,7 +259,7 @@
     "sidecar_worker_result": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Summary of a validated cryptosec-worker-result sidecar attached as worker-result.json: evidence that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended. Executed-worker evidence, not a finding; it does not prove the command ran on this exact source tree.",
+      "description": "Summary of a validated cryptosec-worker-result sidecar attached as worker-result.json: evidence that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended. Executed-worker evidence, not a finding. matches_audited_tree records whether the worker's repository tree digest equals the digest of the tree this audit was built from.",
       "required": [
         "schema_version",
         "file",
@@ -274,7 +274,9 @@
         "status",
         "outputs_collected",
         "outputs_declared",
-        "output_truncated"
+        "output_truncated",
+        "repository_tree_sha256",
+        "matches_audited_tree"
       ],
       "properties": {
         "schema_version": {
@@ -337,6 +339,13 @@
           "maximum": 64
         },
         "output_truncated": {
+          "type": "boolean"
+        },
+        "repository_tree_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "matches_audited_tree": {
           "type": "boolean"
         }
       }

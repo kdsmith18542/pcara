@@ -1655,16 +1655,18 @@ fn validate_bundled_audit(
                     bundle_error(format!("bundled '{file}' is invalid: {error}"))
                 })?;
             } else {
-                let parsed =
-                    crate::sidecars::parse_worker_result_sidecar(bytes).map_err(|error| {
-                        bundle_error(format!("bundled '{file}' is invalid: {error}"))
-                    })?;
-                if audit
+                let declared = audit
                     .sidecars
                     .as_ref()
-                    .and_then(|sidecars| sidecars.worker_result.as_ref())
-                    != Some(&parsed.info)
-                {
+                    .and_then(|sidecars| sidecars.worker_result.as_ref());
+                let audited_tree = declared
+                    .filter(|info| info.matches_audited_tree)
+                    .map(|info| info.repository_tree_sha256.as_str());
+                let parsed = crate::sidecars::parse_worker_result_sidecar(bytes, audited_tree)
+                    .map_err(|error| {
+                        bundle_error(format!("bundled '{file}' is invalid: {error}"))
+                    })?;
+                if declared != Some(&parsed.info) {
                     return Err(bundle_error(format!(
                         "bundled '{file}' does not match the sidecars.worker_result summary in audit.json"
                     )));

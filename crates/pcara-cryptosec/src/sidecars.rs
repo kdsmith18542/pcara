@@ -61,8 +61,11 @@ pub struct WorkerResultSidecarProduct {
 
 /// Validate a `worker-result.json` document from `cryptosec worker run` for
 /// attachment to an audit. Returns the manifest summary and canonical JSON.
+/// `audited_tree_sha256` is the tree digest of the audited directory, when
+/// known; without it the summary reports no match.
 pub fn parse_worker_result_sidecar(
     bytes: &[u8],
+    audited_tree_sha256: Option<&str>,
 ) -> Result<WorkerResultSidecarProduct, CryptoSecError> {
     if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
         return Err(CryptoSecError::InvalidWorkerResult(format!(
@@ -101,6 +104,8 @@ pub fn parse_worker_result_sidecar(
             .count() as u64,
         outputs_declared: result.outputs.len() as u64,
         output_truncated: result.stdout.truncated || result.stderr.truncated,
+        matches_audited_tree: audited_tree_sha256 == Some(result.repository_tree_sha256.as_str()),
+        repository_tree_sha256: result.repository_tree_sha256.clone(),
     };
     Ok(WorkerResultSidecarProduct { info, json })
 }
@@ -426,7 +431,14 @@ pub(crate) fn load_verified_sidecar_files(
                 "{WORKER_RESULT_SIDECAR_FILE} does not match the sidecars.worker_result digest in audit.json"
             )));
         }
-        let parsed = parse_worker_result_sidecar(&bytes).map_err(|error| {
+        // The audited tree is not available here; the match was recorded when
+        // the audit was built, and everything else must agree with the file.
+        let parsed = parse_worker_result_sidecar(
+            &bytes,
+            info.matches_audited_tree
+                .then_some(info.repository_tree_sha256.as_str()),
+        )
+        .map_err(|error| {
             CryptoSecError::InvalidAudit(format!(
                 "{WORKER_RESULT_SIDECAR_FILE} is not a valid worker result sidecar: {error}"
             ))

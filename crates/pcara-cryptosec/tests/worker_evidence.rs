@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use pcara_core::{scan, ScanConfig};
 use pcara_cryptosec::{
     build_audit, build_audit_with_options, build_bundle, load_audit_directory, load_worker_result,
-    parse_worker_result_sidecar, render_html, verify_bundle_file, write_audit, AuditOptions,
-    CryptoSecError,
+    parse_worker_result_sidecar, render_html, repository_tree_sha256, verify_bundle_file,
+    write_audit, AuditOptions, CryptoSecError,
 };
 use pcara_export::{schema_errors, CRYPTOSEC_AUDIT_SCHEMA, CRYPTOSEC_WORKER_RESULT_SCHEMA};
 use pcara_semantic::sha256_hex;
@@ -85,13 +85,13 @@ fn inconsistent_or_unknown_worker_results_are_refused() {
         ("collected output without digest", collected_without_digest),
         ("missing output with digest", missing_with_digest),
     ] {
-        match parse_worker_result_sidecar(&bytes(&value)) {
+        match parse_worker_result_sidecar(&bytes(&value), None) {
             Err(CryptoSecError::InvalidWorkerResult(_)) => {}
             other => panic!("{name}: expected refusal, got {other:?}"),
         }
     }
     assert!(matches!(
-        parse_worker_result_sidecar(b"not json"),
+        parse_worker_result_sidecar(b"not json", None),
         Err(CryptoSecError::InvalidWorkerResult(_))
     ));
 }
@@ -139,6 +139,17 @@ fn worker_result_is_recorded_without_changing_findings_or_status() {
         .contains("- Status: `succeeded (exit 0)`"));
     let findings: Vec<Value> = serde_json::from_str(&product.findings_json).unwrap_or_default();
     assert!(render_html(&product.manifest, &findings).contains("<h3>Worker result: attached</h3>"));
+
+    // The fixture ran on another repository, so the trees differ.
+    assert!(!info.matches_audited_tree);
+    assert!(product
+        .manifest
+        .unknowns
+        .iter()
+        .any(|line| line.contains("differs from the audited tree")));
+    assert!(product
+        .report_markdown
+        .contains("- Source tree: `differs from the audited tree"));
 
     // Without a worker result, reports are unchanged.
     assert!(!base.report_markdown.contains("Worker result"));
@@ -236,4 +247,64 @@ fn a_worker_result_summary_that_disagrees_with_the_file_is_refused() {
     )
     .expect("plain");
     assert!(plain.manifest.sidecars.is_none());
+}
+
+#[test]
+fn a_worker_result_from_the_audited_tree_is_marked_as_matching() {
+    let root = fixture_path("cryptosec-evm-metadata");
+    let mut value = worker_result_value();
+    value["repository_tree_sha256"] = json!(repository_tree_sha256(&root).expect("tree digest"));
+    let product = audit_with(Some(bytes(&value)));
+    let info = product
+        .manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.worker_result.as_ref())
+        .expect("summary");
+    assert!(info.matches_audited_tree);
+    assert!(product
+        .manifest
+        .limitations
+        .iter()
+        .any(|line| line.contains("matches the audited tree")));
+    assert!(!product
+        .manifest
+        .unknowns
+        .iter()
+        .any(|line| line.contains("differs from the audited tree")));
+
+    // The match survives writing, reloading and bundling.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let dir = temp.path().join("audit");
+    write_audit(&dir, &product, false).expect("write");
+    load_audit_directory(&dir).expect("reloads");
+    let bundle = build_bundle(&dir, None).expect("bundle");
+    let path = temp.path().join("b.tar.gz");
+    fs::write(&path, &bundle.archive).expect("write bundle");
+    verify_bundle_file(&path, None).expect("verifies");
+
+    // Claiming a match the file cannot support is refused.
+    let audit_path = dir.join("audit.json");
+    let mut manifest: Value =
+        serde_json::from_slice(&fs::read(&audit_path).expect("audit")).expect("JSON");
+    manifest["sidecars"]["worker_result"]["repository_tree_sha256"] = json!("0".repeat(64));
+    fs::write(
+        &audit_path,
+        serde_json::to_vec_pretty(&manifest).expect("JSON"),
+    )
+    .expect("write");
+    assert!(load_audit_directory(&dir).is_err());
+}
+
+#[test]
+fn a_worker_result_without_a_tree_digest_is_refused() {
+    let mut value = worker_result_value();
+    value
+        .as_object_mut()
+        .expect("object")
+        .remove("repository_tree_sha256");
+    assert!(matches!(
+        parse_worker_result_sidecar(&bytes(&value), None),
+        Err(CryptoSecError::InvalidWorkerResult(_))
+    ));
 }

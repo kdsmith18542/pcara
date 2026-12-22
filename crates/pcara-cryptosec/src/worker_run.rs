@@ -100,6 +100,10 @@ pub struct WorkerResult {
     pub image_sha256: String,
     pub dependency_sha256: BTreeMap<String, String>,
     pub repository_name: String,
+    /// Digest of the repository tree the command saw (see
+    /// [`crate::repository_tree_sha256`]), taken before the run; the
+    /// repository is mounted read-only, so it cannot change during it.
+    pub repository_tree_sha256: String,
     pub status: WorkerRunStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
@@ -231,6 +235,7 @@ mod imp {
             )));
         }
         prepare_output(&request.output)?;
+        let repository_tree_sha256 = crate::tree::repository_tree_sha256(&repository)?;
 
         let work = WorkDir::create(request.work_parent.as_deref())?;
         // Verify every archive before unpacking anything.
@@ -390,6 +395,7 @@ mod imp {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
+            repository_tree_sha256,
             status,
             exit_code,
             signal,

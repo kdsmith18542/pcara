@@ -338,6 +338,10 @@ pub struct WorkerResultSidecarInfo {
     pub outputs_collected: u64,
     pub outputs_declared: u64,
     pub output_truncated: bool,
+    pub repository_tree_sha256: String,
+    /// Whether `repository_tree_sha256` equals the tree digest of the
+    /// directory this audit was built from.
+    pub matches_audited_tree: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

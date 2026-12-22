@@ -16,6 +16,7 @@ mod review;
 mod sidecars;
 mod slither;
 mod test_results;
+mod tree;
 mod types;
 mod worker;
 mod worker_run;
@@ -77,6 +78,7 @@ pub use test_results::{
     TestResultTool, TestResultsProduct, TestResultsReport, TestSuiteResult, FORGE_TEST_JSON_FORMAT,
     MAX_TEST_RESULTS_BYTES, TEST_RESULTS_SCHEMA_VERSION,
 };
+pub use tree::{repository_tree_sha256, MAX_TREE_ENTRIES, TREE_DIGEST_VERSION};
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
     CoverageInfo, DependencySidecarInfo, FileCounts, FindingsSummary, ProducerInfo, ProjectInfo,
@@ -1163,7 +1165,13 @@ pub fn build_audit_with_options(
         None => None,
     };
     let worker_result_sidecar = match &options.worker_result_sidecar {
-        Some(bytes) => Some(sidecars::parse_worker_result_sidecar(bytes)?),
+        Some(bytes) => {
+            let audited_tree = tree::repository_tree_sha256(&canonical_root)?;
+            Some(sidecars::parse_worker_result_sidecar(
+                bytes,
+                Some(&audited_tree),
+            )?)
+        }
         None => None,
     };
     let mut sidecar_info = SidecarsInfo::default();
@@ -1561,8 +1569,19 @@ pub fn build_audit_with_options(
     {
         push_unique(
             &mut limitations,
-            "An attached worker result records that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended; it is executed-worker evidence, not a finding, and it does not change the static-analysis status or findings. The worker result names the repository directory but does not prove that the command ran on this exact source tree.",
+            "An attached worker result records that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended; it is executed-worker evidence, not a finding, and it does not change the static-analysis status or findings.",
         );
+        if info.matches_audited_tree {
+            push_unique(
+                &mut limitations,
+                "The attached worker result's repository tree digest matches the audited tree, so the command ran on the same files (every entry except .git).",
+            );
+        } else {
+            push_unique(
+                &mut unknowns,
+                "The attached worker result's repository tree digest differs from the audited tree, so the command did not run on exactly these files.".to_string(),
+            );
+        }
         if info.status != "succeeded" {
             push_unique(
                 &mut unknowns,

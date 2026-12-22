@@ -776,7 +776,7 @@ pub(crate) fn review_progress(findings: &[Value]) -> (u64, u64) {
     (reviewed, total.saturating_sub(reviewed))
 }
 
-const WORKER_RESULT_NOTE: &str = "The worker result is executed-worker evidence from the opt-in gVisor worker (ADR-0027): the allowed command ran with no network, read-only inputs and the profile's limits, and ended as shown. It is not a finding, it does not change the static-analysis status or findings, and it does not prove that the command ran on this exact source tree.";
+const WORKER_RESULT_NOTE: &str = "The worker result is executed-worker evidence from the opt-in gVisor worker (ADR-0027): the allowed command ran with no network, read-only inputs and the profile's limits, and ended as shown. It is not a finding and it does not change the static-analysis status or findings. \"Source tree\" says whether the worker saw exactly the files audited here (every entry except .git).";
 
 fn worker_result_rows(
     worker: &crate::types::WorkerResultSidecarInfo,
@@ -816,6 +816,18 @@ fn worker_result_rows(
         (
             "Output truncated",
             if worker.output_truncated { "yes" } else { "no" }.to_string(),
+        ),
+        (
+            "Source tree",
+            format!(
+                "{} ({})",
+                if worker.matches_audited_tree {
+                    "matches the audited tree"
+                } else {
+                    "differs from the audited tree"
+                },
+                worker.repository_tree_sha256
+            ),
         ),
     ]
 }
