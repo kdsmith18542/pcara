@@ -47,7 +47,7 @@
       ],
       "name": "quantum-vulnerable-cryptography",
       "rule_id": "PQC-INV-001",
-      "summary": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS)."
+      "summary": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs)."
     },
     {
       "category": "arithmetic",

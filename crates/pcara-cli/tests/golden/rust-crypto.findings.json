@@ -43,7 +43,7 @@
     },
     "finding_id": "finding:sha256:67b3d4be993f6353b7bfae9aa3a47b1d1ab9754c57d085f25058f223632eaae0",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -120,7 +120,7 @@
     },
     "finding_id": "finding:sha256:1a9681924414f69699b5833478e04ae8692a00a396d6553470ba7c02a1be9a5c",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -197,7 +197,7 @@
     },
     "finding_id": "finding:sha256:376fa2b787f7f35d0c07bf02116619b54c9c799ea66ea9d30ace3f9c7893e983",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -274,7 +274,7 @@
     },
     "finding_id": "finding:sha256:53024558dea6b31baeb0c2a65c6578efac24308705a4681227e1cbdbb0a040aa",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -352,7 +352,7 @@
     },
     "finding_id": "finding:sha256:9ecebe219a5022cdb2a22989fd345b127757f1c6c09e636f1537307e4b5d80ad",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -429,7 +429,7 @@
     },
     "finding_id": "finding:sha256:533e60629be6af6f4836ccbb1db753971cb381127e4f313a26deaae606037c68",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -505,7 +505,7 @@
     },
     "finding_id": "finding:sha256:8b7b69e7599626fbf02f0d1d0f41b06a882c529788b58c6e53c98de92b2fbbb6",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -1242,7 +1242,7 @@
     },
     "finding_id": "finding:sha256:eef99cb076232200a3125d04de8b3e5692e9212dc4d70704dc781d3916189a81",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -1320,7 +1320,7 @@
     },
     "finding_id": "finding:sha256:d5b46ce3350a2d0206692c356ec2f60e37d8e41fa2c9d3fd3ad3a3d7e1b40c8b",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -1397,7 +1397,7 @@
     },
     "finding_id": "finding:sha256:9d17a5dd6f7ee91c72b96b2cbc700f1a4b7ed323c6fbc10e8cf523e07ba89390",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],
@@ -1473,7 +1473,7 @@
     },
     "finding_id": "finding:sha256:3977be2e1af4930fbd1a6c6a5ccc35a134dc9a883b124b6ee6a75b7f44beb5d6",
     "graph_entities": [],
-    "impact": "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+    "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
     "limitations": [
       "Syntax- and name-based match with no data-flow or reachability analysis; a candidate for human review, not a confirmed defect."
     ],

@@ -96,3 +96,94 @@ fn changed_or_unreadable_sources_are_skipped_not_guessed() {
     );
     assert!(report.findings.is_empty());
 }
+
+#[test]
+fn inventory_covers_zcash_bitcoin_and_python_bls_libraries() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path();
+    write(
+        &root.join("Cargo.toml"),
+        "[package]\nname = \"node\"\nversion = \"0.1.0\"\n\n[dependencies]\nreddsa = \"0.6\"\nhalo2_proofs = \"0.3\"\nbitcoin = \"0.32\"\nbitcoin_hashes = \"0.14\"\n",
+    );
+    write(
+        &root.join("src/lib.rs"),
+        "use bitcoin::secp256k1::Secp256k1;\npub fn context() -> Secp256k1<bitcoin::secp256k1::All> { Secp256k1::new() }\n",
+    );
+    write(
+        &root.join("src/money.rs"),
+        "use bitcoin::Amount;\npub fn fee() -> Amount { Amount::from_sat(1) }\n",
+    );
+    write(
+        &root.join("spec/bls.py"),
+        "from py_arkworks_bls12381 import G1Point\nimport ckzg\nimport hashlib\n\n\ndef point():\n    return G1Point()\n",
+    );
+    let result = scan(root, &ScanConfig::default()).expect("scan");
+    let read = |file: &pcara_semantic::FileRecord| fs::read(root.join(&file.path)).ok();
+    let report = check(&result.snapshot, &read);
+    let findings = report.normalized_findings();
+    let inventory: Vec<(String, String, String)> = findings
+        .iter()
+        .filter(|finding| finding["rule_id"] == "PQC-INV-001")
+        .map(|finding| {
+            let facts = &finding["evidence"][0]["facts"];
+            (
+                facts["subject"].as_str().unwrap_or_default().to_string(),
+                facts["algorithm"].as_str().unwrap_or_default().to_string(),
+                facts["family"].as_str().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    let subjects: Vec<&str> = inventory
+        .iter()
+        .map(|(subject, _, _)| subject.as_str())
+        .collect();
+    for expected in [
+        "reddsa",
+        "halo2_proofs",
+        "bitcoin",
+        "py_arkworks_bls12381",
+        "ckzg",
+    ] {
+        assert!(
+            subjects.contains(&expected),
+            "{expected} missing from {subjects:?}"
+        );
+    }
+    // `bitcoin::Amount` does not reach keys or signatures.
+    assert!(
+        !findings
+            .iter()
+            .any(|finding| finding["rule_id"] == "PQC-INV-001"
+                && finding["locations"][0]["file_path"] == "src/money.rs"),
+        "bitcoin::Amount must not be an inventory item"
+    );
+    assert!(findings
+        .iter()
+        .any(|finding| finding["rule_id"] == "PQC-INV-001"
+            && finding["locations"][0]["file_path"] == "src/lib.rs"));
+    // Hash-only crates and modules are not inventory items.
+    assert!(!subjects.contains(&"bitcoin_hashes"), "{subjects:?}");
+    assert!(!subjects.contains(&"hashlib"), "{subjects:?}");
+    let family = |subject: &str| {
+        inventory
+            .iter()
+            .find(|(name, _, _)| name == subject)
+            .map(|(_, _, family)| family.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(family("halo2_proofs"), "proof-system");
+    assert_eq!(family("ckzg"), "proof-system");
+    assert_eq!(family("reddsa"), "signature");
+    for finding in &findings {
+        let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, finding)
+            .expect("finding schema runs");
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+    let halo2 = findings
+        .iter()
+        .find(|finding| finding["evidence"][0]["facts"]["subject"] == "halo2_proofs")
+        .expect("halo2 finding");
+    assert!(halo2["description"]
+        .as_str()
+        .is_some_and(|text| text.contains("does not cover proof systems")));
+}

@@ -120,6 +120,32 @@ crates (`bitcoin::secp256k1`); then add rule families for the classes that
 dominate the corpus (unbounded collections fed by peers, and data used before
 it is verified) and record them in `RULES_BY_CLASS`.
 
+### Update 2026-12-22: inventory gaps closed
+
+The post-quantum inventory now knows Zcash's RedJubjub and RedPallas
+signatures (`reddsa`, `redjubjub`), Halo2 and Groth16 proofs (`halo2*`,
+`bellman`, in a new `proof-system` family), secp256k1 reached through the
+`bitcoin` crate, and the Python BLS and KZG bindings (`py_arkworks_bls12381`,
+`milagro_bls_binding`, `blspy`, `ckzg`). An import of `bitcoin` counts only
+when its path reaches keys or signatures (`secp256k1`, `key`, `bip32`, `psbt`,
+`sighash` and similar), so `use bitcoin::Amount` is not reported.
+
+| Project | Inventory before | Inventory after | Inventory findings before | after |
+|---|---:|---:|---:|---:|
+| Zebra | 4 / 6 | 6 / 6 | 16 | 50 |
+| Lighthouse | 2 / 2 | 2 / 2 | 8 | 8 |
+| BDK wallet | 0 / 1 | 1 / 1 | 0 | 25 |
+| OpenZeppelin Contracts | 1 / 1 | 1 / 1 | 11 | 11 |
+| Consensus specs | 0 / 2 | 2 / 2 | 0 | 2 |
+| **Total** | **8 / 12** | **12 / 12** | **35** | **96** |
+
+Each new inventory finding, listed by library and source line, is a Cargo
+manifest line or an import of one of these libraries; none points at
+unrelated code. Before the `bitcoin` import filter, BDK had 10
+more findings for imports such as `Amount`, `Address` and `Network`; the
+filter removed them. File hits and class hits for the 26 known issues are
+unchanged, since inventory findings are not bug findings.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

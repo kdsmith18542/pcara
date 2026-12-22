@@ -529,7 +529,7 @@ pub fn rules() -> Vec<RuleInfo> {
             "post-quantum",
             Severity::Info,
             &["rust", "python", "typescript", "solidity"],
-            "Inventory of signature and key-exchange algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS).",
+            "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching.",
         ),
         rule(
