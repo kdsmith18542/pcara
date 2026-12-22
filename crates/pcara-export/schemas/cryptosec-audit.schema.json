@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-audit.schema.json",
-  "title": "CryptoSec EVM Static Audit Manifest",
-  "description": "Versioned scope, compiler, tool provenance and status manifest for the optional CryptoSec EVM static-audit module. Static candidates are not a completed professional audit.",
+  "$id": "https://pcara.dev/schemas/1.1.0/cryptosec-audit.schema.json",
+  "title": "CryptoSec Static Audit Manifest",
+  "description": "Versioned scope, compiler or toolchain, tool provenance and status manifest for the optional CryptoSec static-audit module, for EVM projects (schema_version 1.0.0 or 1.1.0) and Rust projects (1.1.0, with the rust fields). Static candidates are not a completed professional audit.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -276,7 +276,11 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "type": "string",
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
     },
     "audit_id": {
       "type": "string",
@@ -301,7 +305,11 @@
       ],
       "properties": {
         "ecosystem": {
-          "const": "evm"
+          "type": "string",
+          "enum": [
+            "evm",
+            "rust"
+          ]
         },
         "frameworks": {
           "type": "array",
@@ -405,6 +413,50 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "rust": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "toolchain",
+            "packages"
+          ],
+          "properties": {
+            "toolchain": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "version",
+                  "manifest_path"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "manifest_path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -437,6 +489,10 @@
           }
         },
         "solidity_file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rust_file_count": {
           "type": "integer",
           "minimum": 0
         }
@@ -627,6 +683,34 @@
         },
         "static_analysis_supplied": {
           "type": "boolean"
+        },
+        "rust_files": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "parsed",
+            "partial",
+            "failed"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "parsed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "partial": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         }
       }
     },
@@ -746,5 +830,72 @@
         "$ref": "#/$defs/diagnostic"
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "project": {
+            "properties": {
+              "ecosystem": {
+                "const": "rust"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "schema_version": {
+            "const": "1.1.0"
+          },
+          "project": {
+            "required": [
+              "rust"
+            ]
+          },
+          "scope": {
+            "required": [
+              "rust_file_count"
+            ],
+            "properties": {
+              "solidity_file_count": {
+                "const": 0
+              }
+            }
+          },
+          "coverage": {
+            "required": [
+              "rust_files"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "not": {
+              "required": [
+                "rust"
+              ]
+            }
+          },
+          "scope": {
+            "not": {
+              "required": [
+                "rust_file_count"
+              ]
+            }
+          },
+          "coverage": {
+            "not": {
+              "required": [
+                "rust_files"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
 }

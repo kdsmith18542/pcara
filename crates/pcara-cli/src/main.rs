@@ -73,7 +73,7 @@ enum Command {
     AnalyzeV1(AnalyzeV1Args),
     /// Import SARIF 2.1.0 results as normalized findings or export findings as SARIF.
     Sarif(SarifArgs),
-    /// Optional CryptoSec EVM static-audit module.
+    /// Optional CryptoSec static-audit module (EVM contracts and Rust projects).
     #[command(name = "cryptosec")]
     CryptoSec(CryptoSecArgs),
     /// Inspect optional AI provider/egress status without making network calls.
@@ -260,7 +260,7 @@ struct CryptoSecArgs {
 
 #[derive(Debug, Subcommand)]
 enum CryptoSecCommand {
-    /// Classify an EVM project and normalize imported analyzer results into a static audit.
+    /// Classify an EVM or Rust project and normalize imported analyzer results into a static audit.
     Audit(CryptoSecAuditArgs),
     /// Apply human triage decisions to an existing audit and rebuild its artifacts.
     Triage(CryptoSecTriageArgs),

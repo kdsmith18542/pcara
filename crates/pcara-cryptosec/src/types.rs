@@ -1,4 +1,5 @@
-//! Versioned CryptoSec audit manifest types (schema `1.0.0`).
+//! Versioned CryptoSec audit manifest types (schema `1.0.0` for EVM projects,
+//! `1.1.0` when a Rust project adds the `rust` fields).
 
 use std::collections::BTreeMap;
 
@@ -6,6 +7,39 @@ use pcara_semantic::ParserMetadata;
 use serde::{Deserialize, Serialize};
 
 pub const AUDIT_SCHEMA_VERSION: &str = "1.0.0";
+/// Written for Rust projects, whose manifests carry the 1.1.0 `rust` fields.
+pub const AUDIT_SCHEMA_VERSION_RUST: &str = "1.1.0";
+
+pub const ECOSYSTEM_EVM: &str = "evm";
+pub const ECOSYSTEM_RUST: &str = "rust";
+
+/// One Cargo package of a Rust project, as the PCARA snapshot records it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RustPackageInfo {
+    pub name: String,
+    pub version: Option<String>,
+    pub manifest_path: String,
+}
+
+/// Rust toolchain and packages, read statically from the repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RustProjectInfo {
+    /// `channel` from `rust-toolchain.toml`, or the `rust-toolchain` file's line.
+    pub toolchain: Option<String>,
+    pub packages: Vec<RustPackageInfo>,
+}
+
+/// Parse-status counts for the audited language's files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileCounts {
+    pub total: u64,
+    pub parsed: u64,
+    pub partial: u64,
+    pub failed: u64,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +77,33 @@ pub struct ProjectInfo {
     pub repository: RepositoryInfo,
     pub compiler: CompilerInfo,
     pub config_files: Vec<String>,
+    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust: Option<RustProjectInfo>,
+}
+
+impl ProjectInfo {
+    pub fn is_rust(&self) -> bool {
+        self.ecosystem == ECOSYSTEM_RUST
+    }
+
+    /// The audited source language, as shown in reports.
+    pub fn language_label(&self) -> &'static str {
+        if self.is_rust() {
+            "Rust"
+        } else {
+            "Solidity"
+        }
+    }
+
+    /// The audit kind, as shown in report titles and limitations.
+    pub fn audit_label(&self) -> &'static str {
+        if self.is_rust() {
+            "Rust"
+        } else {
+            "EVM"
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +121,9 @@ pub struct ScopeInfo {
     pub test_files: Vec<ScopeFile>,
     pub config_files: Vec<ScopeFile>,
     pub solidity_file_count: u64,
+    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_file_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +167,9 @@ pub struct CoverageInfo {
     pub solidity_files_partial: u64,
     pub solidity_files_failed: u64,
     pub static_analysis_supplied: bool,
+    /// Present only for `ecosystem: rust` (schema 1.1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_files: Option<FileCounts>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

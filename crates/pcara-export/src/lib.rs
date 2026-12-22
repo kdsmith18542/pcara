@@ -142,7 +142,7 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
     },
     PublishedSchema {
         name: "cryptosec-audit",
-        version: "1.0.0",
+        version: "1.1.0",
         file: CRYPTOSEC_AUDIT_SCHEMA_FILE,
         content: CRYPTOSEC_AUDIT_SCHEMA,
     },
@@ -2050,7 +2050,16 @@ mod tests {
             } else {
                 published.version
             };
-            assert_eq!(schema["properties"][version_field]["const"], expected);
+            let field = &schema["properties"][version_field];
+            if published.name == "cryptosec-audit" {
+                // The audit schema accepts 1.0.0 (EVM manifests, unchanged)
+                // and 1.1.0 (Rust manifests); the newest is the published one.
+                let versions = field["enum"].as_array().expect("audit versions enum");
+                assert_eq!(versions.last(), Some(&Value::from(expected)));
+                assert!(versions.contains(&Value::from("1.0.0")));
+                continue;
+            }
+            assert_eq!(field["const"], expected);
         }
         let registry: Value = serde_json::from_str(SCHEMA_REGISTRY_JSON).expect("registry json");
         assert_eq!(registry["registry_version"], "1.0.0");
@@ -2106,6 +2115,11 @@ mod tests {
                 "schema_version",
             ),
             (
+                CRYPTOSEC_AUDIT_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-audit-rust.valid.json"),
+                "schema_version",
+            ),
+            (
                 CRYPTOSEC_BUNDLE_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/cryptosec-bundle.valid.json"),
                 "schema_version",
@@ -2151,6 +2165,38 @@ mod tests {
         assert!(!schema_errors(EXTENSION_MANIFEST_SCHEMA, &dangerous)
             .expect("schema validates")
             .is_empty());
+    }
+
+    #[test]
+    fn cryptosec_audit_schema_ties_version_to_ecosystem() {
+        let evm: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/contracts-v1/cryptosec-audit.valid.json"
+        ))
+        .expect("evm fixture");
+        let rust: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/contracts-v1/cryptosec-audit-rust.valid.json"
+        ))
+        .expect("rust fixture");
+        let rejected = |value: &Value| {
+            !schema_errors(CRYPTOSEC_AUDIT_SCHEMA, value)
+                .expect("schema validates")
+                .is_empty()
+        };
+
+        let mut old_rust = rust.clone();
+        old_rust["schema_version"] = Value::String("1.0.0".to_string());
+        assert!(rejected(&old_rust), "a Rust audit must declare 1.1.0");
+
+        let mut rust_without_counts = rust.clone();
+        rust_without_counts["coverage"]
+            .as_object_mut()
+            .expect("coverage")
+            .remove("rust_files");
+        assert!(rejected(&rust_without_counts), "Rust coverage is required");
+
+        let mut evm_with_rust = evm;
+        evm_with_rust["project"]["rust"] = rust["project"]["rust"].clone();
+        assert!(rejected(&evm_with_rust), "EVM audits carry no Rust block");
     }
 
     #[test]

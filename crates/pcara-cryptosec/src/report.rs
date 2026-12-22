@@ -22,18 +22,66 @@ fn joined_or_unknown(values: &[String]) -> String {
     }
 }
 
-fn status_explanation(status: AuditStatus) -> &'static str {
+fn status_explanation(status: AuditStatus, language: &str) -> String {
     match status {
         AuditStatus::StaticAnalysisNotRun => {
-            "No static analyzer results were supplied. This manifest records project classification and scope only."
+            "No static analyzer results were supplied. This manifest records project classification and scope only.".to_string()
         }
         AuditStatus::StaticAnalysisImported => {
-            "Static analyzer results were imported and normalized. Findings remain static candidates unless a source tool supplied another valid status."
+            "Static analyzer results were imported and normalized. Findings remain static candidates unless a source tool supplied another valid status.".to_string()
         }
-        AuditStatus::StaticAnalysisPartial => {
-            "Static analyzer results were imported, but the PCARA snapshot, Solidity parse status, or analyzer import reported partial/error conditions listed below."
-        }
+        AuditStatus::StaticAnalysisPartial => format!(
+            "Static analyzer results were imported, but the PCARA snapshot, {language} parse status, or analyzer import reported partial/error conditions listed below."
+        ),
     }
+}
+
+/// Total files of the audited language (Solidity, or Rust for Rust projects).
+fn audited_file_total(manifest: &AuditManifest) -> u64 {
+    manifest
+        .scope
+        .rust_file_count
+        .unwrap_or(manifest.scope.solidity_file_count)
+}
+
+/// Parsed / partial / failed counts of the audited language's files.
+fn audited_parse_counts(manifest: &AuditManifest) -> (u64, u64, u64) {
+    match &manifest.coverage.rust_files {
+        Some(counts) => (counts.parsed, counts.partial, counts.failed),
+        None => (
+            manifest.coverage.solidity_files_parsed,
+            manifest.coverage.solidity_files_partial,
+            manifest.coverage.solidity_files_failed,
+        ),
+    }
+}
+
+fn rust_packages(manifest: &AuditManifest) -> Vec<String> {
+    manifest
+        .project
+        .rust
+        .as_ref()
+        .map(|rust| {
+            rust.packages
+                .iter()
+                .map(|package| match &package.version {
+                    Some(version) => {
+                        format!("{}@{} ({})", package.name, version, package.manifest_path)
+                    }
+                    None => format!("{} ({})", package.name, package.manifest_path),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn rust_toolchain(manifest: &AuditManifest) -> &str {
+    manifest
+        .project
+        .rust
+        .as_ref()
+        .and_then(|rust| rust.toolchain.as_deref())
+        .unwrap_or("unknown")
 }
 
 fn render_location(location: &Value) -> String {
@@ -58,9 +106,11 @@ fn render_location(location: &Value) -> String {
 
 pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     let mut out = String::new();
+    let language = manifest.project.language_label();
     let _ = writeln!(
         out,
-        "# CryptoSec EVM static audit — `{}`",
+        "# CryptoSec {} static audit — `{}`",
+        manifest.project.audit_label(),
         manifest.project.repository.root_name
     );
     let _ = writeln!(out);
@@ -73,7 +123,7 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
         out,
         "> **Audit status:** `{}` — {}",
         manifest.status.as_str(),
-        status_explanation(manifest.status)
+        status_explanation(manifest.status, language)
     );
     let _ = writeln!(out);
 
@@ -138,48 +188,77 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     let _ = writeln!(out, "| Ecosystem | `{}` |", manifest.project.ecosystem);
     let _ = writeln!(out);
 
-    let _ = writeln!(out, "## Compiler configuration (static inspection)");
-    let _ = writeln!(out);
-    let _ = writeln!(
-        out,
-        "- Foundry `solc_version`: {}",
-        manifest
-            .project
-            .compiler
-            .foundry_solc
-            .as_deref()
-            .map(|value| format!("`{value}`"))
-            .unwrap_or_else(|| "unknown".to_string())
-    );
-    let _ = writeln!(
-        out,
-        "- Hardhat Solidity versions: {}",
-        joined_or_unknown(&manifest.project.compiler.hardhat_solc_versions)
-    );
-    let _ = writeln!(
-        out,
-        "- EVM versions: {}",
-        joined_or_unknown(&manifest.project.compiler.evm_versions)
-    );
-    let _ = writeln!(
-        out,
-        "- Solidity pragmas: {}",
-        joined_or_unknown(&manifest.project.compiler.pragma_versions)
-    );
-    if manifest.project.config_files.is_empty() {
-        let _ = writeln!(out, "- Configuration files: none detected");
-    } else {
-        let _ = writeln!(out, "- Configuration files:");
-        for path in &manifest.project.config_files {
-            let _ = writeln!(out, "  - `{path}`");
+    if manifest.project.is_rust() {
+        let _ = writeln!(out, "## Toolchain and packages (static inspection)");
+        let _ = writeln!(out);
+        let _ = writeln!(out, "- Rust toolchain: `{}`", rust_toolchain(manifest));
+        let packages = rust_packages(manifest);
+        if packages.is_empty() {
+            let _ = writeln!(out, "- Cargo packages: none detected");
+        } else {
+            let _ = writeln!(out, "- Cargo packages:");
+            for package in &packages {
+                let _ = writeln!(out, "  - `{}`", cell(package));
+            }
         }
-    }
-    let _ = writeln!(out);
-    let _ = writeln!(
+        if manifest.project.config_files.is_empty() {
+            let _ = writeln!(out, "- Configuration files: none detected");
+        } else {
+            let _ = writeln!(out, "- Configuration files:");
+            for path in &manifest.project.config_files {
+                let _ = writeln!(out, "  - `{path}`");
+            }
+        }
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "Toolchain and package values are read statically from the repository; Cargo and build scripts are not run."
+        );
+        let _ = writeln!(out);
+    } else {
+        let _ = writeln!(out, "## Compiler configuration (static inspection)");
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "- Foundry `solc_version`: {}",
+            manifest
+                .project
+                .compiler
+                .foundry_solc
+                .as_deref()
+                .map(|value| format!("`{value}`"))
+                .unwrap_or_else(|| "unknown".to_string())
+        );
+        let _ = writeln!(
+            out,
+            "- Hardhat Solidity versions: {}",
+            joined_or_unknown(&manifest.project.compiler.hardhat_solc_versions)
+        );
+        let _ = writeln!(
+            out,
+            "- EVM versions: {}",
+            joined_or_unknown(&manifest.project.compiler.evm_versions)
+        );
+        let _ = writeln!(
+            out,
+            "- Solidity pragmas: {}",
+            joined_or_unknown(&manifest.project.compiler.pragma_versions)
+        );
+        if manifest.project.config_files.is_empty() {
+            let _ = writeln!(out, "- Configuration files: none detected");
+        } else {
+            let _ = writeln!(out, "- Configuration files:");
+            for path in &manifest.project.config_files {
+                let _ = writeln!(out, "  - `{path}`");
+            }
+        }
+        let _ = writeln!(out);
+        let _ = writeln!(
         out,
         "Configuration and pragma values are extracted statically; project configuration files are not executed."
     );
-    let _ = writeln!(out);
+        let _ = writeln!(out);
+    }
 
     let _ = writeln!(out, "## Scope");
     let _ = writeln!(out);
@@ -187,12 +266,12 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     let _ = writeln!(out, "|---|---:|");
     let _ = writeln!(
         out,
-        "| Sourced Solidity files | {} |",
+        "| Sourced {language} files | {} |",
         manifest.scope.source_files.len()
     );
     let _ = writeln!(
         out,
-        "| Test Solidity files | {} |",
+        "| Test {language} files | {} |",
         manifest.scope.test_files.len()
     );
     let _ = writeln!(
@@ -202,13 +281,15 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     );
     let _ = writeln!(
         out,
-        "| Total Solidity files | {} |",
-        manifest.scope.solidity_file_count
+        "| Total {language} files | {} |",
+        audited_file_total(manifest)
     );
     let _ = writeln!(out);
+    let source_heading = format!("{language} source files");
+    let test_heading = format!("{language} test files");
     for (heading, files) in [
-        ("Solidity source files", &manifest.scope.source_files),
-        ("Solidity test files", &manifest.scope.test_files),
+        (source_heading.as_str(), &manifest.scope.source_files),
+        (test_heading.as_str(), &manifest.scope.test_files),
         ("Configuration files", &manifest.scope.config_files),
     ] {
         if files.is_empty() {
@@ -244,12 +325,10 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
         "| Snapshot files / analysed | {} / {} |",
         manifest.coverage.snapshot_file_count, manifest.coverage.snapshot_analyzed_file_count
     );
+    let (parsed, partial, failed) = audited_parse_counts(manifest);
     let _ = writeln!(
         out,
-        "| Solidity files parsed / partial / failed | {} / {} / {} |",
-        manifest.coverage.solidity_files_parsed,
-        manifest.coverage.solidity_files_partial,
-        manifest.coverage.solidity_files_failed
+        "| {language} files parsed / partial / failed | {parsed} / {partial} / {failed} |"
     );
     let _ = writeln!(
         out,
@@ -949,16 +1028,18 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     out.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:\">\n");
     let _ = writeln!(out, "<title>CryptoSec static audit — {root}</title>");
     let _ = writeln!(out, "<style>{HTML_STYLE}</style>\n</head>\n<body>\n<main>");
+    let language = manifest.project.language_label();
     let _ = writeln!(
         out,
-        "<h1>CryptoSec EVM static audit — <code>{root}</code></h1>"
+        "<h1>CryptoSec {} static audit — <code>{root}</code></h1>",
+        manifest.project.audit_label()
     );
     out.push_str("<div class=\"warning\"><strong>Static-analysis warning:</strong> The output contains static analysis candidates only; it is <strong>not</strong> a completed professional audit or proof that the repository is vulnerability-free.</div>\n");
     let _ = writeln!(
         out,
         "<p><strong>Audit status:</strong> <code>{}</code> — {}</p>",
         manifest.status.as_str(),
-        html_escape(status_explanation(manifest.status))
+        html_escape(&status_explanation(manifest.status, language))
     );
 
     out.push_str("<div class=\"stats\">\n");
@@ -976,8 +1057,12 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
             manifest.findings_summary.validated_count.to_string(),
         ),
         (
-            "Solidity files",
-            manifest.scope.solidity_file_count.to_string(),
+            if manifest.project.is_rust() {
+                "Rust files"
+            } else {
+                "Solidity files"
+            },
+            audited_file_total(manifest).to_string(),
         ),
         (
             "Frameworks",
@@ -1056,49 +1141,72 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     }
     out.push_str("</tbody></table></div>\n");
 
-    out.push_str("<h2>Compiler configuration (static inspection)</h2>\n<div class=\"card\">\n");
-    let _ = writeln!(
-        out,
-        "<p>Foundry <code>solc_version</code>: <code>{}</code></p>",
-        html_escape(
-            manifest
-                .project
-                .compiler
-                .foundry_solc
-                .as_deref()
-                .unwrap_or("unknown")
-        )
-    );
-    let _ = writeln!(
-        out,
-        "<p>Hardhat Solidity versions: {}</p>",
-        html_list(&manifest.project.compiler.hardhat_solc_versions)
-    );
-    let _ = writeln!(
-        out,
-        "<p>EVM versions: {}</p>",
-        html_list(&manifest.project.compiler.evm_versions)
-    );
-    let _ = writeln!(
-        out,
-        "<p>Solidity pragmas: {}</p>",
-        html_list(&manifest.project.compiler.pragma_versions)
-    );
-    let _ = writeln!(
-        out,
-        "<p>Configuration files: {}</p>",
-        html_list(&manifest.project.config_files)
-    );
-    out.push_str("<p class=\"muted\">Configuration and pragma values are extracted statically; project configuration files are not executed.</p>\n</div>\n");
+    if manifest.project.is_rust() {
+        out.push_str("<h2>Toolchain and packages (static inspection)</h2>\n<div class=\"card\">\n");
+        let _ = writeln!(
+            out,
+            "<p>Rust toolchain: <code>{}</code></p>",
+            html_escape(rust_toolchain(manifest))
+        );
+        let _ = writeln!(
+            out,
+            "<p>Cargo packages: {}</p>",
+            html_list(&rust_packages(manifest))
+        );
+        let _ = writeln!(
+            out,
+            "<p>Configuration files: {}</p>",
+            html_list(&manifest.project.config_files)
+        );
+        out.push_str("<p class=\"muted\">Toolchain and package values are read statically from the repository; Cargo and build scripts are not run.</p>\n</div>\n");
+    } else {
+        out.push_str("<h2>Compiler configuration (static inspection)</h2>\n<div class=\"card\">\n");
+        let _ = writeln!(
+            out,
+            "<p>Foundry <code>solc_version</code>: <code>{}</code></p>",
+            html_escape(
+                manifest
+                    .project
+                    .compiler
+                    .foundry_solc
+                    .as_deref()
+                    .unwrap_or("unknown")
+            )
+        );
+        let _ = writeln!(
+            out,
+            "<p>Hardhat Solidity versions: {}</p>",
+            html_list(&manifest.project.compiler.hardhat_solc_versions)
+        );
+        let _ = writeln!(
+            out,
+            "<p>EVM versions: {}</p>",
+            html_list(&manifest.project.compiler.evm_versions)
+        );
+        let _ = writeln!(
+            out,
+            "<p>Solidity pragmas: {}</p>",
+            html_list(&manifest.project.compiler.pragma_versions)
+        );
+        let _ = writeln!(
+            out,
+            "<p>Configuration files: {}</p>",
+            html_list(&manifest.project.config_files)
+        );
+        out.push_str("<p class=\"muted\">Configuration and pragma values are extracted statically; project configuration files are not executed.</p>\n</div>\n");
+    }
 
     out.push_str("<h2>Scope</h2>\n<div class=\"card\"><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>\n");
+    let source_label = format!("{language} source files");
+    let test_label = format!("{language} test files");
+    let total_label = format!("Total {language} files");
     for (label, count) in [
         (
-            "Solidity source files",
+            source_label.as_str(),
             manifest.scope.source_files.len().to_string(),
         ),
         (
-            "Solidity test files",
+            test_label.as_str(),
             manifest.scope.test_files.len().to_string(),
         ),
         (
@@ -1106,8 +1214,8 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
             manifest.scope.config_files.len().to_string(),
         ),
         (
-            "Total Solidity files",
-            manifest.scope.solidity_file_count.to_string(),
+            total_label.as_str(),
+            audited_file_total(manifest).to_string(),
         ),
     ] {
         let _ = writeln!(
@@ -1119,8 +1227,8 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     }
     out.push_str("</tbody></table>\n");
     for (heading, files) in [
-        ("Solidity source files", &manifest.scope.source_files),
-        ("Solidity test files", &manifest.scope.test_files),
+        (source_label.as_str(), &manifest.scope.source_files),
+        (test_label.as_str(), &manifest.scope.test_files),
         ("Configuration files", &manifest.scope.config_files),
     ] {
         if files.is_empty() {
@@ -1307,6 +1415,7 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
     out.push_str("</div>\n");
 
     out.push_str("<h2>Coverage</h2>\n<div class=\"card\"><table><tbody>\n");
+    let parsed_label = format!("{language} files parsed / partial / failed");
     let coverage_rows = [
         (
             "PCARA snapshot completeness",
@@ -1320,15 +1429,10 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                 manifest.coverage.snapshot_analyzed_file_count
             ),
         ),
-        (
-            "Solidity files parsed / partial / failed",
-            format!(
-                "{} / {} / {}",
-                manifest.coverage.solidity_files_parsed,
-                manifest.coverage.solidity_files_partial,
-                manifest.coverage.solidity_files_failed
-            ),
-        ),
+        (parsed_label.as_str(), {
+            let (parsed, partial, failed) = audited_parse_counts(manifest);
+            format!("{parsed} / {partial} / {failed}")
+        }),
         (
             "Static analyzer results supplied",
             if manifest.coverage.static_analysis_supplied {

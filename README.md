@@ -97,10 +97,16 @@ cargo run -p pcara-cli -- schemas --output /tmp/pcara-schemas
 cargo run -p pcara-cli -- extension validate fixtures/contracts-v1/extension-manifest.valid.json
 cargo run -p pcara-cli -- extension run --manifest <manifest.json> --request <request.json> --json
 
-# Optional CryptoSec EVM static-audit module: import recorded Slither JSON or SARIF
+# Optional CryptoSec static-audit module: import recorded Slither JSON or SARIF
 cargo run --locked -p pcara-cli -- cryptosec audit fixtures/cryptosec-evm-basic \
   --slither-json fixtures/cryptosec-evm-basic/slither.json --slither-version 0.11.5 \
   --output /tmp/cryptosec-out --force
+
+# CryptoSec also audits Rust node and wallet projects (ADR-0025): run the open
+# rules with `pcara check`, then import their SARIF into the audit
+cargo run --locked -p pcara-cli -- check fixtures/cryptosec-rust-basic --output /tmp/rust-check
+cargo run --locked -p pcara-cli -- cryptosec audit fixtures/cryptosec-rust-basic \
+  --sarif /tmp/rust-check/findings.sarif --output /tmp/cryptosec-rust-out --force
 
 # Export an offline triage report and a signed, offline-verifiable report bundle
 # (keygen writes a hybrid Ed25519 + ML-DSA-65 post-quantum key by default)
