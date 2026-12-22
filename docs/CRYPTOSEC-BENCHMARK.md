@@ -67,6 +67,9 @@ miss.
   when it is built to find the class.
 - **Inventory hits:** an expected primitive counts when a post-quantum
   inventory finding (`PQC-INV-001`) names a matching algorithm.
+- **Unmatched alarms:** findings from a rule in `RULES_BY_CLASS` that are not
+  in a file of a known issue of a class the rule targets. Each is a false
+  alarm or a bug nobody has published; a person has to tell which.
 
 The CryptoSec EVM audit (`pcara cryptosec audit`) is not run here: it imports
 recorded Slither or SARIF output, and the benchmark does not run analyzers.
@@ -145,6 +148,67 @@ unrelated code. Before the `bitcoin` import filter, BDK had 10
 more findings for imports such as `Amount`, `Address` and `Network`; the
 filter removed them. File hits and class hits for the 26 known issues are
 unchanged, since inventory findings are not bug findings.
+
+### Update 2026-12-22: first protocol-bug checks (Solidity)
+
+Three Solidity rules in `pcara-rules`, each written for a bug class in the
+corpus and listed in `RULES_BY_CLASS`:
+
+- `SOL-SIG-001` (signature-verification): a signature accepted both as a
+  64-byte compact signature and as 65 bytes, or `ecrecover` with no bound on
+  `s` in a function that consumes no nonce (the second form at low severity).
+- `SOL-CALLDATA-001` (access-control): Yul `calldataload(sub(calldatasize(),
+  N))` with no check that the call carries N bytes, as in ERC-2771 sender
+  extraction.
+- `SOL-ARRAYS-001` (input-validation): a loop bounded by one array parameter
+  that reads another at the same index, when nothing ties the two lengths: no
+  comparison, no hash over both (which binds them to a stored proposal), no
+  call to the parent implementation with both, and, for an internal
+  function, the same at every call site in the file.
+
+| Project | Class hits before | after | Unmatched alarms |
+|---|---:|---:|---:|
+| OpenZeppelin Contracts `v4.7.2` | 0 / 6 | 3 / 6 | 0 |
+| Zebra, Lighthouse, BDK wallet, consensus specs | 0 / 20 | 0 / 20 | 0 |
+| **Total** | **0 / 26** | **3 / 26** | **0** |
+
+The three hits are the ECDSA malleability advisory (the `signature.length ==
+64` branch), the ERC2771Context zero-sender advisory (the `calldataload` line)
+and the GovernorCompatibilityBravo calldata-trimming advisory (the loop
+bounded by `signatures.length`). Each check goes quiet on the release that
+fixed its advisory: ECDSA in `v4.7.3`, GovernorCompatibilityBravo in `v4.8.3`
+and ERC2771Context in `v4.9.3`.
+
+Six Solidity code bases outside the corpus (OpenZeppelin Contracts `v5.1.0`,
+Safe `v1.4.1`, Permit2, Uniswap v3-core, solmate and Compound, about 600
+files) give 9 alarms, none of them a published bug:
+
+- 7 low-severity `ecrecover` notes (Compound governors' vote-by-signature,
+  Safe's signature check, Permit2's verifier). Malleability looks harmless
+  in each, because a vote can be cast once or a nonce sits in the caller.
+- Permit2's verifier accepts compact signatures, the same shape as the
+  OpenZeppelin advisory; Permit2 uses nonces, so it looks safe.
+- Safe's `HandlerContext` reads the sender with the same unchecked
+  `calldataload(sub(calldatasize(), 20))` as the ERC2771Context advisory.
+  Safe's fallback always appends the sender, so it looks safe in normal use,
+  but it is the one alarm worth a second look.
+
+Before the call-site and `super` checks, `SOL-ARRAYS-001` raised 12 more
+alarms in OpenZeppelin `v4.7.2` alone (Governor execution hooks and ERC1155
+supply hooks, whose lengths are checked when the proposal or batch is made).
+
+What static checks can and cannot reach in the 26:
+
+| Reach | Issues | Classes |
+|---|---:|---|
+| Caught now | 3 | Solidity signature encodings, calldata suffix, parallel arrays |
+| Possible with more work, likely noisy | 11 | resource exhaustion (7) and denial of service (2) in node code, unbounded recursion (1), wallet signatures not verified before use (1, needs data flow) |
+| Out of reach of pattern checks | 12 | data trusted before it is verified (6), consensus logic (1), error handling that bans honest peers (1), forged-child input validation (1), front-running (1), proxy selector clash (1), Merkle multiproof soundness (1) |
+
+The last group needs knowledge of the protocol: which check authenticates
+which data, what a proof must establish, or how peers are scored. That is
+work for a reviewer with a specification, or for model-assisted review on
+top of these findings, not for a syntax rule.
 
 ## 5. Limits
 

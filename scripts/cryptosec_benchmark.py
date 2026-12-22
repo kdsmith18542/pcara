@@ -21,8 +21,10 @@ exist at that commit, runs `pcara check` on the checkout, and scores:
   the advisory's bug.
 * **class hits**: the stricter measure. A known issue counts only when a
   finding in one of its files comes from a rule that targets the issue's bug
-  class (`RULES_BY_CLASS`). No current rule targets any of the corpus's bug
-  classes, so this starts at zero by design.
+  class (`RULES_BY_CLASS`).
+* **unmatched alarms**: findings from those targeted rules that do not land in
+  a file of a known issue of a class the rule targets. They are false alarms
+  or bugs nobody has published, and need a person to tell which.
 * **inventory recall**: an expected primitive counts as found when a
   post-quantum inventory finding names a matching algorithm.
 
@@ -72,17 +74,17 @@ INVENTORY_FIELDS = {"algorithm", "family", "match", "evidence_file", "evidence_t
 # Rules that target each bug class in the corpus. A rule is added here only
 # when it is written to find that class, so class hits measure real detection.
 RULES_BY_CLASS: dict[str, tuple[str, ...]] = {
-    "access-control": (),
+    "access-control": ("SOL-CALLDATA-001",),
     "consensus-logic": (),
     "data-authenticity": (),
     "denial-of-service": (),
     "error-handling": (),
     "front-running": (),
-    "input-validation": (),
+    "input-validation": ("SOL-ARRAYS-001",),
     "proof-verification": (),
     "proxy": (),
     "resource-exhaustion": (),
-    "signature-verification": (),
+    "signature-verification": ("SOL-SIG-001",),
     "uncontrolled-recursion": (),
 }
 
@@ -238,6 +240,21 @@ def score(project: dict, findings: list[dict]) -> dict:
                 "rules": rules,
             }
         )
+    unmatched = []
+    for finding in findings:
+        rule = finding.get("rule_id", "?")
+        classes = {name for name, rules in RULES_BY_CLASS.items() if rule in rules}
+        if not classes:
+            continue
+        expected = {
+            file
+            for issue in project["known_issues"]
+            if issue["class"] in classes
+            for file in issue["files"]
+        }
+        files = finding_files(finding)
+        if not files & expected:
+            unmatched.append({"rule_id": rule, "files": sorted(files)})
     algorithms = inventory_algorithms(findings)
     lowered = [algorithm.lower() for algorithm in algorithms]
     inventory = []
@@ -262,6 +279,8 @@ def score(project: dict, findings: list[dict]) -> dict:
         "issue_recall": issues_found / len(issues) if issues else None,
         "issues_found_by_class_rule": class_found,
         "class_recall": class_found / len(issues) if issues else None,
+        "unmatched_alarms": len(unmatched),
+        "unmatched": unmatched,
         "issues": issues,
         "inventory_expected": len(inventory),
         "inventory_found": inventory_found,
@@ -317,6 +336,7 @@ def print_text(results: list[dict]) -> None:
             if recall is not None
             else "issues: none published"
         )
+        issue_text += f", unmatched alarms {result['unmatched_alarms']}"
         print(
             f"{result['name']} @ {result['tag']}: findings={result['findings']} {issue_text} "
             f"inventory {result['inventory_found']}/{result['inventory_expected']}"
@@ -331,6 +351,8 @@ def print_text(results: list[dict]) -> None:
             print(f"  {mark:6} {issue['id']} [{issue['severity']}, {issue['class']}]{rules}")
         for item in result["inventory"]:
             print(f"  {'found' if item['found'] else 'missed':6} inventory: {item['algorithm']}")
+        for alarm in result["unmatched"]:
+            print(f"  alarm  {alarm['rule_id']} in {', '.join(alarm['files'])}")
 
 
 def main() -> int:

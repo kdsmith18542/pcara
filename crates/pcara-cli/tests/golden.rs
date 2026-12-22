@@ -3861,7 +3861,7 @@ fn golden_rust_crypto_check() {
     // Findings are a JSON array of schema-1.0.0 findings tied to the snapshot.
     let findings = read_json(&temp.path().join("findings.json"));
     let array = findings.as_array().expect("findings.json is an array");
-    assert_eq!(array.len(), 22);
+    assert_eq!(array.len(), 23);
     for finding in array {
         assert_eq!(finding["snapshot_id"], snapshot["snapshot_id"]);
         let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, finding)
@@ -3881,7 +3881,7 @@ fn golden_rust_crypto_check() {
         .expect("check-report schema runs");
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(report["snapshot_id"], snapshot["snapshot_id"]);
-    assert_eq!(report["summary"]["findings"], 22);
+    assert_eq!(report["summary"]["findings"], 23);
     assert!(
         report["coverage"]["not_checked"]
             .as_array()

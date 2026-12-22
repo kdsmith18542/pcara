@@ -33,8 +33,8 @@
     ]
   },
   "artifacts": {
-    "file_manifest_sha256": "dde517570cccc5652345f6310a5fa047f008a2d88bf963a1595a2d0597f35bb8",
-    "graph_sha256": "sha256:24d2182d852b88540f56f8ca7136657025075dca4718d74e3aa9dba69d1fc530"
+    "file_manifest_sha256": "144f5f3412f2695dc60d2aec1a3d850524d86ece4e33d25f132c16fd1383242c",
+    "graph_sha256": "sha256:da223eb25e768b0a679bded5a77cee4b3c1f097c5233113bd82b69c74d3ceddd"
   },
   "bridges": [],
   "created_at": "1970-01-01T00:00:00Z",
@@ -53,14 +53,14 @@
       "vendored": false
     },
     {
-      "content_sha256": "d5928420134ef5996a50bde528cdcef3d7de48079e8d91d64d3dd4d2c5e8c9f6",
+      "content_sha256": "50ab23c1b39914d683cdc88cfbfb95b8a42d259ca297350425536b81b73085a6",
       "file_id": "file:sha256:a451623ea511a512c23c810fe86e25a0e5837ca9626d12de266c883526f49cf7",
       "generated": false,
       "language": null,
       "parse_errors": [],
       "parse_status": "skipped",
       "path": "README.md",
-      "size_bytes": 860,
+      "size_bytes": 999,
       "vendored": false
     },
     {
@@ -1484,7 +1484,7 @@
     "vcs": "none"
   },
   "schema_version": "0.2.0",
-  "snapshot_id": "pcara:sha256:4f1c7578eb50d97d85725d8b02af6f9980bea170520904a74f158b6835a66079",
+  "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
   "symbols": [
     {
       "evidence": {

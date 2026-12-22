@@ -13,5 +13,7 @@ one near miss:
 - `node/tests/`: test code, never reported.
 - Cargo manifests, `client/sign.ts`, `scripts/keys.py` and
   `contracts/Permit.sol`: quantum-vulnerable crypto (PQC-INV-001).
+- `contracts/Permit.sol`: a raw `ecrecover` with no bound on `s`
+  (SOL-SIG-001, low); `recover` through the ECDSA library is a near miss.
 
 The code is written to be read, not built: crate versions are illustrative.

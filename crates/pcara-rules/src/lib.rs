@@ -13,6 +13,7 @@
 
 mod pqc;
 mod rust;
+mod solidity;
 mod syntax;
 
 use std::collections::BTreeMap;
@@ -389,7 +390,11 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
                 .or_insert(0) += 1;
             match language {
                 Some("rust") => rust::check(file, text),
-                Some("solidity") => pqc::solidity_source(text),
+                Some("solidity") => {
+                    let mut file_hits = pqc::solidity_source(text);
+                    file_hits.extend(solidity::check(file, text));
+                    file_hits
+                }
                 _ => Vec::new(),
             }
         };
@@ -494,7 +499,8 @@ pub(crate) fn is_cargo_manifest(path: &str) -> bool {
 
 fn not_checked() -> Vec<String> {
     vec![
-        "security rules for Solidity, Python and TypeScript (only the post-quantum inventory runs for them)".to_string(),
+        "security rules for Python and TypeScript (only the post-quantum inventory runs for them)".to_string(),
+        "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped".to_string(),
         "data flow beyond one function; untrusted input is recognised by parameter names and types".to_string(),
         "call graph: findings are not ranked by reachability".to_string(),
         "macro-expanded code and cfg-gated code are read as written".to_string(),
@@ -576,6 +582,33 @@ pub fn rules() -> Vec<RuleInfo> {
             &["rust"],
             "Inventory of unsafe blocks, functions, impls and traits.",
             "Each unsafe site needs a written safety argument and a reviewer. Keep them small and covered by tests or Miri.",
+        ),
+        rule(
+            solidity::ARRAYS,
+            "parallel-arrays-without-length-check",
+            "input-validation",
+            Severity::Medium,
+            &["solidity"],
+            "A loop bounded by one array parameter reads another array parameter at the same index, and the function never compares the two lengths.",
+            "Extra entries in the second array are silently dropped, which can change what a proposal, batch or payout does. Require equal lengths where the arrays enter the contract.",
+        ),
+        rule(
+            solidity::CALLDATA,
+            "calldata-suffix-without-length-check",
+            "access-control",
+            Severity::High,
+            &["solidity"],
+            "Yul reads calldataload(sub(calldatasize(), N)) with no check that the call carries at least N bytes, as in ERC-2771 sender extraction.",
+            "Short calldata makes the subtraction wrap and the load read zeros, so the decoded sender becomes address(0). Check msg.data.length >= N first and fall back to msg.sender.",
+        ),
+        rule(
+            solidity::SIG,
+            "malleable-signature",
+            "signature-verification",
+            Severity::Medium,
+            &["solidity"],
+            "A signature accepted in both the 64-byte compact and the 65-byte form, or ecrecover called with no bound on s.",
+            "Either way one signature has a second valid encoding, which breaks replay protection keyed on signature bytes. Accept one encoding, reject s above secp256k1n / 2, and key replay protection on a nonce or the signed hash.",
         ),
     ]
 }
