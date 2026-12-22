@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Changed — Post-quantum inventory covers the benchmark's missed primitives (2026-12-22)
+- `PQC-INV-001` now inventories Zcash's RedJubjub and RedPallas signatures (`reddsa`, `redjubjub`), Halo2 and Groth16 proofs (`halo2`, `halo2_proofs`, `halo2_gadgets`, `bellman`), secp256k1 through the `bitcoin` crate, and the Python BLS and KZG bindings `py_arkworks_bls12381`, `milagro_bls_binding`, `blspy` and `ckzg`. Proof systems and polynomial commitments get a new `proof-system` family whose message says NIST IR 8547 does not cover them and points to hash-based proofs.
+- A `bitcoin` import counts only when its path reaches keys or signatures (`secp256k1`, `ecdsa`, `key`, `bip32`, `psbt`, `sighash`, `taproot`, `PublicKey` and similar); its Cargo dependency is always reported. Hash-only crates such as `bitcoin_hashes` are not matched.
+- The CryptoSec benchmark's inventory score goes from 8 of 12 to 12 of 12 with no findings in unrelated code (`docs/CRYPTOSEC-BENCHMARK.md`). Added 2 unit tests and the integration test `inventory_covers_zcash_bitcoin_and_python_bls_libraries`; the rule's summary text changed, so the `rust-crypto` check goldens were updated for that text only.
+
 ### Added — CryptoSec benchmark corpus (2026-12-22)
 - `benchmarks/cryptosec/corpus.json` pins five real crypto projects by tag and full commit: Zebra `v7.0.0` (node), Lighthouse `v8.2.3` (consensus client), BDK wallet `wallet-3.2.0` (wallet), OpenZeppelin Contracts `v4.7.2` (Solidity) and consensus-specs `v1.7.0` (Python spec). Ground truth is the 26 published issues that affect those releases, with severity, fixed-in release, source link, bug class and the files they name, plus 12 quantum-vulnerable primitives for the post-quantum inventory.
 - `scripts/cryptosec_benchmark.py` shallow-fetches each pinned commit into `target/cryptosec-bench/`, refuses a different `HEAD`, checks every ground-truth file and inventory token exists at the pin, runs `pcara check` and reports file hits, class hits (findings from a rule written for the issue's bug class) and inventory hits. It never vendors or executes repository code and does not gate on recall. `--offline` checks the manifest only.

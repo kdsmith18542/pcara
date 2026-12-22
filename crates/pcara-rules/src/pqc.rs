@@ -20,6 +20,9 @@ enum Family {
     KeyExchange,
     Rsa,
     Pairing,
+    /// Zero-knowledge proofs and polynomial commitments whose soundness rests
+    /// on discrete logarithms or pairings.
+    ProofSystem,
     Mixed,
 }
 
@@ -30,7 +33,15 @@ impl Family {
             Self::KeyExchange => "key-exchange",
             Self::Rsa => "rsa",
             Self::Pairing => "pairing-signature",
+            Self::ProofSystem => "proof-system",
             Self::Mixed => "mixed",
+        }
+    }
+
+    fn timeline(self) -> &'static str {
+        match self {
+            Self::ProofSystem => "NIST IR 8547 does not cover proof systems, but this one rests on the same discrete-log or pairing assumptions",
+            _ => "NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030)",
         }
     }
 
@@ -40,6 +51,7 @@ impl Family {
             Self::KeyExchange => "ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration",
             Self::Rsa => "ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures",
             Self::Pairing => "no NIST post-quantum aggregate signature exists yet; plan for ML-DSA or hash-based signatures and protocol changes for aggregation",
+            Self::ProofSystem => "no NIST standard covers proof systems; plan for hash-based proofs (STARK or FRI-based) and protocol changes, since a quantum computer could forge proofs",
             Self::Mixed => "ML-DSA (FIPS 204) for signatures and ML-KEM-768 (FIPS 203) for key exchange, as hybrids during migration",
         }
     }
@@ -103,6 +115,44 @@ const RUST: &[Entry] = &[
         Family::Pairing,
     ),
     entry("w3f_bls", "BLS signatures", Family::Pairing),
+    // Zcash: spend-authorization and binding signatures, and proof systems.
+    entry(
+        "reddsa",
+        "RedJubjub and RedPallas signatures (Schnorr on Jubjub and Pallas)",
+        Family::Signature,
+    ),
+    entry(
+        "redjubjub",
+        "RedJubjub signatures (Schnorr on Jubjub)",
+        Family::Signature,
+    ),
+    entry(
+        "halo2",
+        "Halo2 proofs over the Pallas and Vesta curves",
+        Family::ProofSystem,
+    ),
+    entry(
+        "halo2_proofs",
+        "Halo2 proofs over the Pallas and Vesta curves",
+        Family::ProofSystem,
+    ),
+    entry(
+        "halo2_gadgets",
+        "Halo2 proofs over the Pallas and Vesta curves",
+        Family::ProofSystem,
+    ),
+    entry(
+        "bellman",
+        "Groth16 proofs over BLS12-381 (bellman)",
+        Family::ProofSystem,
+    ),
+    // The bitcoin crate always pulls in secp256k1 and re-exports it as
+    // `bitcoin::secp256k1`, so depending on it means signing on secp256k1.
+    entry(
+        "bitcoin",
+        "ECDSA and Schnorr (BIP-340) on secp256k1 (bitcoin crate)",
+        Family::Signature,
+    ),
     entry("ecies", "ECIES (ECDH on secp256k1)", Family::KeyExchange),
     entry("snow", "Noise handshakes (X25519)", Family::KeyExchange),
     entry(
@@ -131,6 +181,47 @@ const RUST: &[Entry] = &[
         Family::Signature,
     ),
 ];
+
+/// Crates that re-export a signature library next to many unrelated types.
+/// Their Cargo dependency is always an inventory item, but an import counts
+/// only when its path reaches one of the listed signing or key modules, so
+/// `use bitcoin::Amount` is not reported.
+const RUST_REEXPORTS: &[(&str, &[&str])] = &[(
+    "bitcoin",
+    &[
+        "secp256k1",
+        "ecdsa",
+        "key",
+        "bip32",
+        "psbt",
+        "sighash",
+        "taproot",
+        "sign_message",
+        "PublicKey",
+        "PrivateKey",
+        "CompressedPublicKey",
+        "XOnlyPublicKey",
+        "Keypair",
+        "Psbt",
+    ],
+)];
+
+/// Whether a Rust import of `crate_name` reaches its crypto. True for every
+/// crate except the re-exporting ones in [`RUST_REEXPORTS`].
+fn rust_import_reaches_crypto(crate_name: &str, target: &str, bindings: &[String]) -> bool {
+    let Some((_, modules)) = RUST_REEXPORTS.iter().find(|(name, _)| *name == crate_name) else {
+        return true;
+    };
+    let reaches = |path: &str| {
+        path.split("::")
+            .next()
+            .is_some_and(|segment| modules.contains(&segment))
+    };
+    match target.split_once("::") {
+        Some((_, rest)) => reaches(rest),
+        None => bindings.iter().any(|binding| reaches(binding)),
+    }
+}
 
 const PYTHON: &[Entry] = &[
     entry("ecdsa", "ECDSA", Family::Signature),
@@ -194,6 +285,22 @@ const PYTHON: &[Entry] = &[
         Family::Signature,
     ),
     entry("py_ecc.bls", "BLS signatures on BLS12-381", Family::Pairing),
+    entry(
+        "py_arkworks_bls12381",
+        "BLS signatures on BLS12-381 (arkworks)",
+        Family::Pairing,
+    ),
+    entry(
+        "milagro_bls_binding",
+        "BLS signatures on BLS12-381 (Milagro)",
+        Family::Pairing,
+    ),
+    entry("blspy", "BLS signatures on BLS12-381", Family::Pairing),
+    entry(
+        "ckzg",
+        "KZG polynomial commitments over BLS12-381",
+        Family::ProofSystem,
+    ),
 ];
 
 const TYPESCRIPT: &[Entry] = &[
@@ -290,8 +397,9 @@ fn hit(entry: &Entry, source: &str, subject: &str, range: SourceRange, snippet: 
         severity: Severity::Info,
         confidence: Confidence::Confirmed,
         message: format!(
-            "{verb} `{subject}` ({}), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: {}.",
+            "{verb} `{subject}` ({}), which a large quantum computer can break; {}. Replacement: {}.",
             entry.algorithm,
+            entry.family.timeline(),
             entry.family.replacement()
         ),
         range,
@@ -391,7 +499,14 @@ pub(crate) fn imports(snapshot: &Snapshot) -> Vec<(&FileRecord, Hit)> {
         let found = match file.language.as_deref() {
             Some("rust") => {
                 let first = target.split("::").next().unwrap_or(target);
-                if matches!(first, "crate" | "self" | "super") {
+                let bindings: Vec<String> = dependency
+                    .bindings
+                    .iter()
+                    .map(|binding| binding.imported.clone())
+                    .collect();
+                if matches!(first, "crate" | "self" | "super")
+                    || !rust_import_reaches_crypto(first, target, &bindings)
+                {
                     None
                 } else {
                     lookup(RUST, first, '\0').map(|entry| (entry, first.to_string()))
@@ -499,6 +614,81 @@ mod tests {
         let entry = lookup(TYPESCRIPT, "@noble/curves/abstract/weierstrass", '/').expect("entry");
         assert_eq!(entry.name, "@noble/curves");
         assert!(lookup(RUST, "k256x", '\0').is_none());
+    }
+
+    #[test]
+    fn covers_zcash_bitcoin_and_python_bls_gaps_from_the_benchmark() {
+        for (name, algorithm) in [
+            ("reddsa", "RedJubjub and RedPallas"),
+            ("redjubjub", "RedJubjub"),
+            ("halo2", "Halo2"),
+            ("halo2_proofs", "Halo2"),
+            ("bellman", "Groth16"),
+            ("bitcoin", "secp256k1"),
+        ] {
+            let entry = lookup(RUST, name, '\0').expect(name);
+            assert!(entry.algorithm.contains(algorithm), "{name}");
+        }
+        assert!(
+            lookup(RUST, "halo2", '\0').is_some_and(|entry| entry.family == Family::ProofSystem)
+        );
+        // Hash-only and similarly named crates are not inventory items.
+        for name in [
+            "bitcoin_hashes",
+            "bitcoin_io",
+            "bitcoincore_rpc",
+            "halo2curves",
+            "reddsa_x",
+        ] {
+            assert!(lookup(RUST, name, '\0').is_none(), "{name}");
+        }
+        for (name, algorithm) in [
+            ("py_arkworks_bls12381", "BLS12-381"),
+            ("milagro_bls_binding", "BLS12-381"),
+            ("blspy", "BLS12-381"),
+            ("ckzg", "KZG"),
+        ] {
+            let entry = lookup(PYTHON, name, '.').expect(name);
+            assert!(entry.algorithm.contains(algorithm), "{name}");
+        }
+        assert!(lookup(PYTHON, "ckzg2", '.').is_none());
+    }
+
+    #[test]
+    fn bitcoin_imports_count_only_when_they_reach_keys_or_signatures() {
+        let none: Vec<String> = Vec::new();
+        for target in [
+            "bitcoin::secp256k1::Secp256k1",
+            "bitcoin::bip32::DerivationPath",
+            "bitcoin::psbt",
+            "bitcoin::PublicKey",
+        ] {
+            assert!(
+                rust_import_reaches_crypto("bitcoin", target, &none),
+                "{target}"
+            );
+        }
+        for target in [
+            "bitcoin::Amount",
+            "bitcoin::Address",
+            "bitcoin::constants::ChainHash",
+            "bitcoin",
+        ] {
+            assert!(
+                !rust_import_reaches_crypto("bitcoin", target, &none),
+                "{target}"
+            );
+        }
+        let grouped = vec!["Amount".to_string(), "secp256k1".to_string()];
+        assert!(rust_import_reaches_crypto("bitcoin", "bitcoin", &grouped));
+        let plain = vec!["Amount".to_string(), "Txid".to_string()];
+        assert!(!rust_import_reaches_crypto("bitcoin", "bitcoin", &plain));
+        // Other crates are unaffected.
+        assert!(rust_import_reaches_crypto(
+            "k256",
+            "k256::FieldBytes",
+            &none
+        ));
     }
 
     #[test]
