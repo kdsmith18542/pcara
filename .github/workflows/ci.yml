@@ -254,6 +254,11 @@ jobs:
       - name: Release packaging, image pins and coverage gate policy
         run: python3 scripts/test_release_ops.py
 
+      - name: CryptoSec benchmark manifest and scoring (offline)
+        run: |
+          python3 scripts/test_cryptosec_benchmark.py
+          python3 scripts/cryptosec_benchmark.py --offline
+
   v1-config:
     name: Legacy v1 config and auth policy
     runs-on: ubuntu-latest

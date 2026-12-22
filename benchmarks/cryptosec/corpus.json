@@ -1,0 +1,561 @@
+{
+  "manifest_version": "1.0.0",
+  "description": "CryptoSec benchmark corpus: real crypto projects pinned to a release that has published security fixes after it, with the advisories that affect that release as file-level ground truth and the quantum-vulnerable public-key primitives each project uses as inventory ground truth. Sources are fetched at run time by scripts/cryptosec_benchmark.py and never vendored or executed.",
+  "checked_on": "2026-12-22",
+  "projects": [
+    {
+      "name": "zebra",
+      "kind": "node",
+      "languages": [
+        "rust"
+      ],
+      "repository": "https://github.com/ZcashFoundation/zebra.git",
+      "tag": "v7.0.0",
+      "commit": "e8db87eb69254e0d4eedd058eadd48bdfa09065a",
+      "license": "MIT OR Apache-2.0",
+      "advisories_page": "https://github.com/ZcashFoundation/zebra/security/advisories",
+      "known_issues": [
+        {
+          "id": "GHSA-j8gf-c4rj-6jv5",
+          "title": "Transparent-output-dense blocks exhaust node memory through per-chain copies of the non-finalized output indexes",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-j8gf-c4rj-6jv5",
+          "files": [
+            "zebra-state/src/service/non_finalized_state/chain.rs",
+            "zebra-state/src/service/non_finalized_state.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-hvw5-x88g-2q8w",
+          "title": "Checkpoint verifier admits and queues blocks by a coinbase height a peer can rewrite without changing the block hash",
+          "severity": "moderate",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-hvw5-x88g-2q8w",
+          "files": [
+            "zebra-consensus/src/checkpoint.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "data-authenticity"
+        },
+        {
+          "id": "GHSA-8qxv-5f2c-452c",
+          "title": "Unbounded retention of unverifiable blocks in the checkpoint and orphan queues",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-8qxv-5f2c-452c",
+          "files": [
+            "zebra-consensus/src/checkpoint.rs",
+            "zebra-state/src/service/queued_blocks.rs",
+            "zebra-state/src/service.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory and fix pull request 11658",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-vw2c-5w35-x5q6",
+          "title": "One already known hash past the first unknown hash in a FindBlocks answer aborts the obtain_tips round, letting one peer halt chain sync",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-vw2c-5w35-x5q6",
+          "files": [
+            "zebrad/src/components/sync.rs",
+            "zebrad/src/components/sync/downloads.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "denial-of-service"
+        },
+        {
+          "id": "GHSA-2wx4-g5cf-32pf",
+          "title": "Anchor error masks Halo2 batch poisoning and evades peer scoring",
+          "severity": "moderate",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-2wx4-g5cf-32pf",
+          "files": [
+            "zebra-consensus/src/transaction.rs",
+            "zebra-consensus/src/primitives/cache.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-m44m-9r8r-r64j",
+          "title": "Permanent checkpoint sync halt via forged child block in StateService::queue_and_commit_to_non_finalized_state",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-m44m-9r8r-r64j",
+          "files": [
+            "zebra-state/src/service.rs",
+            "zebra-consensus/src/router.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "input-validation"
+        },
+        {
+          "id": "GHSA-423j-2vj4-j5x4",
+          "title": "The mempool dispatches transactions above the standard sigop limit to script verification",
+          "severity": "moderate",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-423j-2vj4-j5x4",
+          "files": [
+            "zebra-consensus/src/transaction.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "fix (MAX_STANDARD_TX_SIGOPS check added at v7.1.0)",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-7jvw-68q7-xfh4",
+          "title": "A forged block body queued in the state gets the next honest peer that serves the same block banned",
+          "severity": "moderate",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-7jvw-68q7-xfh4",
+          "files": [
+            "zebra-state/src/service.rs",
+            "zebra-state/src/service/queued_blocks.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "data-authenticity"
+        },
+        {
+          "id": "GHSA-g9rc-89v4-hhvf",
+          "title": "A single peer can stop initial sync by serving blocks with a rewritten coinbase height, without being banned",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-g9rc-89v4-hhvf",
+          "files": [
+            "zebra-consensus/src/checkpoint.rs",
+            "zebrad/src/components/sync.rs",
+            "zebra-chain/src/block/hash.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "data-authenticity"
+        },
+        {
+          "id": "GHSA-hj54-2mfv-4xg8",
+          "title": "One-block balance-query amplification can exhaust memory through public wallet requests",
+          "severity": "high",
+          "fixed_in": "v7.1.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-hj54-2mfv-4xg8",
+          "files": [
+            "zebra-rpc/src/methods.rs",
+            "zebra-rpc/src/lightwalletd/methods.rs",
+            "zebra-state/src/service.rs",
+            "zebra-state/src/service/read/address/balance.rs"
+          ],
+          "location_version": "v7.0.0",
+          "location_source": "advisory",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-64rh-c68m-hq57",
+          "title": "Many transactions with invalid Orchard or Ironwood proofs can overflow a verifier thread's stack",
+          "severity": "high",
+          "fixed_in": "v7.2.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-64rh-c68m-hq57",
+          "files": [
+            "zebra-consensus/src/primitives/halo2.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "advisory (affected before 7.2.0)",
+          "class": "uncontrolled-recursion"
+        },
+        {
+          "id": "GHSA-pp38-3hgc-wcc3",
+          "title": "A peer that floods messages needing no reply can delay a node's other work",
+          "severity": "moderate",
+          "fixed_in": "v7.2.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-pp38-3hgc-wcc3",
+          "files": [
+            "zebra-network/src/peer/connection.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "advisory (affected up to 7.1.0)",
+          "class": "denial-of-service"
+        },
+        {
+          "id": "GHSA-65g4-c4v4-9rfq",
+          "title": "Two peers can stop a syncing node at a block they advertise by refusing it with an oversized notfound",
+          "severity": "high",
+          "fixed_in": "v7.2.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-65g4-c4v4-9rfq",
+          "files": [
+            "zebra-network/src/peer_set/set.rs",
+            "zebra-network/src/peer_set/inventory_registry.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "advisory (affected up to 7.1.0)",
+          "class": "data-authenticity"
+        },
+        {
+          "id": "GHSA-g9wm-xjq3-x3c2",
+          "title": "Peers that advertise a block and withhold it can take every download of that block and stop a node's sync",
+          "severity": "high",
+          "fixed_in": "v7.2.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-g9wm-xjq3-x3c2",
+          "files": [
+            "zebra-network/src/peer_set/set.rs",
+            "zebra-network/src/peer_set/inventory_registry.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "advisory (affected up to 7.1.0)",
+          "class": "data-authenticity"
+        },
+        {
+          "id": "GHSA-65jc-h9m4-f844",
+          "title": "A node syncing below a network upgrade bans its honest peers and stalls",
+          "severity": "moderate",
+          "fixed_in": "v7.2.0",
+          "source": "https://github.com/ZcashFoundation/zebra/security/advisories/GHSA-65jc-h9m4-f844",
+          "files": [
+            "zebrad/src/components/mempool.rs",
+            "zebrad/src/components/sync/status.rs",
+            "zebra-consensus/src/transaction/check.rs"
+          ],
+          "location_version": "v7.1.0",
+          "location_source": "advisory (affected up to 7.1.0)",
+          "class": "error-handling"
+        }
+      ],
+      "crypto_inventory": [
+        {
+          "algorithm": "Ed25519",
+          "family": "signature",
+          "match": [
+            "ed25519"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "ed25519-zebra"
+        },
+        {
+          "algorithm": "ECDSA on secp256k1 (transparent inputs)",
+          "family": "signature",
+          "match": [
+            "secp256k1"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "secp256k1"
+        },
+        {
+          "algorithm": "X25519",
+          "family": "key-agreement",
+          "match": [
+            "x25519"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "x25519-dalek"
+        },
+        {
+          "algorithm": "BLS12-381 pairings (Sapling Groth16 proofs)",
+          "family": "zero-knowledge proof",
+          "match": [
+            "bls12-381"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "bls12_381"
+        },
+        {
+          "algorithm": "RedJubjub and RedPallas Schnorr signatures",
+          "family": "signature",
+          "match": [
+            "redjubjub",
+            "redpallas",
+            "reddsa"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "reddsa"
+        },
+        {
+          "algorithm": "Halo2 proofs over the Pallas and Vesta curves",
+          "family": "zero-knowledge proof",
+          "match": [
+            "halo2",
+            "pallas"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "halo2"
+        }
+      ]
+    },
+    {
+      "name": "lighthouse",
+      "kind": "consensus-client",
+      "languages": [
+        "rust"
+      ],
+      "repository": "https://github.com/sigp/lighthouse.git",
+      "tag": "v8.2.3",
+      "commit": "6db6ae9382b7d6f5bd1e0ca0d349bc0dc94adba2",
+      "license": "Apache-2.0",
+      "advisories_page": "https://github.com/sigp/lighthouse/security/advisories",
+      "known_issues": [
+        {
+          "id": "GHSA-rvxr-393q-q925",
+          "title": "Memory exhaustion when serving data column requests",
+          "severity": "high",
+          "fixed_in": "v8.3.0",
+          "source": "https://github.com/sigp/lighthouse/security/advisories/GHSA-rvxr-393q-q925",
+          "files": [
+            "beacon_node/lighthouse_network/src/rpc/mod.rs",
+            "beacon_node/lighthouse_network/src/rpc/handler.rs",
+            "beacon_node/lighthouse_network/src/rpc/response_limiter.rs"
+          ],
+          "location_version": "v8.2.3",
+          "location_source": "fix commit b7a6e64066d3a04ac5974c2236d30f5a33b61d30",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-8rp4-6f4x-5j4p",
+          "title": "Memory leak when a peer disconnects after sending RPC requests",
+          "severity": "moderate",
+          "fixed_in": "v8.3.0",
+          "source": "https://github.com/sigp/lighthouse/security/advisories/GHSA-8rp4-6f4x-5j4p",
+          "files": [
+            "beacon_node/lighthouse_network/src/rpc/mod.rs",
+            "beacon_node/lighthouse_network/src/rpc/handler.rs",
+            "beacon_node/lighthouse_network/src/peer_manager/mod.rs"
+          ],
+          "location_version": "v8.2.3",
+          "location_source": "fix commit b7a6e64066d3a04ac5974c2236d30f5a33b61d30",
+          "class": "resource-exhaustion"
+        },
+        {
+          "id": "GHSA-22w9-383x-536m",
+          "title": "Proposer slashing for an exited validator causes failed block proposals",
+          "severity": "moderate",
+          "fixed_in": "v8.3.0",
+          "source": "https://github.com/sigp/lighthouse/security/advisories/GHSA-22w9-383x-536m",
+          "files": [
+            "beacon_node/operation_pool/src/lib.rs"
+          ],
+          "location_version": "v8.2.3",
+          "location_source": "fix commit 6e36491a9bcf5b1f01aa82be0db9962893cb9dd3",
+          "class": "consensus-logic"
+        },
+        {
+          "id": "GHSA-v572-mgjq-2m7h",
+          "title": "The blinded_blocks builder endpoint accepts Fulu blob data without verifying it",
+          "severity": "low",
+          "fixed_in": "v8.3.0",
+          "source": "https://github.com/sigp/lighthouse/security/advisories/GHSA-v572-mgjq-2m7h",
+          "files": [
+            "beacon_node/builder_client/src/lib.rs",
+            "beacon_node/execution_layer/src/lib.rs",
+            "beacon_node/http_api/src/publish_blocks.rs"
+          ],
+          "location_version": "v8.2.3",
+          "location_source": "fix pull request 10213",
+          "class": "data-authenticity"
+        }
+      ],
+      "crypto_inventory": [
+        {
+          "algorithm": "BLS signatures on BLS12-381",
+          "family": "signature",
+          "match": [
+            "bls12-381"
+          ],
+          "evidence_file": "crypto/bls/Cargo.toml",
+          "evidence_token": "blst"
+        },
+        {
+          "algorithm": "ECDSA on secp256k1",
+          "family": "signature",
+          "match": [
+            "secp256k1"
+          ],
+          "evidence_file": "beacon_node/network/Cargo.toml",
+          "evidence_token": "k256"
+        }
+      ]
+    },
+    {
+      "name": "bdk-wallet",
+      "kind": "wallet",
+      "languages": [
+        "rust"
+      ],
+      "repository": "https://github.com/bitcoindevkit/bdk_wallet.git",
+      "tag": "wallet-3.2.0",
+      "commit": "1fc17f70b8b4e1107f02d6a8da90c0b072d9e6fb",
+      "license": "MIT OR Apache-2.0",
+      "advisories_page": "https://github.com/bitcoindevkit/bdk_wallet/security/advisories",
+      "known_issues": [
+        {
+          "id": "bdk_wallet#660",
+          "title": "Unconfirmed transactions are accepted without verifying the signatures of wallet-owned inputs, so a malicious chain source can forge them (no advisory; fixed and described in the 3.2.1 release notes)",
+          "severity": "unrated",
+          "fixed_in": "wallet-3.2.1",
+          "source": "https://github.com/bitcoindevkit/bdk_wallet/releases/tag/wallet-3.2.1",
+          "files": [
+            "src/wallet/mod.rs",
+            "src/wallet/tx_builder.rs"
+          ],
+          "location_version": "wallet-3.2.0",
+          "location_source": "fix pull request 660",
+          "class": "signature-verification"
+        }
+      ],
+      "crypto_inventory": [
+        {
+          "algorithm": "ECDSA and Schnorr (BIP-340) on secp256k1, through the bitcoin crate",
+          "family": "signature",
+          "match": [
+            "secp256k1"
+          ],
+          "evidence_file": "Cargo.toml",
+          "evidence_token": "bitcoin",
+          "note": "Post-quantum migration for the wallet is tracked upstream in bitcoindevkit/bdk_wallet issue 668."
+        }
+      ]
+    },
+    {
+      "name": "openzeppelin-contracts",
+      "kind": "contracts",
+      "languages": [
+        "solidity"
+      ],
+      "repository": "https://github.com/OpenZeppelin/openzeppelin-contracts.git",
+      "tag": "v4.7.2",
+      "commit": "64e48203cecad94f02de9891ecdeed4d629c6dae",
+      "license": "MIT",
+      "advisories_page": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories",
+      "known_issues": [
+        {
+          "id": "GHSA-4h98-2769-gh6h",
+          "title": "ECDSA signature malleability (CVE-2022-35961)",
+          "severity": "high",
+          "fixed_in": "v4.7.3",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-4h98-2769-gh6h",
+          "files": [
+            "contracts/utils/cryptography/ECDSA.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "signature-verification"
+        },
+        {
+          "id": "GHSA-wprv-93r4-jj2p",
+          "title": "MerkleProof multiproofs may allow proving arbitrary leaves for specific trees (CVE-2023-34459)",
+          "severity": "moderate",
+          "fixed_in": "v4.9.2",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-wprv-93r4-jj2p",
+          "files": [
+            "contracts/utils/cryptography/MerkleProof.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "proof-verification"
+        },
+        {
+          "id": "GHSA-93hq-5wgc-jc82",
+          "title": "GovernorCompatibilityBravo may trim proposal calldata (CVE-2023-30542)",
+          "severity": "moderate",
+          "fixed_in": "v4.8.3",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-93hq-5wgc-jc82",
+          "files": [
+            "contracts/governance/compatibility/GovernorCompatibilityBravo.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "input-validation"
+        },
+        {
+          "id": "GHSA-5h3x-9wvq-w4m2",
+          "title": "Governor proposal creation may be blocked by frontrunning (CVE-2023-34234)",
+          "severity": "moderate",
+          "fixed_in": "v4.9.1",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-5h3x-9wvq-w4m2",
+          "files": [
+            "contracts/governance/compatibility/GovernorCompatibilityBravo.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "front-running"
+        },
+        {
+          "id": "GHSA-mx2q-35m2-x2rh",
+          "title": "TransparentUpgradeableProxy clashing selector calls may not be delegated (CVE-2023-30541)",
+          "severity": "low",
+          "fixed_in": "v4.8.3",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-mx2q-35m2-x2rh",
+          "files": [
+            "contracts/proxy/transparent/TransparentUpgradeableProxy.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "proxy"
+        },
+        {
+          "id": "GHSA-g4vp-m682-qqmp",
+          "title": "ERC2771Context with a custom forwarder may lead to a zero-valued _msgSender (CVE-2023-40014)",
+          "severity": "low",
+          "fixed_in": "v4.9.3",
+          "source": "https://github.com/OpenZeppelin/openzeppelin-contracts/security/advisories/GHSA-g4vp-m682-qqmp",
+          "files": [
+            "contracts/metatx/ERC2771Context.sol"
+          ],
+          "location_version": "v4.7.2",
+          "location_source": "advisory",
+          "class": "access-control"
+        }
+      ],
+      "crypto_inventory": [
+        {
+          "algorithm": "ECDSA on secp256k1 (ecrecover)",
+          "family": "signature",
+          "match": [
+            "secp256k1"
+          ],
+          "evidence_file": "contracts/utils/cryptography/ECDSA.sol",
+          "evidence_token": "ecrecover"
+        }
+      ]
+    },
+    {
+      "name": "consensus-specs",
+      "kind": "consensus-spec",
+      "languages": [
+        "python",
+        "markdown"
+      ],
+      "repository": "https://github.com/ethereum/consensus-specs.git",
+      "tag": "v1.7.0",
+      "commit": "2c9db45badf116acf6b96fb256cdeb47c04a9b1a",
+      "license": "CC0-1.0",
+      "advisories_page": "https://github.com/ethereum/consensus-specs/security/advisories",
+      "known_issues": [],
+      "crypto_inventory": [
+        {
+          "algorithm": "BLS signatures on BLS12-381",
+          "family": "signature",
+          "match": [
+            "bls12-381"
+          ],
+          "evidence_file": "tests/core/pyspec/eth_consensus_specs/utils/bls.py",
+          "evidence_token": "py_arkworks_bls12381"
+        },
+        {
+          "algorithm": "KZG commitments over BLS12-381",
+          "family": "polynomial commitment",
+          "match": [
+            "kzg",
+            "bls12-381"
+          ],
+          "evidence_file": "tests/core/pyspec/eth_consensus_specs/utils/kzg.py",
+          "evidence_token": "ckzg"
+        }
+      ]
+    }
+  ]
+}
