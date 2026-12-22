@@ -132,6 +132,9 @@ pub(crate) fn check(file: &FileRecord, source: &str) -> Vec<Hit> {
     secret_debug(root, source, &mut hits);
     arithmetic(root, source, &mut hits);
     panic_on_input(root, source, &mut hits);
+    if !crate::bounds::is_test_helper_path(&file.path) {
+        crate::bounds::check(root, source, &mut hits);
+    }
     if is_consensus_path(&file.path) {
         nondeterminism(root, source, &mut hits);
     }
