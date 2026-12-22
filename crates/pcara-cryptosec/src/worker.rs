@@ -371,6 +371,11 @@ pub struct PlanInputs {
     pub repository: PathBuf,
     /// Unpacked dependency archives by profile name.
     pub dependencies: BTreeMap<String, PathBuf>,
+    /// Host directory (a size-limited tmpfs the worker mounted) bound
+    /// read-write as scratch, so declared outputs can be collected after the
+    /// run. `None` gives the sandbox a private tmpfs instead, which nothing
+    /// outside can read.
+    pub scratch: Option<PathBuf>,
 }
 
 /// One allowed command turned into an OCI runtime spec and `runsc` arguments.
@@ -467,12 +472,20 @@ pub fn plan_worker_command(
             &dependency.mount,
         ));
     }
-    mounts.push(json!({
-        "destination": spec.scratch.mount,
-        "type": "tmpfs",
-        "source": "tmpfs",
-        "options": ["nosuid", "nodev", "mode=1777", format!("size={}m", spec.scratch.size_mb)],
-    }));
+    mounts.push(match &inputs.scratch {
+        Some(host) => json!({
+            "destination": spec.scratch.mount,
+            "type": "bind",
+            "source": host.to_string_lossy(),
+            "options": ["rbind", "rw", "nosuid", "nodev"],
+        }),
+        None => json!({
+            "destination": spec.scratch.mount,
+            "type": "tmpfs",
+            "source": "tmpfs",
+            "options": ["nosuid", "nodev", "mode=1777", format!("size={}m", spec.scratch.size_mb)],
+        }),
+    });
 
     let memory_bytes = spec.limits.memory_mb * 1024 * 1024;
     let oci_config = json!({
@@ -561,6 +574,7 @@ mod tests {
                 "cargo-home".to_string(),
                 PathBuf::from("/var/lib/cryptosec/deps/cargo-home"),
             )]),
+            scratch: None,
         }
     }
 

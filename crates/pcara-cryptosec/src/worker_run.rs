@@ -1,0 +1,944 @@
+//! Running one allowed worker command inside gVisor (ADR-0027 step 2).
+//!
+//! The worker verifies the pinned `runsc` version and the toolchain and
+//! dependency archives by SHA-256, unpacks them into a private work
+//! directory, mounts a size-limited tmpfs as scratch, writes the OCI bundle
+//! from [`plan_worker_command`], and starts `runsc` with no network. It reads
+//! stdout and stderr through capped buffers, kills the whole sandbox when the
+//! command's time limit or the profile's wall-clock limit passes, copies only
+//! the declared outputs (never following symlinks), and deletes the sandbox,
+//! scratch and work directory on every exit path. It fails closed: if any of
+//! these controls cannot be set up, nothing runs.
+//!
+//! Linux only. The current version needs root, because it mounts the scratch
+//! tmpfs and lets `runsc` create cgroups; rootless support is future work.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::worker::ValidatedProfile;
+use crate::CryptoSecError;
+
+/// Version of the `worker-result.json` evidence manifest.
+pub const WORKER_RESULT_VERSION: &str = "1.0.0";
+/// Evidence kind recorded in every result: results were produced by running
+/// code, not imported from a recorded file (ADR-0027 §1).
+pub const WORKER_EVIDENCE_KIND: &str = "executed-worker";
+
+/// What to run and where to put the evidence.
+#[derive(Debug, Clone)]
+pub struct WorkerRunRequest {
+    pub profile: ValidatedProfile,
+    pub command_id: String,
+    /// Toolchain root filesystem archive; must match `image.rootfs_sha256`.
+    pub image_archive: PathBuf,
+    /// Repository directory, mounted read-only.
+    pub repository: PathBuf,
+    /// Dependency archives by profile name; each must match its SHA-256.
+    pub dependency_archives: BTreeMap<String, PathBuf>,
+    /// Empty or missing directory for `worker-result.json`, logs and outputs.
+    pub output: PathBuf,
+    /// `runsc` binary to run (default: found on `PATH`).
+    pub runsc: PathBuf,
+    /// Parent of the private work directory (default: the system temp dir).
+    pub work_parent: Option<PathBuf>,
+}
+
+/// How the command ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WorkerRunStatus {
+    /// Exited with status 0.
+    Succeeded,
+    /// Exited with a non-zero status.
+    Failed,
+    /// Killed by a signal (for example the memory limit).
+    Killed,
+    /// Killed by the worker when the time limit passed.
+    TimedOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamRecord {
+    pub file: String,
+    pub bytes_seen: u64,
+    pub bytes_kept: u64,
+    pub truncated: bool,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutputRecord {
+    pub path: String,
+    /// `collected`, `missing`, `too-large` or `refused` (a symlink or not a
+    /// regular file).
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+}
+
+/// The `worker-result.json` evidence manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerResult {
+    pub worker_result_version: String,
+    pub evidence_kind: String,
+    pub profile_name: String,
+    pub profile_digest: String,
+    pub command_id: String,
+    pub argv: Vec<String>,
+    pub backend: String,
+    pub runtime_version: String,
+    pub platform: String,
+    pub image_sha256: String,
+    pub dependency_sha256: BTreeMap<String, String>,
+    pub repository_name: String,
+    pub status: WorkerRunStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    pub time_limit_seconds: u64,
+    pub wall_milliseconds: u64,
+    pub stdout: StreamRecord,
+    pub stderr: StreamRecord,
+    pub outputs: Vec<OutputRecord>,
+    pub limits: crate::worker::WorkerLimits,
+    pub network: String,
+}
+
+fn unavailable(message: impl Into<String>) -> CryptoSecError {
+    CryptoSecError::WorkerUnavailable(message.into())
+}
+
+fn run_error(message: impl Into<String>) -> CryptoSecError {
+    CryptoSecError::WorkerRun(message.into())
+}
+
+/// Run one allowed command under gVisor and write its evidence
+/// (`worker-result.json`, `stdout.log`, `stderr.log`, `outputs/`) to the
+/// request's output directory.
+pub fn run_worker(request: &WorkerRunRequest) -> Result<WorkerResult, CryptoSecError> {
+    #[cfg(target_os = "linux")]
+    {
+        imp::run_worker(request)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = request;
+        Err(unavailable(
+            "the CryptoSec worker runs on Linux x86_64 only; elsewhere, run tools yourself and import their recorded output",
+        ))
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod imp {
+    use std::collections::BTreeMap;
+    use std::fs::{self, File};
+    use std::io::{self, Read, Write};
+    use std::path::{Component, Path, PathBuf};
+    use std::process::{Child, Command, ExitStatus, Stdio};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use sha2::{Digest, Sha256};
+
+    use super::{
+        run_error, unavailable, OutputRecord, StreamRecord, WorkerResult, WorkerRunRequest,
+        WorkerRunStatus, WORKER_EVIDENCE_KIND, WORKER_RESULT_VERSION,
+    };
+    use crate::worker::{plan_worker_command, ArchiveFormat, PlanInputs, WorkerPlatform};
+    use crate::CryptoSecError;
+
+    /// Run one allowed command under gVisor and write its evidence.
+    pub(super) fn run_worker(request: &WorkerRunRequest) -> Result<WorkerResult, CryptoSecError> {
+        if !cfg!(target_os = "linux") || !cfg!(target_arch = "x86_64") {
+            return Err(unavailable(
+                "the CryptoSec worker runs on Linux x86_64 only; elsewhere, run tools yourself and import their recorded output",
+            ));
+        }
+        if !running_as_root()? {
+            return Err(unavailable(
+                "this version of the worker must run as root, so that it can mount the scratch tmpfs and gVisor can apply cgroup limits; it does not run without them",
+            ));
+        }
+        let profile = &request.profile.profile;
+        let command = profile
+            .commands
+            .iter()
+            .find(|command| command.id == request.command_id)
+            .ok_or_else(|| {
+                CryptoSecError::InvalidWorkerProfile(format!(
+                    "command {} is not in the profile's allow-list",
+                    request.command_id
+                ))
+            })?
+            .clone();
+        let setpriv = find_program("setpriv").ok_or_else(|| {
+            unavailable("setpriv (util-linux) is needed so that the sandbox dies with the worker")
+        })?;
+        check_runtime(request)?;
+        let repository = request.repository.canonicalize().map_err(|error| {
+            run_error(format!(
+                "cannot resolve repository {}: {error}",
+                request.repository.display()
+            ))
+        })?;
+        if !repository.is_dir() {
+            return Err(run_error(format!(
+                "repository {} is not a directory",
+                repository.display()
+            )));
+        }
+        prepare_output(&request.output)?;
+
+        let work = WorkDir::create(request.work_parent.as_deref())?;
+        // Verify every archive before unpacking anything.
+        verify_digest(
+            &request.image_archive,
+            &profile.image.rootfs_sha256,
+            "image",
+        )?;
+        let mut dependency_sha256 = BTreeMap::new();
+        for dependency in &profile.inputs.dependencies {
+            let archive = request
+                .dependency_archives
+                .get(&dependency.name)
+                .ok_or_else(|| {
+                    run_error(format!("no archive for dependency {}", dependency.name))
+                })?;
+            verify_digest(archive, &dependency.sha256, &dependency.name)?;
+            dependency_sha256.insert(dependency.name.clone(), dependency.sha256.clone());
+        }
+        for name in request.dependency_archives.keys() {
+            if !dependency_sha256.contains_key(name) {
+                return Err(run_error(format!(
+                    "dependency {name} is not in the profile"
+                )));
+            }
+        }
+
+        let rootfs = work.path.join("rootfs");
+        unpack_archive(&request.image_archive, profile.image.format, &rootfs)?;
+        let mut dependencies = BTreeMap::new();
+        for dependency in &profile.inputs.dependencies {
+            let target = work.path.join("deps").join(&dependency.name);
+            unpack_archive(
+                &request.dependency_archives[&dependency.name],
+                dependency.format,
+                &target,
+            )?;
+            dependencies.insert(dependency.name.clone(), target);
+        }
+
+        let scratch = work.path.join("scratch");
+        fs::create_dir_all(&scratch).map_err(|error| io_error(&scratch, error))?;
+        work.mount_scratch(&scratch, profile.scratch.size_mb)?;
+
+        let platform = match profile.backend.platform {
+            WorkerPlatform::Auto => {
+                if fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open("/dev/kvm")
+                    .is_ok()
+                {
+                    WorkerPlatform::Kvm
+                } else {
+                    WorkerPlatform::Systrap
+                }
+            }
+            platform => platform,
+        };
+        let plan = plan_worker_command(
+            &request.profile,
+            &request.command_id,
+            &PlanInputs {
+                rootfs,
+                repository: repository.clone(),
+                dependencies,
+                scratch: Some(scratch.clone()),
+            },
+            platform,
+        )?;
+        let bundle = work.path.join("bundle");
+        fs::create_dir_all(&bundle).map_err(|error| io_error(&bundle, error))?;
+        let config = serde_json::to_vec_pretty(&plan.oci_config)
+            .map_err(|error| run_error(format!("cannot write OCI config: {error}")))?;
+        fs::write(bundle.join("config.json"), config).map_err(|error| io_error(&bundle, error))?;
+        let state = work.path.join("state");
+        fs::create_dir_all(&state).map_err(|error| io_error(&state, error))?;
+        let container_id = format!("cryptosec-{}", random_suffix()?);
+        // runsc's own log, outside the sandbox's reach: tells a sandbox that
+        // never started apart from a command that exited with status 128.
+        let runsc_log = state.join("runsc.log");
+
+        let time_limit = command.timeout_seconds.min(profile.limits.wall_seconds);
+        let started = Instant::now();
+        let mut child = Command::new(&setpriv)
+            .arg("--pdeathsig")
+            .arg("KILL")
+            .arg("--")
+            .arg(&request.runsc)
+            .arg(format!("--root={}", state.display()))
+            .arg(format!("--log={}", runsc_log.display()))
+            .arg("--log-format=json")
+            .args(&plan.runsc_args)
+            .arg("run")
+            .arg(format!("--bundle={}", bundle.display()))
+            .arg(&container_id)
+            .env_clear()
+            .env(
+                "PATH",
+                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| run_error(format!("cannot start runsc: {error}")))?;
+        let guard = SandboxGuard {
+            runsc: request.runsc.clone(),
+            state: state.clone(),
+            container_id: container_id.clone(),
+        };
+        let stdout_reader = capture(child.stdout.take(), profile.limits.stdout_bytes);
+        let stderr_reader = capture(child.stderr.take(), profile.limits.stderr_bytes);
+
+        let (exit, timed_out) =
+            wait_with_deadline(&mut child, Duration::from_secs(time_limit), &guard)?;
+        let wall_milliseconds = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        guard.delete();
+        if !timed_out {
+            if let Some(message) = runsc_error(&runsc_log) {
+                return Err(run_error(format!(
+                    "gVisor did not run the command: {message}"
+                )));
+            }
+        }
+        let stdout = stdout_reader
+            .join()
+            .map_err(|_| run_error("stdout reader panicked"))?;
+        let stderr = stderr_reader
+            .join()
+            .map_err(|_| run_error("stderr reader panicked"))?;
+
+        let outputs_dir = request.output.join("outputs");
+        let outputs = collect_outputs(&scratch, &profile.outputs, &outputs_dir)?;
+        let stdout_record = write_stream(&request.output, "stdout.log", &stdout)?;
+        let stderr_record = write_stream(&request.output, "stderr.log", &stderr)?;
+        drop(work);
+
+        let (status, exit_code, signal) = classify(exit, timed_out);
+        let result = WorkerResult {
+            worker_result_version: WORKER_RESULT_VERSION.to_string(),
+            evidence_kind: WORKER_EVIDENCE_KIND.to_string(),
+            profile_name: profile.name.clone(),
+            profile_digest: request.profile.digest.clone(),
+            command_id: command.id.clone(),
+            argv: command.argv.clone(),
+            backend: profile.backend.kind.clone(),
+            runtime_version: profile.backend.runtime_version.clone(),
+            platform: plan.platform,
+            image_sha256: profile.image.rootfs_sha256.clone(),
+            dependency_sha256,
+            repository_name: repository
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            status,
+            exit_code,
+            signal,
+            time_limit_seconds: time_limit,
+            wall_milliseconds,
+            stdout: stdout_record,
+            stderr: stderr_record,
+            outputs,
+            limits: profile.limits,
+            network: profile.network.clone(),
+        };
+        let json = serde_json::to_vec_pretty(&result)
+            .map_err(|error| run_error(format!("cannot write worker result: {error}")))?;
+        let result_path = request.output.join("worker-result.json");
+        fs::write(&result_path, json).map_err(|error| io_error(&result_path, error))?;
+        Ok(result)
+    }
+
+    /// The first error runsc logged about itself, if any.
+    pub(super) fn runsc_error(log: &Path) -> Option<String> {
+        let mut text = String::new();
+        File::open(log)
+            .ok()?
+            .take(256 * 1024)
+            .read_to_string(&mut text)
+            .ok()?;
+        serde_json::Deserializer::from_str(&text)
+            .into_iter::<serde_json::Value>()
+            .map_while(Result::ok)
+            .find(|entry| entry["level"] == "error")
+            .map(|entry| entry["msg"].as_str().unwrap_or("unknown error").to_string())
+    }
+
+    fn io_error(path: &Path, error: io::Error) -> CryptoSecError {
+        CryptoSecError::Io {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        }
+    }
+
+    fn running_as_root() -> Result<bool, CryptoSecError> {
+        let status = fs::read_to_string("/proc/self/status")
+            .map_err(|error| unavailable(format!("cannot read /proc/self/status: {error}")))?;
+        Ok(status
+            .lines()
+            .find_map(|line| line.strip_prefix("Uid:"))
+            .and_then(|fields| fields.split_whitespace().nth(1))
+            == Some("0"))
+    }
+
+    fn find_program(name: &str) -> Option<PathBuf> {
+        ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+            .iter()
+            .map(|dir| Path::new(dir).join(name))
+            .find(|path| path.is_file())
+    }
+
+    /// Check the `runsc` binary against the profile's pinned version and digest.
+    fn check_runtime(request: &WorkerRunRequest) -> Result<(), CryptoSecError> {
+        let backend = &request.profile.profile.backend;
+        let output = Command::new(&request.runsc)
+            .arg("--version")
+            .env_clear()
+            .output()
+            .map_err(|error| {
+                unavailable(format!(
+                    "cannot run {} --version: {error}",
+                    request.runsc.display()
+                ))
+            })?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let found = text
+            .lines()
+            .find_map(|line| line.strip_prefix("runsc version "))
+            .map(str::trim)
+            .unwrap_or("");
+        if found != backend.runtime_version {
+            return Err(unavailable(format!(
+                "runsc version {found:?} does not match the profile's pinned {}",
+                backend.runtime_version
+            )));
+        }
+        if let Some(expected) = &backend.runtime_sha256 {
+            verify_digest(&request.runsc, expected, "runsc binary")?;
+        }
+        Ok(())
+    }
+
+    fn sha256_file(path: &Path) -> Result<String, CryptoSecError> {
+        let mut file = File::open(path).map_err(|error| io_error(path, error))?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0u8; 1 << 20];
+        loop {
+            let read = file
+                .read(&mut buffer)
+                .map_err(|error| io_error(path, error))?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+        }
+        Ok(hex::encode(hasher.finalize()))
+    }
+
+    fn verify_digest(path: &Path, expected: &str, what: &str) -> Result<(), CryptoSecError> {
+        let actual = sha256_file(path)?;
+        if actual != expected {
+            return Err(run_error(format!(
+                "{what} {} has SHA-256 {actual}, but the profile pins {expected}",
+                path.display()
+            )));
+        }
+        Ok(())
+    }
+
+    fn unpack_archive(
+        archive: &Path,
+        format: ArchiveFormat,
+        target: &Path,
+    ) -> Result<(), CryptoSecError> {
+        fs::create_dir_all(target).map_err(|error| io_error(target, error))?;
+        let file = File::open(archive).map_err(|error| io_error(archive, error))?;
+        let reader: Box<dyn Read> = match format {
+            ArchiveFormat::Tar => Box::new(file),
+            ArchiveFormat::TarGz => Box::new(flate2::read::GzDecoder::new(file)),
+        };
+        let mut tar = tar::Archive::new(reader);
+        tar.set_preserve_permissions(true);
+        tar.set_unpack_xattrs(false);
+        tar.set_overwrite(true);
+        // `unpack` refuses entries that would land outside `target`.
+        tar.unpack(target)
+            .map_err(|error| run_error(format!("cannot unpack {}: {error}", archive.display())))
+    }
+
+    fn prepare_output(output: &Path) -> Result<(), CryptoSecError> {
+        if output.exists() {
+            if !output.is_dir() {
+                return Err(CryptoSecError::OutputIsFile(output.display().to_string()));
+            }
+            let mut entries = fs::read_dir(output).map_err(|error| io_error(output, error))?;
+            if entries.next().is_some() {
+                return Err(CryptoSecError::OutputExists(output.display().to_string()));
+            }
+        }
+        fs::create_dir_all(output).map_err(|error| io_error(output, error))
+    }
+
+    fn random_suffix() -> Result<String, CryptoSecError> {
+        let mut bytes = [0u8; 8];
+        getrandom::fill(&mut bytes)
+            .map_err(|error| run_error(format!("no randomness: {error}")))?;
+        Ok(hex::encode(bytes))
+    }
+
+    /// The private work directory. Dropping it unmounts the scratch tmpfs and
+    /// removes everything, on every exit path.
+    struct WorkDir {
+        path: PathBuf,
+        scratch_mounted: std::cell::Cell<Option<PathBuf>>,
+    }
+
+    impl WorkDir {
+        fn create(parent: Option<&Path>) -> Result<Self, CryptoSecError> {
+            let parent = parent.map_or_else(std::env::temp_dir, Path::to_path_buf);
+            // Absolute, symlink-free paths: runsc changes directory, and cleanup
+            // matches mount points from /proc/self/mountinfo by prefix.
+            let parent = parent
+                .canonicalize()
+                .map_err(|error| io_error(&parent, error))?;
+            let path = parent.join(format!("cryptosec-worker-{}", random_suffix()?));
+            fs::create_dir(&path).map_err(|error| io_error(&path, error))?;
+            Ok(Self {
+                path,
+                scratch_mounted: std::cell::Cell::new(None),
+            })
+        }
+
+        fn mount_scratch(&self, scratch: &Path, size_mb: u64) -> Result<(), CryptoSecError> {
+            let mount =
+                find_program("mount").ok_or_else(|| unavailable("mount is not installed"))?;
+            let status = Command::new(mount)
+                .args(["-t", "tmpfs", "-o"])
+                .arg(format!("size={size_mb}m,mode=1777,nosuid,nodev"))
+                .arg("cryptosec-scratch")
+                .arg(scratch)
+                .env_clear()
+                .status()
+                .map_err(|error| unavailable(format!("cannot mount the scratch tmpfs: {error}")))?;
+            if !status.success() {
+                return Err(unavailable(
+                    "cannot mount the size-limited scratch tmpfs; the worker does not run without it",
+                ));
+            }
+            self.scratch_mounted.set(Some(scratch.to_path_buf()));
+            Ok(())
+        }
+    }
+
+    impl Drop for WorkDir {
+        fn drop(&mut self) {
+            // Unmount everything under the work directory, deepest first: the
+            // scratch tmpfs, and the empty network namespace that runsc binds
+            // into its state directory for `--network=none`.
+            let _ = self.scratch_mounted.take();
+            if let Some(umount) = find_program("umount") {
+                for mount_point in mounts_under(&self.path) {
+                    let _ = Command::new(&umount)
+                        .arg("--lazy")
+                        .arg(&mount_point)
+                        .env_clear()
+                        .status();
+                }
+            }
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    /// Mount points below `root` from `/proc/self/mountinfo`, deepest first.
+    pub(super) fn mounts_under(root: &Path) -> Vec<PathBuf> {
+        let Ok(info) = fs::read_to_string("/proc/self/mountinfo") else {
+            return Vec::new();
+        };
+        let mut points: Vec<PathBuf> = info
+            .lines()
+            .filter_map(|line| line.split(' ').nth(4))
+            .map(|field| PathBuf::from(unescape_mount_path(field)))
+            .filter(|point| point.starts_with(root) && point != root)
+            .collect();
+        points.sort_by_key(|point| std::cmp::Reverse(point.components().count()));
+        points.dedup();
+        points
+    }
+
+    /// Undo the kernel's octal escapes (`\040` for a space) in mountinfo paths.
+    pub(super) fn unescape_mount_path(field: &str) -> String {
+        let bytes = field.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == b'\\'
+                && index + 3 < bytes.len()
+                && bytes[index + 1..index + 4]
+                    .iter()
+                    .all(|b| (b'0'..=b'7').contains(b))
+            {
+                let value = bytes[index + 1..index + 4]
+                    .iter()
+                    .fold(0u32, |acc, b| acc * 8 + u32::from(b - b'0'));
+                out.push(u8::try_from(value).unwrap_or(b'?'));
+                index += 4;
+            } else {
+                out.push(bytes[index]);
+                index += 1;
+            }
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Kills and deletes the sandbox; also used on drop.
+    struct SandboxGuard {
+        runsc: PathBuf,
+        state: PathBuf,
+        container_id: String,
+    }
+
+    impl SandboxGuard {
+        fn kill(&self) {
+            let _ = Command::new(&self.runsc)
+                .arg(format!("--root={}", self.state.display()))
+                .args(["kill", "--all", &self.container_id, "KILL"])
+                .env_clear()
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+
+        fn delete(&self) {
+            let _ = Command::new(&self.runsc)
+                .arg(format!("--root={}", self.state.display()))
+                .args(["delete", "--force", &self.container_id])
+                .env_clear()
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+
+    impl Drop for SandboxGuard {
+        fn drop(&mut self) {
+            self.kill();
+            self.delete();
+        }
+    }
+
+    pub(super) struct Captured {
+        pub(super) kept: Vec<u8>,
+        pub(super) seen: u64,
+    }
+
+    /// Read a stream to its end, keeping at most `cap` bytes.
+    pub(super) fn capture<R: Read + Send + 'static>(
+        stream: Option<R>,
+        cap: u64,
+    ) -> thread::JoinHandle<Captured> {
+        thread::spawn(move || {
+            let mut captured = Captured {
+                kept: Vec::new(),
+                seen: 0,
+            };
+            let Some(mut stream) = stream else {
+                return captured;
+            };
+            let mut buffer = [0u8; 64 * 1024];
+            loop {
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => {
+                        captured.seen += read as u64;
+                        let room = cap.saturating_sub(captured.kept.len() as u64) as usize;
+                        captured.kept.extend_from_slice(&buffer[..read.min(room)]);
+                    }
+                }
+            }
+            captured
+        })
+    }
+
+    fn wait_with_deadline(
+        child: &mut Child,
+        limit: Duration,
+        guard: &SandboxGuard,
+    ) -> Result<(ExitStatus, bool), CryptoSecError> {
+        let deadline = Instant::now() + limit;
+        loop {
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|error| run_error(format!("cannot wait for runsc: {error}")))?
+            {
+                return Ok((status, false));
+            }
+            if Instant::now() >= deadline {
+                guard.kill();
+                let _ = child.kill();
+                let status = child
+                    .wait()
+                    .map_err(|error| run_error(format!("cannot reap runsc: {error}")))?;
+                return Ok((status, true));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    pub(super) fn classify(
+        status: ExitStatus,
+        timed_out: bool,
+    ) -> (WorkerRunStatus, Option<i32>, Option<i32>) {
+        use std::os::unix::process::ExitStatusExt;
+        if timed_out {
+            return (WorkerRunStatus::TimedOut, status.code(), status.signal());
+        }
+        match status.code() {
+            Some(0) => (WorkerRunStatus::Succeeded, Some(0), None),
+            // runsc reports a workload killed by signal N as 128 + N.
+            Some(code) if code > 128 && code < 160 => {
+                (WorkerRunStatus::Killed, Some(code), Some(code - 128))
+            }
+            Some(code) => (WorkerRunStatus::Failed, Some(code), None),
+            None => (WorkerRunStatus::Killed, None, status.signal()),
+        }
+    }
+
+    fn write_stream(
+        output: &Path,
+        file: &str,
+        captured: &Captured,
+    ) -> Result<StreamRecord, CryptoSecError> {
+        let path = output.join(file);
+        fs::write(&path, &captured.kept).map_err(|error| io_error(&path, error))?;
+        Ok(StreamRecord {
+            file: file.to_string(),
+            bytes_seen: captured.seen,
+            bytes_kept: captured.kept.len() as u64,
+            truncated: captured.seen > captured.kept.len() as u64,
+            sha256: hex::encode(Sha256::digest(&captured.kept)),
+        })
+    }
+
+    /// Copy the declared outputs out of scratch. Every path component must be a
+    /// real directory and the last a regular file: no symlink is followed.
+    pub(super) fn collect_outputs(
+        scratch: &Path,
+        outputs: &[crate::worker::WorkerOutput],
+        destination: &Path,
+    ) -> Result<Vec<OutputRecord>, CryptoSecError> {
+        let mut records = Vec::new();
+        for output in outputs {
+            let relative = Path::new(&output.path);
+            let mut current = scratch.to_path_buf();
+            let mut state = "collected";
+            let components: Vec<_> = relative.components().collect();
+            for (index, component) in components.iter().enumerate() {
+                let Component::Normal(name) = component else {
+                    state = "refused";
+                    break;
+                };
+                current.push(name);
+                match fs::symlink_metadata(&current) {
+                    Err(_) => {
+                        state = "missing";
+                        break;
+                    }
+                    Ok(metadata) => {
+                        let last = index + 1 == components.len();
+                        let file_type = metadata.file_type();
+                        if file_type.is_symlink()
+                            || (last && !file_type.is_file())
+                            || (!last && !file_type.is_dir())
+                        {
+                            state = "refused";
+                            break;
+                        }
+                        if last && metadata.len() > output.max_bytes {
+                            state = "too-large";
+                        }
+                    }
+                }
+            }
+            if state != "collected" {
+                records.push(OutputRecord {
+                    path: output.path.clone(),
+                    state: state.to_string(),
+                    bytes: None,
+                    sha256: None,
+                });
+                continue;
+            }
+            let target = destination.join(relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
+            }
+            // Open without following a final symlink swapped in after the check.
+            let mut source = open_no_follow(&current)?;
+            let mut bytes = Vec::new();
+            Read::by_ref(&mut source)
+                .take(output.max_bytes + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| io_error(&current, error))?;
+            if bytes.len() as u64 > output.max_bytes {
+                records.push(OutputRecord {
+                    path: output.path.clone(),
+                    state: "too-large".to_string(),
+                    bytes: None,
+                    sha256: None,
+                });
+                continue;
+            }
+            let mut file = File::create(&target).map_err(|error| io_error(&target, error))?;
+            file.write_all(&bytes)
+                .map_err(|error| io_error(&target, error))?;
+            records.push(OutputRecord {
+                path: output.path.clone(),
+                state: "collected".to_string(),
+                bytes: Some(bytes.len() as u64),
+                sha256: Some(hex::encode(Sha256::digest(&bytes))),
+            });
+        }
+        Ok(records)
+    }
+
+    fn open_no_follow(path: &Path) -> Result<File, CryptoSecError> {
+        use std::os::unix::fs::OpenOptionsExt;
+        const O_NOFOLLOW: i32 = 0o400_000;
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NOFOLLOW)
+            .open(path)
+            .map_err(|error| io_error(path, error))
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::fs;
+    use std::io;
+    use std::process::ExitStatus;
+
+    use super::imp::{capture, classify, collect_outputs};
+    use super::WorkerRunStatus;
+    use crate::worker::WorkerOutput;
+
+    #[test]
+    fn classify_maps_exit_codes_signals_and_timeouts() {
+        use std::os::unix::process::ExitStatusExt;
+        let ok = ExitStatus::from_raw(0);
+        assert_eq!(classify(ok, false).0, WorkerRunStatus::Succeeded);
+        let failed = ExitStatus::from_raw(2 << 8);
+        assert_eq!(
+            classify(failed, false),
+            (WorkerRunStatus::Failed, Some(2), None)
+        );
+        let killed = ExitStatus::from_raw(137 << 8);
+        assert_eq!(
+            classify(killed, false),
+            (WorkerRunStatus::Killed, Some(137), Some(9))
+        );
+        assert_eq!(classify(ok, true).0, WorkerRunStatus::TimedOut);
+    }
+
+    #[test]
+    fn runsc_errors_are_read_from_its_json_log() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = dir.path().join("runsc.log");
+        fs::write(
+            &log,
+            r#"{"msg":"note","level":"info"}{"msg":"sandbox exited before the container started","level":"error"}"#,
+        )
+        .expect("log");
+        assert_eq!(
+            super::imp::runsc_error(&log).as_deref(),
+            Some("sandbox exited before the container started")
+        );
+        fs::write(&log, "").expect("empty");
+        assert_eq!(super::imp::runsc_error(&log), None);
+        assert_eq!(super::imp::runsc_error(&dir.path().join("missing")), None);
+    }
+
+    #[test]
+    fn mountinfo_paths_are_unescaped() {
+        assert_eq!(
+            super::imp::unescape_mount_path("/tmp/a\\040b/c\\134d"),
+            "/tmp/a b/c\\d"
+        );
+        assert_eq!(super::imp::unescape_mount_path("/plain"), "/plain");
+    }
+
+    #[test]
+    fn capture_keeps_at_most_the_cap() {
+        let data = vec![b'x'; 10_000];
+        let captured = capture(Some(io::Cursor::new(data)), 1024)
+            .join()
+            .expect("join");
+        assert_eq!(captured.seen, 10_000);
+        assert_eq!(captured.kept.len(), 1024);
+    }
+
+    #[test]
+    fn outputs_never_follow_symlinks_and_respect_size_caps() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let host = tempfile::tempdir().expect("host");
+        let secret = host.path().join("secret");
+        fs::write(&secret, "host secret").expect("secret");
+        fs::create_dir_all(scratch.path().join("results")).expect("results");
+        fs::write(scratch.path().join("results/ok.txt"), "fine").expect("ok");
+        fs::write(scratch.path().join("results/big.txt"), vec![b'a'; 100]).expect("big");
+        std::os::unix::fs::symlink(&secret, scratch.path().join("results/link.txt")).expect("link");
+        std::os::unix::fs::symlink(host.path(), scratch.path().join("escape")).expect("dir link");
+        let outputs = [
+            ("results/ok.txt", 10),
+            ("results/big.txt", 10),
+            ("results/link.txt", 100),
+            ("escape/secret", 100),
+            ("results/missing.txt", 100),
+            ("results", 100),
+        ]
+        .map(|(path, max_bytes)| WorkerOutput {
+            path: path.to_string(),
+            max_bytes,
+        });
+        let destination = tempfile::tempdir().expect("destination");
+        let records =
+            collect_outputs(scratch.path(), &outputs, destination.path()).expect("collect");
+        let states: Vec<&str> = records.iter().map(|record| record.state.as_str()).collect();
+        assert_eq!(
+            states,
+            [
+                "collected",
+                "too-large",
+                "refused",
+                "refused",
+                "missing",
+                "refused"
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(destination.path().join("results/ok.txt")).expect("copied"),
+            "fine"
+        );
+        assert!(!destination.path().join("results/link.txt").exists());
+        assert!(!destination.path().join("escape").exists());
+    }
+}
