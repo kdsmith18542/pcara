@@ -210,6 +210,55 @@ which data, what a proof must establish, or how peers are scored. That is
 work for a reviewer with a specification, or for model-assisted review on
 top of these findings, not for a syntax rule.
 
+### Update 2026-12-22: limits on queues fed by peers (node code)
+
+`RUST-UNBOUNDED-001` (resource-exhaustion and denial-of-service) flags a
+struct field that is a waiting room (its name says queue, queued, pending,
+awaiting, in-flight, requests, buffer, cache, orphan, retries and similar),
+is a growable collection (`HashMap`, `BTreeMap`, `VecDeque`, `Vec`,
+`FuturesUnordered` and others, also behind a lock), grows in a function that
+takes a block, request, message, peer or similar input, and has no limit
+anywhere in its file: no `len()` comparison, no `truncate` or `retain`, and no
+companion counter such as `queued_bytes` checked against a maximum. Test
+helpers and mocks are skipped. It reports at low severity and candidate
+confidence, because limits set in another file, by a bounded channel or by the
+protocol are invisible to it.
+
+| Project | Class hits before | after | Unmatched alarms |
+|---|---:|---:|---:|
+| Zebra `v7.0.0` | 0 / 15 | 3 / 15 | 2 |
+| Lighthouse `v8.2.3` | 0 / 4 | 2 / 4 | 6 |
+| OpenZeppelin Contracts `v4.7.2` | 3 / 6 | 3 / 6 | 0 |
+| BDK wallet, consensus specs | 0 / 1 | 0 / 1 | 0 |
+| **Total** | **3 / 26** | **8 / 26** | **8** |
+
+The class-hit measure is file-level, so each new hit was read by hand:
+
+- **Right place:** Zebra's checkpoint queue (`checkpoint.rs` `queued`) and
+  orphan queue (`service.rs` `finalized_state_queued_blocks`) for
+  GHSA-8qxv-5f2c-452c, unbounded retention of unverifiable blocks; and
+  Lighthouse's `active_inbound_requests` map for GHSA-8rp4-6f4x-5j4p, the
+  memory leak when a peer disconnects. Lighthouse's map had a per-peer,
+  per-protocol limit that the check does not recognise (it counts with a
+  filter, not `len()`), so the finding is right about the map but not about
+  why.
+- **Same map, related bug:** GHSA-rvxr-393q-q925 (memory exhaustion serving
+  data column requests) was fixed in the same commit and file; the finding
+  points at the request map, not at the response path.
+- **Coincidence:** GHSA-vw2c-5w35-x5q6 (sync aborts on one known hash) and
+  GHSA-hj54-2mfv-4xg8 (balance-query amplification) count only because their
+  advisories name the same large files.
+
+So the check points at the bug for 2 issues, perhaps 3, not 5. Both clear
+hits go quiet on the fixes: Zebra `v7.1.0` caps the checkpoint queue by bytes,
+and Lighthouse commit `b7a6e64` replaces the map with an inbound limiter.
+
+Outside the benchmark, on four Rust node code bases (reth, rust-lightning
+`v0.1.1`, fuel-core and grin), it raises 31 alarms (reth 18, rust-lightning 7,
+fuel-core 5, grin 1), none of them a published bug. Most look bounded by
+means the check cannot see (one request per peer, channel capacity, protocol
+limits). Each is a short question for a reviewer rather than a bug report.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

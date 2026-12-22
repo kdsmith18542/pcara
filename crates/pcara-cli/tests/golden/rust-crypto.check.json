@@ -18,6 +18,7 @@
       "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped",
       "data flow beyond one function; untrusted input is recognised by parameter names and types",
       "call graph: findings are not ranked by reachability",
+      "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it",
       "macro-expanded code and cfg-gated code are read as written",
       "Cargo profiles: overflow-checks settings are not read"
     ],
@@ -27,6 +28,7 @@
       "RUST-NONDET-001",
       "RUST-PANIC-001",
       "RUST-SECRET-001",
+      "RUST-UNBOUNDED-001",
       "RUST-UNSAFE-001",
       "SOL-ARRAYS-001",
       "SOL-CALLDATA-001",
@@ -96,6 +98,17 @@
       "name": "secret-type-derives-debug",
       "rule_id": "RUST-SECRET-001",
       "summary": "A type that holds key material derives Debug, so {:?} and log lines print the secret."
+    },
+    {
+      "category": "resource-exhaustion",
+      "default_severity": "low",
+      "help": "Peers that send entries faster than they are removed exhaust memory and can stop the node. Check len() or a byte counter against a maximum and evict or reject, or document where the input is limited. Limits enforced in another file, by a bounded channel or by the protocol are not seen, so treat each finding as a question for a reviewer.",
+      "languages": [
+        "rust"
+      ],
+      "name": "unbounded-waiting-collection",
+      "rule_id": "RUST-UNBOUNDED-001",
+      "summary": "A queue, pending set, cache or request map held in a struct field grows from outside input (a block, request, message or peer), and nothing in its file compares its size to a limit."
     },
     {
       "category": "memory-safety",

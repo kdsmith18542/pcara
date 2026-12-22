@@ -11,6 +11,7 @@
 //! finding source; coverage and the rule list go in the `check-report`
 //! document ([`CheckReport::report_document`]). See ADR-0019.
 
+mod bounds;
 mod pqc;
 mod rust;
 mod solidity;
@@ -503,6 +504,7 @@ fn not_checked() -> Vec<String> {
         "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped".to_string(),
         "data flow beyond one function; untrusted input is recognised by parameter names and types".to_string(),
         "call graph: findings are not ranked by reachability".to_string(),
+        "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it".to_string(),
         "macro-expanded code and cfg-gated code are read as written".to_string(),
         "Cargo profiles: overflow-checks settings are not read".to_string(),
     ]
@@ -573,6 +575,15 @@ pub fn rules() -> Vec<RuleInfo> {
             &["rust"],
             "A type that holds key material derives Debug, so {:?} and log lines print the secret.",
             "Implement Debug by hand with the secret redacted, and zeroize the secret on drop (for example with the zeroize crate).",
+        ),
+        rule(
+            bounds::UNBOUNDED,
+            "unbounded-waiting-collection",
+            "resource-exhaustion",
+            Severity::Low,
+            &["rust"],
+            "A queue, pending set, cache or request map held in a struct field grows from outside input (a block, request, message or peer), and nothing in its file compares its size to a limit.",
+            "Peers that send entries faster than they are removed exhaust memory and can stop the node. Check len() or a byte counter against a maximum and evict or reject, or document where the input is limited. Limits enforced in another file, by a bounded channel or by the protocol are not seen, so treat each finding as a question for a reviewer.",
         ),
         rule(
             rust::UNSAFE,
