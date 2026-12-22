@@ -44,7 +44,9 @@ budget.
 The corpus uses clean, regular generated modules; it is a regression guard for
 performance and memory, not a representative model of arbitrary third-party
 repositories. The real-repository G2 scans are recorded in
-[`G2-CORPUS.md`](G2-CORPUS.md).
+[`G2-CORPUS.md`](G2-CORPUS.md). Detection accuracy on real crypto projects with published
+advisories is measured separately in
+[`CRYPTOSEC-BENCHMARK.md`](CRYPTOSEC-BENCHMARK.md).
 
 ## 2. Coverage
 

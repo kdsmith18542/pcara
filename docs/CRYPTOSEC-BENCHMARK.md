@@ -1,0 +1,133 @@
+# CryptoSec benchmark corpus
+
+**Date:** 2026-12-22 (tags, commits and advisories re-checked that day)  
+**Manifest:** [`benchmarks/cryptosec/corpus.json`](../benchmarks/cryptosec/corpus.json)  
+**Reproducer:** [`scripts/cryptosec_benchmark.py`](../scripts/cryptosec_benchmark.py)  
+**Offline tests:** [`scripts/test_cryptosec_benchmark.py`](../scripts/test_cryptosec_benchmark.py) (run in CI)
+
+The benchmark measures whether CryptoSec finds real problems in real crypto
+code, rather than in fixtures written to match its rules. Five public projects,
+one for each kind of code CryptoSec is meant to cover, are pinned to a release
+that later received published security fixes. The advisories that affect each
+pinned release are the ground truth.
+
+It complements [`BENCHMARK.md`](BENCHMARK.md) (synthetic performance corpus)
+and [`G2-CORPUS.md`](G2-CORPUS.md) (real-repository bridge accuracy) and
+follows the same rules as the G2 corpus: sources are fetched at run time and
+never vendored, and repository code is never executed.
+
+## 1. Corpus
+
+| Project | Kind | Pinned release | Commit | License | Known issues | Inventory items |
+|---|---|---|---|---|---:|---:|
+| [Zebra](https://github.com/ZcashFoundation/zebra) | Zcash node | `v7.0.0` | `e8db87eb69254e0d4eedd058eadd48bdfa09065a` | MIT OR Apache-2.0 | 15 | 6 |
+| [Lighthouse](https://github.com/sigp/lighthouse) | Ethereum consensus client | `v8.2.3` | `6db6ae9382b7d6f5bd1e0ca0d349bc0dc94adba2` | Apache-2.0 | 4 | 2 |
+| [BDK wallet](https://github.com/bitcoindevkit/bdk_wallet) | Bitcoin wallet library | `wallet-3.2.0` | `1fc17f70b8b4e1107f02d6a8da90c0b072d9e6fb` | MIT OR Apache-2.0 | 1 | 1 |
+| [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) | Solidity contracts | `v4.7.2` | `64e48203cecad94f02de9891ecdeed4d629c6dae` | MIT | 6 | 1 |
+| [Consensus specs](https://github.com/ethereum/consensus-specs) | Executable consensus spec (Python) | `v1.7.0` | `2c9db45badf116acf6b96fb256cdeb47c04a9b1a` | CC0-1.0 | 0 | 2 |
+
+Notes on the choices:
+
+- **Zebra:** the 10 advisories fixed in 7.1.0 (published 2026-11-17) give line
+  references pinned to v7.0.0. Five more published 2026-12-10, fixed in 7.2.0,
+  say they affect every release up to 7.1.0. Their file references are pinned
+  to v7.1.0; the same files exist at v7.0.0. Advisories fixed in 7.0.0 or
+  earlier are left out because they do not affect the pinned release.
+- **Lighthouse:** four advisories fixed in 8.3.0 affect 8.2.3. They name no
+  files, so the files come from their fix commits.
+- **BDK wallet:** there is no published advisory. Release 3.2.1 fixed
+  unconfirmed transactions being accepted without verifying the signatures of
+  wallet-owned inputs (pull request 660), which the manifest records as the
+  known issue. Post-quantum migration is tracked upstream in issue 668.
+- **OpenZeppelin Contracts:** six advisories affect 4.7.2, led by ECDSA
+  signature malleability (CVE-2022-35961, fixed in 4.7.3).
+- **Consensus specs:** no published advisories. It is in the corpus for the
+  post-quantum inventory: BLS signatures and KZG commitments over BLS12-381.
+  The shortlist named `v1.7.0-beta.6`; the final `v1.7.0` has been released
+  since, so the corpus pins the final release.
+
+## 2. Ground truth and scoring
+
+For each known issue the manifest records the advisory ID, severity, the
+release that fixed it, a link to the source, a bug class and the source files
+the advisory or its fix names. For each inventory item it records the
+algorithm and a file and token at the pinned commit that show it is used.
+Before scoring, the script checks that every listed file and token exists at
+the pinned commit, so a mistyped path fails loudly instead of counting as a
+miss.
+
+`pcara check` is run on each checkout and three numbers are reported:
+
+- **File hits:** a known issue counts when any finding, from any rule, is in
+  one of its files. This is generous and mostly coincidence today: a panic
+  finding in a 3,000-line state service is not the advisory's bug.
+- **Class hits:** the measure to improve. A known issue counts only when a
+  finding in one of its files comes from a rule written for that issue's bug
+  class (`RULES_BY_CLASS` in the script). A rule is added to that table only
+  when it is built to find the class.
+- **Inventory hits:** an expected primitive counts when a post-quantum
+  inventory finding (`PQC-INV-001`) names a matching algorithm.
+
+The CryptoSec EVM audit (`pcara cryptosec audit`) is not run here: it imports
+recorded Slither or SARIF output, and the benchmark does not run analyzers.
+
+## 3. Reproduce
+
+```sh
+cargo build --release --locked -p pcara-cli
+python3 scripts/cryptosec_benchmark.py --pcara target/release/pcara
+python3 scripts/cryptosec_benchmark.py --pcara target/release/pcara --json   # machine-readable
+python3 scripts/cryptosec_benchmark.py --project bdk-wallet                  # one project
+python3 scripts/cryptosec_benchmark.py --offline                             # manifest only, no network
+```
+
+The script fetches each pinned commit with `git fetch --depth 1` into
+`target/cryptosec-bench/` (about 130 MB in total), checks out that exact
+commit and refuses to continue if `HEAD` differs. It then runs `pcara check
+--allow-partial --no-cache` and writes outputs to `target/cryptosec-bench-out/`.
+It exits 0 whatever the recall, because it measures rather than gates.
+
+## 4. First results (2026-12-22, main at `d7a898a`)
+
+| Project | Files analysed | Findings | File hits | Class hits | Inventory |
+|---|---:|---:|---:|---:|---:|
+| Zebra | 749 of 1,462 (partial) | 279 | 10 / 15 | 0 / 15 | 4 / 6 |
+| Lighthouse | 898 of 1,234 (partial) | 195 | 1 / 4 | 0 / 4 | 2 / 2 |
+| BDK wallet | 45 of 68 | 22 | 1 / 1 | 0 / 1 | 0 / 1 |
+| OpenZeppelin Contracts | 266 of 487 | 11 | 1 / 6 | 0 / 6 | 1 / 1 |
+| Consensus specs | 544 of 751 | 0 | n/a | n/a | 0 / 2 |
+| **Total** | | **507** | **13 / 26** | **0 / 26** | **8 / 12** |
+
+What this says:
+
+- **No current check finds any of the 26 published bugs.** The open rules look
+  for local code patterns (unchecked arithmetic, panics, secrets, `unsafe`,
+  nondeterminism). The advisories are about protocol logic: unbounded queues
+  and memory, peer scoring, data that is trusted before it is verified, and
+  signature and proof handling. The 13 file hits are panic, arithmetic and
+  nondeterminism findings that happen to sit in the same large files.
+- **The post-quantum inventory works on Rust dependencies and Solidity
+  `ecrecover`, and misses three things:** primitives reached through a
+  re-exporting crate (BDK's secp256k1 through `bitcoin`), Zcash's own
+  signature and proof systems (RedJubjub, RedPallas, Halo2), and Python
+  bindings the table does not list yet (`py_arkworks_bls12381`, `ckzg`).
+- **Noise is high for a reviewer:** 507 findings across the corpus, against
+  26 known bugs that none of them are.
+
+Suggested next steps, in order of value per effort: add the missing Python
+and Zcash entries to the post-quantum inventory; resolve re-exported crypto
+crates (`bitcoin::secp256k1`); then add rule families for the classes that
+dominate the corpus (unbounded collections fed by peers, and data used before
+it is verified) and record them in `RULES_BY_CLASS`.
+
+## 5. Limits
+
+- Ground truth is file-level. Line ranges in the advisories are not scored,
+  so even a class hit would show the right place, not the right bug.
+- The issue lists are the published advisories, not every bug in the pinned
+  releases. A finding outside them may be real; the benchmark cannot tell.
+- Twelve of the 26 issues take their files from a fix commit, a fix pull
+  request or references pinned to the next release, rather than from advisory
+  text pinned to the same release (see `location_source` in the manifest).
+- Five projects is a small corpus. It is meant to show where CryptoSec falls
+  short before more rules are built, not to give a headline accuracy figure.

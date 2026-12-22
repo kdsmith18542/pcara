@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — CryptoSec benchmark corpus (2026-12-22)
+- `benchmarks/cryptosec/corpus.json` pins five real crypto projects by tag and full commit: Zebra `v7.0.0` (node), Lighthouse `v8.2.3` (consensus client), BDK wallet `wallet-3.2.0` (wallet), OpenZeppelin Contracts `v4.7.2` (Solidity) and consensus-specs `v1.7.0` (Python spec). Ground truth is the 26 published issues that affect those releases, with severity, fixed-in release, source link, bug class and the files they name, plus 12 quantum-vulnerable primitives for the post-quantum inventory.
+- `scripts/cryptosec_benchmark.py` shallow-fetches each pinned commit into `target/cryptosec-bench/`, refuses a different `HEAD`, checks every ground-truth file and inventory token exists at the pin, runs `pcara check` and reports file hits, class hits (findings from a rule written for the issue's bug class) and inventory hits. It never vendors or executes repository code and does not gate on recall. `--offline` checks the manifest only.
+- `scripts/test_cryptosec_benchmark.py` (8 offline tests) runs in CI with `cryptosec_benchmark.py --offline`. First results are in `docs/CRYPTOSEC-BENCHMARK.md`: 0 of 26 known issues found by a targeted rule, 13 of 26 coincidental file hits, 8 of 12 inventory items found.
+
 ### Added — Hybrid post-quantum signatures for CryptoSec report bundles (2026-12-22)
 - `pcara cryptosec keygen` writes a hybrid Ed25519 + ML-DSA-65 (FIPS 204) keypair by default (ADR-0023, Proposed); `--algorithm ed25519` keeps the Ed25519-only keypair. Hybrid private keys hold both 32-byte seeds (`ed25519+ml-dsa-65:<seed>:<seed>`, mode `0600` on Unix); hybrid public keys are `ed25519+ml-dsa-65:<ed25519 hex>:<ml-dsa-65 hex>` and have their own `key:sha256:...` key ID.
 - `cryptosec bundle --signing-key` accepts either key kind. A hybrid signature (`ed25519+ml-dsa-65`) has both halves sign `cryptosec-bundle-v2-hybrid\n{bundle_id}\n{ed25519}\n{ml-dsa-65}` (ML-DSA-65 deterministic, context `cryptosec-bundle-v2`), so bundles stay byte-identical for the same inputs and key, and a verifier accepts it only when both halves verify.
