@@ -292,10 +292,12 @@ to three deep. It is mapped to data-authenticity and signature-verification.
   queues, fork-choice `on_block`, a builder method and historic data-column
   import, all fed data verified in their callers or in other crates.
 
-On four Rust node code bases outside the benchmark it raises 21 alarms (reth
-9, grin 7, fuel-core 4, rust-lightning 1), none a published bug. Most are
-storage or execution layers that receive data verified upstream; the check
-cannot see callers yet.
+On four Rust node code bases outside the benchmark it raises 20 alarms (reth
+8, grin 6, fuel-core 4, rust-lightning 1), none a published bug. Most are
+storage or execution layers that receive data verified upstream. A function
+whose callers in the same crate all pass the data to a verification call
+first is not reported, but that removes only 2 alarms: most callers sit in
+other crates of the workspace, which the pass does not read yet.
 
 ## 5. Limits
 

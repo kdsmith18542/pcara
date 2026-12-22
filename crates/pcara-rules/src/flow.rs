@@ -103,6 +103,10 @@ struct FunctionInfo {
 /// Every function in a crate, by its simple name.
 struct CrateIndex {
     functions: BTreeMap<String, Vec<FunctionInfo>>,
+    /// For each called name, one entry per call site in the crate: whether
+    /// the caller had already passed one of the same values to a
+    /// verification call.
+    call_sites: BTreeMap<String, Vec<bool>>,
 }
 
 impl CrateIndex {
@@ -201,6 +205,7 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
         .collect();
     let mut index = CrateIndex {
         functions: BTreeMap::new(),
+        call_sites: BTreeMap::new(),
     };
     for (file, tree) in trees.iter().enumerate() {
         let Some(tree) = tree else { continue };
@@ -230,6 +235,38 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
             true
         });
     }
+    // Second pass: call sites, and whether each caller verified first.
+    let mut call_sites: BTreeMap<String, Vec<bool>> = BTreeMap::new();
+    for (file, tree) in trees.iter().enumerate() {
+        let Some(tree) = tree else { continue };
+        let source = sources.files[file].1;
+        walk(tree.root_node(), |node, _| {
+            if node.kind() != "function_item" {
+                return true;
+            }
+            if let Some(body) = node.child_by_field_name("body") {
+                // Names a verification call has looked at so far in this caller.
+                let mut verified_names: BTreeSet<String> = BTreeSet::new();
+                walk(body, |child, _| {
+                    if child.kind() == "call_expression" {
+                        if let Some(callee) = callee_name(child, source) {
+                            let passed = call_inputs(child, source);
+                            call_sites
+                                .entry(callee.to_string())
+                                .or_default()
+                                .push(!passed.is_disjoint(&verified_names));
+                            if index.verifies(callee, MAX_DEPTH, &mut BTreeSet::new()) {
+                                verified_names.extend(passed);
+                            }
+                        }
+                    }
+                    true
+                });
+            }
+            true
+        });
+    }
+    index.call_sites = call_sites;
     let mut hits = Vec::new();
     for (file, tree) in trees.iter().enumerate() {
         let Some(tree) = tree else { continue };
@@ -243,6 +280,30 @@ pub(crate) fn check<'s>(sources: &CrateSources<'s>) -> Vec<(&'s FileRecord, Hit)
         });
     }
     hits
+}
+
+/// Identifiers in a call's receiver and arguments, outside closures.
+fn call_inputs(call: Node<'_>, source: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let receiver = call
+        .child_by_field_name("function")
+        .filter(|function| function.kind() == "field_expression")
+        .and_then(|function| function.child_by_field_name("value"));
+    for part in [receiver, call.child_by_field_name("arguments")]
+        .into_iter()
+        .flatten()
+    {
+        walk(part, |node, _| {
+            if node.kind() == "closure_expression" {
+                return false;
+            }
+            if node.kind() == "identifier" && text(node, source) != "self" {
+                names.insert(text(node, source).to_string());
+            }
+            true
+        });
+    }
+    names
 }
 
 fn is_public(function: Node<'_>) -> bool {
@@ -356,6 +417,14 @@ fn stored_before_verified(
     };
     let function_name = text(name, source);
     if is_verify_name(function_name) {
+        return;
+    }
+    // Every caller in the crate verified before calling: the data arrives checked.
+    if index
+        .call_sites
+        .get(function_name)
+        .is_some_and(|sites| !sites.is_empty() && sites.iter().all(|verified| *verified))
+    {
         return;
     }
     let parameters = signed_parameters(function, source);
@@ -584,5 +653,33 @@ mod tests {
         assert!(run(&[("src/changeset.rs", database)]).is_empty());
         let output = "impl Wallet { pub fn insert_txout(&mut self, outpoint: OutPoint, txout: TxOut) { self.graph.insert_txout(outpoint, txout); } }";
         assert!(run(&[("src/wallet.rs", output)]).is_empty());
+    }
+
+    #[test]
+    fn callers_that_verify_first_quiet_the_finding() {
+        let store =
+            "impl Queue { pub fn queue(&mut self, block: Block) { self.blocks.push(block); } }";
+        let caller = "impl Node { fn on_block(&mut self, block: Block) { block.verify_signature()?; self.queue.queue(block); } }";
+        assert!(run(&[("src/queue.rs", store), ("src/node.rs", caller)]).is_empty());
+        // A caller that verifies something else first does not count.
+        let other = "impl Node { fn on_peer(&mut self, peer: Peer, block: Block) { peer.verify_handshake()?; self.queue.queue(block); } }";
+        assert_eq!(
+            run(&[("src/queue.rs", store), ("src/node.rs", other)]).len(),
+            1
+        );
+        // One caller that does not verify keeps the finding.
+        let careless =
+            "impl Node { fn on_gossip(&mut self, block: Block) { self.queue.queue(block); } }";
+        assert_eq!(
+            run(&[
+                ("src/queue.rs", store),
+                ("src/node.rs", caller),
+                ("src/gossip.rs", careless)
+            ])
+            .len(),
+            1
+        );
+        // No caller in the crate: a public API, so it is reported.
+        assert_eq!(run(&[("src/queue.rs", store)]).len(), 1);
     }
 }

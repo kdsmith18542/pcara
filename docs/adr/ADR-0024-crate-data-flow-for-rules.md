@@ -37,7 +37,9 @@ imports and same-file references, but no call graph or data flow
    through a generic bound) and passes it to a storing method on its own state
    (`insert`, `apply`, `push`, `commit`, `put`, `write` and similar) with no
    verification call before it in the function or in the crate functions it
-   calls. Types whose names say they were verified (`VerifiedUnminedTx`,
+   calls. It is not reported when every call of the function in the crate
+   comes after the caller passed one of the same values to a verification
+   call. Types whose names say they were verified (`VerifiedUnminedTx`,
    `SemanticallyVerifiedBlock`), database transactions and unsigned
    transaction outputs are not signed data. Medium severity, candidate
    confidence.
@@ -47,12 +49,13 @@ imports and same-file references, but no call graph or data flow
 - The BDK wallet advisory in the benchmark (unconfirmed transactions applied
   without verifying the wallet's own inputs) is reported at the exact call,
   and the fix commit is quiet there, because its new helper calls a verifier.
-- Verification done by callers, in other crates or by the type system beyond
-  type names is invisible, so storage and fork-choice layers that are fed
+- Verification done by callers in other crates, or by the type system beyond
+  type names, is invisible, so storage and fork-choice layers that are fed
   verified data upstream are reported. Each finding is a question for a
   reviewer, and the benchmark doc lists them.
 - The same index can later quiet `RUST-UNBOUNDED-001` when a limit lives in a
-  helper, and support caller-side checks.
+  helper. Reading callers across a workspace's crates is the next step that
+  would cut the remaining alarms.
 
 ## Alternatives considered
 
