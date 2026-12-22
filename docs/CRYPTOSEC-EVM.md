@@ -321,17 +321,50 @@ compiler and the toolchain sections and one parse row per language. Run
 `pcara check` once on the whole repository: it applies the Solidity and the
 Rust rules, and its SARIF carries both into the audit.
 
-### Opt-in worker: profiles and plans (ADR-0027)
+### Opt-in worker: profiles, plans and runs (ADR-0027)
 
 ADR-0027 approves an opt-in, Linux-only worker that may run a project's
-toolchain inside gVisor. This release has its first part only: a versioned
-worker profile (`cryptosec-worker-profile` `1.0.0`) and a planner that turns
-one allowed command into an OCI runtime spec and `runsc` arguments.
+toolchain inside gVisor. A versioned worker profile
+(`cryptosec-worker-profile` `1.0.0`) lists the pinned runtime, the toolchain
+image by SHA-256, the allowed commands, the declared outputs and the limits.
 `pcara cryptosec worker validate-profile PROFILE [--json]` checks a profile and
 prints its digest; `pcara cryptosec worker plan PROFILE --command ID --rootfs
-DIR --repo DIR [--dependency NAME=DIR]...` prints the plan. Neither runs
-anything, and `cryptosec audit` never calls the worker.
+DIR --repo DIR [--dependency NAME=DIR]...` prints the OCI spec and `runsc`
+arguments without running anything.
 
+`pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR
+[--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR]
+[--json]` runs one allowed command. It runs on Linux x86_64 only and, in this
+version, as root. Before anything starts it checks that `runsc --version`
+matches the profile's pin (and the binary's SHA-256 when the profile gives
+one) and that the image and every dependency archive match their SHA-256. It
+unpacks them into a private work directory, mounts a tmpfs of the profile's
+scratch size, and starts `runsc run` with no network, the repository and
+dependencies read-only, uid/gid from the profile, no capabilities and the
+cgroup CPU, memory and process limits. When the command's timeout or the
+wall-clock limit passes, it kills the whole sandbox. It keeps at most the
+profile's number of stdout and stderr bytes, copies only the declared outputs
+(never through a symlink, never over `max_bytes`), and removes the sandbox,
+its mounts and the work directory on every path. If gVisor itself fails to
+start the command, the run is an error and no result is written.
+
+The output directory gets `worker-result.json` (`evidence_kind`
+`executed-worker`, profile name and digest, runtime version and platform,
+image and dependency digests, the command, `status` of `succeeded`, `failed`,
+`killed` or `timed-out`, exit code or signal, time taken, stream sizes and
+truncation, and each output's state and SHA-256), `stdout.log`, `stderr.log`
+and `outputs/`. The exit code is 0 only when the command succeeded.
+`cryptosec audit` still never calls the worker; feeding its results into an
+audit is the next step.
+
+The `pids` limit is the workload's own process limit: the worker sets it as
+`RLIMIT_NPROC`, which gVisor enforces inside the sandbox on every platform, and
+gives the host cgroup 256 more for gVisor's own tasks. A host cgroup limit
+alone would not do: under the `kvm` platform the workload's processes are not
+host tasks at all, and under `systrap` gVisor's own threads would use up most
+of a small limit.
+
+## 3. Usage
 ## 3. Usage
 
 The module imports analyzer results; it does not run Slither itself. Run your

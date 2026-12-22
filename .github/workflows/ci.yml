@@ -244,6 +244,53 @@ jobs:
       - name: Test on MSRV
         run: cargo test --workspace --locked
 
+  worker-sandbox:
+    name: CryptoSec worker sandbox (gVisor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUNSC_VERSION: release-20261222.0
+      RUNSC_DEB_URL: https://storage.googleapis.com/gvisor/releases/pool/20261222.0/binary-amd64/runsc.deb
+      RUNSC_DEB_SHA256: 5ba15f08ab033742452e77b51ff612df9b7cdbb134982cb68ae797fdc1d52648
+      BUSYBOX_IMAGE: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install pinned gVisor
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/runsc.deb" "$RUNSC_DEB_URL"
+          echo "$RUNSC_DEB_SHA256  $RUNNER_TEMP/runsc.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/runsc.deb"
+          runsc --version
+          test "$(runsc --version | head -1)" = "runsc version $RUNSC_VERSION"
+
+      - name: Busybox root filesystem from a pinned image
+        run: |
+          set -euo pipefail
+          docker pull "$BUSYBOX_IMAGE"
+          container=$(docker create "$BUSYBOX_IMAGE")
+          docker export "$container" > "$RUNNER_TEMP/busybox-rootfs.tar"
+          docker rm "$container"
+
+      - name: Escape and limit conformance tests under gVisor
+        run: |
+          set -euo pipefail
+          binary=$(cargo test -p pcara-cryptosec --locked --test worker_sandbox --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "worker_sandbox") | .executable')
+          sudo env PCARA_WORKER_TESTS=1 \
+            PCARA_WORKER_ROOTFS="$RUNNER_TEMP/busybox-rootfs.tar" \
+            PCARA_WORKER_RUNSC="$(command -v runsc)" \
+            "$binary" --test-threads=1
+
   release-policy:
     name: Release packaging and image-pin policy
     runs-on: ubuntu-latest

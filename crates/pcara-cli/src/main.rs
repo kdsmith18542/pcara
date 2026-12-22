@@ -18,7 +18,8 @@ use pcara_cryptosec::{
     BUNDLE_HYBRID_SIGNATURE_ALGORITHM, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_cryptosec::{
-    load_worker_profile, plan_worker_command, PlanInputs, WorkerPlatform, MAX_WORKER_PROFILE_BYTES,
+    load_worker_profile, plan_worker_command, run_worker, PlanInputs, WorkerPlatform,
+    WorkerRunRequest, WorkerRunStatus, MAX_WORKER_PROFILE_BYTES,
 };
 use pcara_export::{
     compare_snapshots, detect_artifact, graph_to_dot, graph_to_graphml, graph_to_jsonl, read_json,
@@ -305,6 +306,38 @@ enum CryptoSecWorkerCommand {
     ValidateProfile(CryptoSecWorkerProfileArgs),
     /// Print the OCI runtime spec and runsc arguments for one allowed command. Runs nothing.
     Plan(CryptoSecWorkerPlanArgs),
+    /// Run one allowed command under gVisor and write executed-worker evidence (Linux, root).
+    Run(CryptoSecWorkerRunArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecWorkerRunArgs {
+    /// Worker profile JSON (cryptosec-worker-profile 1.0.0).
+    profile: PathBuf,
+    /// Allowed command id from the profile.
+    #[arg(long, value_name = "ID")]
+    command: String,
+    /// Toolchain root filesystem archive; must match the profile's image digest.
+    #[arg(long, value_name = "ARCHIVE")]
+    image: PathBuf,
+    /// Repository directory, mounted read-only.
+    #[arg(long, value_name = "DIR")]
+    repo: PathBuf,
+    /// Dependency archive as NAME=ARCHIVE (repeatable); must match the profile's digest.
+    #[arg(long, value_name = "NAME=ARCHIVE")]
+    dependency: Vec<String>,
+    /// Empty or missing directory for worker-result.json, logs and outputs.
+    #[arg(long, value_name = "DIR", default_value = "cryptosec-worker-out")]
+    out: PathBuf,
+    /// runsc binary (default: runsc on PATH). Its version must match the profile.
+    #[arg(long, value_name = "PATH")]
+    runsc: Option<PathBuf>,
+    /// Parent directory for the private work directory (default: the system temp dir).
+    #[arg(long, value_name = "DIR")]
+    work_dir: Option<PathBuf>,
+    /// Print worker-result.json instead of a text summary.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1768,6 +1801,7 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
         CryptoSecCommand::Worker(args) => match args.command {
             CryptoSecWorkerCommand::ValidateProfile(args) => run_cryptosec_worker_validate(args),
             CryptoSecWorkerCommand::Plan(args) => run_cryptosec_worker_plan(args),
+            CryptoSecWorkerCommand::Run(args) => run_cryptosec_worker_run(args),
         },
     }
 }
@@ -1881,10 +1915,88 @@ fn run_cryptosec_worker_plan(args: CryptoSecWorkerPlanArgs) -> Result<i32, CliEr
         rootfs: resolve(&args.rootfs, "rootfs")?,
         repository: resolve(&args.repo, "repository")?,
         dependencies,
+        scratch: None,
     };
     let plan = plan_worker_command(&validated, &args.command, &inputs, platform)?;
     println!("{}", serde_json::to_string_pretty(&plan)?);
     Ok(EXIT_OK)
+}
+
+fn find_on_path(program: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join(program))
+            .find(|candidate| candidate.is_file())
+    })
+}
+
+fn run_cryptosec_worker_run(args: CryptoSecWorkerRunArgs) -> Result<i32, CliError> {
+    let profile = read_worker_profile(&args.profile)?;
+    let runsc = match args.runsc {
+        Some(path) => path,
+        None => find_on_path("runsc").ok_or_else(|| {
+            CliError::Usage(
+                "runsc is not on PATH; install the pinned gVisor release or pass --runsc"
+                    .to_string(),
+            )
+        })?,
+    };
+    let mut dependency_archives = std::collections::BTreeMap::new();
+    for entry in &args.dependency {
+        let (name, archive) = entry
+            .split_once('=')
+            .ok_or_else(|| CliError::Usage(format!("--dependency {entry} must be NAME=ARCHIVE")))?;
+        if dependency_archives
+            .insert(name.to_string(), PathBuf::from(archive))
+            .is_some()
+        {
+            return Err(CliError::Usage(format!("--dependency {name} given twice")));
+        }
+    }
+    let result = run_worker(&WorkerRunRequest {
+        profile,
+        command_id: args.command,
+        image_archive: args.image,
+        repository: args.repo,
+        dependency_archives,
+        output: args.out.clone(),
+        runsc,
+        work_parent: args.work_dir,
+    })?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&result)?);
+    } else {
+        let status = match result.status {
+            WorkerRunStatus::Succeeded => "succeeded",
+            WorkerRunStatus::Failed => "failed",
+            WorkerRunStatus::Killed => "killed",
+            WorkerRunStatus::TimedOut => "timed out",
+        };
+        let collected = result
+            .outputs
+            .iter()
+            .filter(|output| output.state == "collected")
+            .count();
+        println!(
+            "command {} {status} in {:.1} s (exit {}); {collected} of {} outputs collected; stdout {} bytes{}, stderr {} bytes{}; evidence in {}",
+            result.command_id,
+            result.wall_milliseconds as f64 / 1000.0,
+            result
+                .exit_code
+                .map_or_else(|| "none".to_string(), |code| code.to_string()),
+            result.outputs.len(),
+            result.stdout.bytes_seen,
+            if result.stdout.truncated { " (truncated)" } else { "" },
+            result.stderr.bytes_seen,
+            if result.stderr.truncated { " (truncated)" } else { "" },
+            args.out.display()
+        );
+    }
+    Ok(if result.status == WorkerRunStatus::Succeeded {
+        EXIT_OK
+    } else {
+        EXIT_ERROR
+    })
 }
 
 fn read_cryptosec_sidecar_input(path: &Path, flag: &str) -> Result<Vec<u8>, CliError> {

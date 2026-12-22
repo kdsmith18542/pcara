@@ -18,6 +18,7 @@ mod slither;
 mod test_results;
 mod types;
 mod worker;
+mod worker_run;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -89,6 +90,10 @@ pub use worker::{
     WorkerInputs, WorkerLimits, WorkerOutput, WorkerPlan, WorkerPlatform, WorkerProfile,
     WorkerScratch, WorkerTool, MAX_WORKER_PROFILE_BYTES, WORKER_BACKEND_GVISOR,
     WORKER_PROFILE_VERSION,
+};
+pub use worker_run::{
+    run_worker, OutputRecord, StreamRecord, WorkerResult, WorkerRunRequest, WorkerRunStatus,
+    WORKER_EVIDENCE_KIND, WORKER_RESULT_VERSION,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -171,6 +176,10 @@ pub enum CryptoSecError {
     InvalidTestResults(String),
     #[error("invalid worker profile: {0}")]
     InvalidWorkerProfile(String),
+    #[error("the CryptoSec worker cannot run here: {0}")]
+    WorkerUnavailable(String),
+    #[error("CryptoSec worker run failed: {0}")]
+    WorkerRun(String),
     #[error("invalid Ed25519 key: {0}")]
     InvalidKey(String),
     #[error("invalid report bundle: {0}")]

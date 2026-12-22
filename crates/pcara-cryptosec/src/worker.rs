@@ -371,6 +371,11 @@ pub struct PlanInputs {
     pub repository: PathBuf,
     /// Unpacked dependency archives by profile name.
     pub dependencies: BTreeMap<String, PathBuf>,
+    /// Host directory (a size-limited tmpfs the worker mounted) bound
+    /// read-write as scratch, so declared outputs can be collected after the
+    /// run. `None` gives the sandbox a private tmpfs instead, which nothing
+    /// outside can read.
+    pub scratch: Option<PathBuf>,
 }
 
 /// One allowed command turned into an OCI runtime spec and `runsc` arguments.
@@ -385,6 +390,14 @@ pub struct WorkerPlan {
     /// OCI runtime spec (`config.json` of the bundle).
     pub oci_config: Value,
 }
+
+/// Host tasks gVisor itself needs (Sentry and gofer threads, and under
+/// `systrap` a stub process per address space), added to the host cgroup's
+/// PID limit. The workload's own limit is `RLIMIT_NPROC`, which gVisor
+/// enforces inside the sandbox on every platform: under `kvm` the workload's
+/// processes are not host tasks at all, so a host PID limit alone would not
+/// bound them.
+pub const SANDBOX_HOST_TASKS: u64 = 256;
 
 /// Default search path when the profile sets no `PATH`.
 const DEFAULT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -438,6 +451,12 @@ pub fn plan_worker_command(
     }
     env.extend(spec.env.iter().map(|(key, value)| format!("{key}={value}")));
     env.push("HOME=".to_string() + &spec.scratch.mount);
+    // The sandbox's own /tmp is a small tmpfs. When the worker binds a host
+    // scratch it creates `tmp` there, so toolchains that write large temporary
+    // files (rustdoc links doctests in TMPDIR) use the scratch size instead.
+    if inputs.scratch.is_some() && !spec.env.contains_key("TMPDIR") {
+        env.push(format!("TMPDIR={}/tmp", spec.scratch.mount));
+    }
 
     let read_only_bind = |source: &Path, destination: &str| {
         json!({
@@ -467,12 +486,20 @@ pub fn plan_worker_command(
             &dependency.mount,
         ));
     }
-    mounts.push(json!({
-        "destination": spec.scratch.mount,
-        "type": "tmpfs",
-        "source": "tmpfs",
-        "options": ["nosuid", "nodev", "mode=1777", format!("size={}m", spec.scratch.size_mb)],
-    }));
+    mounts.push(match &inputs.scratch {
+        Some(host) => json!({
+            "destination": spec.scratch.mount,
+            "type": "bind",
+            "source": host.to_string_lossy(),
+            "options": ["rbind", "rw", "nosuid", "nodev"],
+        }),
+        None => json!({
+            "destination": spec.scratch.mount,
+            "type": "tmpfs",
+            "source": "tmpfs",
+            "options": ["nosuid", "nodev", "mode=1777", format!("size={}m", spec.scratch.size_mb)],
+        }),
+    });
 
     let memory_bytes = spec.limits.memory_mb * 1024 * 1024;
     let oci_config = json!({
@@ -487,7 +514,10 @@ pub fn plan_worker_command(
             "capabilities": {
                 "bounding": [], "effective": [], "inheritable": [], "permitted": [], "ambient": []
             },
-            "rlimits": [{"type": "RLIMIT_NOFILE", "hard": 4096, "soft": 4096}],
+            "rlimits": [
+                {"type": "RLIMIT_NOFILE", "hard": 4096, "soft": 4096},
+                {"type": "RLIMIT_NPROC", "hard": spec.limits.pids, "soft": spec.limits.pids}
+            ],
         },
         "root": {"path": inputs.rootfs.to_string_lossy(), "readonly": true},
         "hostname": "cryptosec-worker",
@@ -500,7 +530,7 @@ pub fn plan_worker_command(
             "resources": {
                 "cpu": {"quota": i64::from(spec.limits.cpus) * 100_000, "period": 100_000},
                 "memory": {"limit": memory_bytes, "swap": memory_bytes},
-                "pids": {"limit": spec.limits.pids},
+                "pids": {"limit": spec.limits.pids + SANDBOX_HOST_TASKS},
             },
             "maskedPaths": [
                 "/proc/kcore", "/proc/keys", "/proc/latency_stats", "/proc/timer_list",
@@ -561,6 +591,7 @@ mod tests {
                 "cargo-home".to_string(),
                 PathBuf::from("/var/lib/cryptosec/deps/cargo-home"),
             )]),
+            scratch: None,
         }
     }
 
@@ -695,7 +726,12 @@ mod tests {
             config["linux"]["resources"]["memory"]["limit"],
             8192u64 * 1024 * 1024
         );
-        assert_eq!(config["linux"]["resources"]["pids"]["limit"], 4096);
+        assert_eq!(
+            config["linux"]["resources"]["pids"]["limit"],
+            4096 + SANDBOX_HOST_TASKS
+        );
+        assert_eq!(config["process"]["rlimits"][1]["type"], "RLIMIT_NPROC");
+        assert_eq!(config["process"]["rlimits"][1]["hard"], 4096);
         assert_eq!(config["linux"]["resources"]["cpu"]["quota"], 400_000);
         assert!(config["linux"]["namespaces"]
             .as_array()
