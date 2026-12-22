@@ -480,6 +480,30 @@ pub fn import_sarif(document: &Value, snapshot_id: &str) -> Result<SarifImportRe
             if !fingerprint_text.is_empty() {
                 facts.insert("fingerprints".to_string(), json!(fingerprint_text));
             }
+            // Rule facts carried by `export_sarif` (an algorithm, a pattern),
+            // never overriding what this import records itself.
+            if let Some(carried) = properties
+                .and_then(|value| value.get("facts"))
+                .and_then(Value::as_object)
+            {
+                for (key, value) in carried {
+                    facts.entry(key.clone()).or_insert_with(|| value.clone());
+                }
+            }
+            let impact = result_property(properties, "impact").unwrap_or_default();
+            let carried_extensions: Map<String, Value> = properties
+                .and_then(|value| value.get("extensions"))
+                .and_then(Value::as_object)
+                .map(|extensions| {
+                    extensions
+                        .iter()
+                        .filter(|(key, value)| {
+                            value.is_object() && !matches!(key.as_str(), "sarif" | "cryptosec")
+                        })
+                        .map(|(key, value)| (key.clone(), value.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
             let evidence_location = locations.first().cloned();
             let mut evidence = json!({
                 "producer": producer,
@@ -531,7 +555,7 @@ pub fn import_sarif(document: &Value, snapshot_id: &str) -> Result<SarifImportRe
                 "locations": locations,
                 "graph_entities": graph_entities.into_iter().collect::<Vec<_>>(),
                 "evidence": [evidence],
-                "impact": "",
+                "impact": impact,
                 "preconditions": [],
                 "remediation": remediation,
                 "limitations": [
@@ -540,6 +564,10 @@ pub fn import_sarif(document: &Value, snapshot_id: &str) -> Result<SarifImportRe
                 "unknowns": [],
                 "extensions": {"sarif": Value::Object(sarif_extension)},
             });
+            let mut finding = finding;
+            if let Some(extensions) = finding["extensions"].as_object_mut() {
+                extensions.extend(carried_extensions);
+            }
             let errors = schema_errors(FINDING_SCHEMA, &finding)
                 .map_err(|error| SarifError::InvalidFinding(error.to_string()))?;
             if !errors.is_empty() {
@@ -574,14 +602,22 @@ pub fn export_sarif(findings: &[Value]) -> Result<Value, SarifError> {
         let category = finding["category"].as_str().unwrap_or("external-tool");
         let finding_id = finding["finding_id"].as_str().unwrap_or("");
         let snapshot_id = finding["snapshot_id"].as_str().unwrap_or("");
+        let remediation: Vec<&str> = finding["remediation"]
+            .as_array()
+            .map(|items| items.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
         rules.entry(rule_id.to_string()).or_insert_with(|| {
-            json!({
+            let mut rule = json!({
                 "id": rule_id,
                 "shortDescription": {"text": title},
                 "fullDescription": {"text": description},
                 "properties": {"category": category, "severity": severity},
                 "defaultConfiguration": {"level": severity_to_level(severity)},
-            })
+            });
+            if !remediation.is_empty() {
+                rule["help"] = json!({"text": remediation.join("\n")});
+            }
+            rule
         });
         let mut locations = Vec::new();
         if let Some(Value::Array(raw_locations)) = finding.get("locations") {
@@ -611,6 +647,26 @@ pub fn export_sarif(findings: &[Value]) -> Result<Value, SarifError> {
         });
         if let Some(entities) = finding.get("graph_entities") {
             properties["graph_entities"] = entities.clone();
+        }
+        // Carry what SARIF has no field for, so a round trip keeps it.
+        if let Some(impact) = finding["impact"].as_str().filter(|text| !text.is_empty()) {
+            properties["impact"] = json!(impact);
+        }
+        let rule_facts = finding["evidence"].as_array().and_then(|evidence| {
+            evidence
+                .iter()
+                .find(|item| item["kind"] == "rule-match")
+                .and_then(|item| item["facts"].as_object())
+                .filter(|facts| !facts.is_empty())
+        });
+        if let Some(facts) = rule_facts {
+            properties["facts"] = Value::Object(facts.clone());
+        }
+        if let Some(extensions) = finding["extensions"]
+            .as_object()
+            .filter(|extensions| !extensions.is_empty())
+        {
+            properties["extensions"] = Value::Object(extensions.clone());
         }
         results.push(json!({
             "ruleId": rule_id,

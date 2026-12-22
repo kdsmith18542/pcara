@@ -29,7 +29,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA/Schnorr on secp256k1",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "@noble/curves/secp256k1.js",
+              "source": "import",
+              "subject": "@noble/curves/secp256k1"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -63,7 +79,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA on secp256k1 (Ethereum signing)",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "ethers",
+              "source": "import",
+              "subject": "ethers"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -97,7 +129,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA on secp256k1 (ecrecover)",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol",
+              "source": "import",
+              "subject": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -131,7 +179,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA on secp256k1 (ecrecover)",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "ecrecover(digest, v, r, s)",
+              "source": "call",
+              "subject": "ecrecover"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -165,7 +229,19 @@
           "properties": {
             "category": "signature-verification",
             "confidence": "low",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "candidate",
+                "rules_version": "0.1.0",
+                "severity_label": "low"
+              }
+            },
+            "facts": {
+              "pattern": "high-s",
+              "snippet": "ecrecover(digest, v, r, s)"
+            },
             "graph_entities": [],
+            "impact": "A signature accepted in both the 64-byte compact and the 65-byte form, or ecrecover called with no bound on s.",
             "severity": "low",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -199,7 +275,25 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "Ed25519",
+              "family": "signature",
+              "package": "node",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "scope": "normal",
+              "snippet": "ed25519-dalek.workspace = true",
+              "source": "cargo-dependency",
+              "subject": "ed25519-dalek"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -233,7 +327,25 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "X25519",
+              "family": "key-exchange",
+              "package": "node",
+              "replacement": "ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration",
+              "scope": "normal",
+              "snippet": "x25519-dalek = \"2\"",
+              "source": "cargo-dependency",
+              "subject": "x25519-dalek"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -267,7 +379,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "Ed25519",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "ed25519_dalek::VerifyingKey",
+              "source": "import",
+              "subject": "ed25519_dalek"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -301,7 +429,19 @@
           "properties": {
             "category": "arithmetic",
             "confidence": "low",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "candidate",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "operands": "amount,sender_balance",
+              "snippet": "sender_balance - amount"
+            },
             "graph_entities": [],
+            "impact": "Plain +, - or * on a value named like an amount, balance, fee or supply.",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -335,7 +475,19 @@
           "properties": {
             "category": "arithmetic",
             "confidence": "low",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "candidate",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "operands": "amount,balances",
+              "snippet": "*self.balances.entry(to).or_insert(0) += amount"
+            },
             "graph_entities": [],
+            "impact": "Plain +, - or * on a value named like an amount, balance, fee or supply.",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -369,7 +521,19 @@
           "properties": {
             "category": "determinism",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "snippet": "&self.balances",
+              "source": "hash-iteration"
+            },
             "graph_entities": [],
+            "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -403,7 +567,19 @@
           "properties": {
             "category": "determinism",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "snippet": "SystemTime::now()",
+              "source": "wall-clock"
+            },
             "graph_entities": [],
+            "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -437,7 +613,19 @@
           "properties": {
             "category": "determinism",
             "confidence": "low",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "candidate",
+                "rules_version": "0.1.0",
+                "severity_label": "low"
+              }
+            },
+            "facts": {
+              "snippet": "f64",
+              "source": "float"
+            },
             "graph_entities": [],
+            "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
             "severity": "low",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -471,7 +659,19 @@
           "properties": {
             "category": "determinism",
             "confidence": "low",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "candidate",
+                "rules_version": "0.1.0",
+                "severity_label": "low"
+              }
+            },
+            "facts": {
+              "snippet": "f64",
+              "source": "float"
+            },
             "graph_entities": [],
+            "impact": "Hash-map iteration, floating point, wall-clock time or randomness in a file on a consensus, state or ledger path.",
             "severity": "low",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -505,7 +705,20 @@
           "properties": {
             "category": "robustness",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "function": "handle_frame",
+              "input": "frame",
+              "snippet": "frame[0]"
+            },
             "graph_entities": [],
+            "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -539,7 +752,20 @@
           "properties": {
             "category": "robustness",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "function": "handle_frame",
+              "input": "frame",
+              "snippet": "frame[1..5]"
+            },
             "graph_entities": [],
+            "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -573,7 +799,20 @@
           "properties": {
             "category": "robustness",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "medium"
+              }
+            },
+            "facts": {
+              "function": "parse_message",
+              "input": "message",
+              "snippet": "digits.parse::<u64>().expect(\"peer sends a number\")"
+            },
             "graph_entities": [],
+            "impact": "unwrap, expect or indexing on a value that comes from a parameter carrying external input (bytes, a message, a request).",
             "severity": "medium",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -607,7 +846,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "Ed25519",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "cryptography.hazmat.primitives.asymmetric",
+              "source": "import",
+              "subject": "cryptography.hazmat.primitives.asymmetric.ed25519"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -641,7 +896,25 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA/ECDH on secp256k1",
+              "family": "signature",
+              "package": "wallet",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "scope": "normal",
+              "snippet": "k256 = { version = \"0.13\", features = [\"ecdsa\"] }",
+              "source": "cargo-dependency",
+              "subject": "k256"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -675,7 +948,25 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "RSA",
+              "family": "rsa",
+              "package": "wallet",
+              "replacement": "ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures",
+              "scope": "dev",
+              "snippet": "rsa = \"0.9\"",
+              "source": "cargo-dependency",
+              "subject": "rsa"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -709,7 +1000,23 @@
           "properties": {
             "category": "post-quantum",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "algorithm": "ECDSA/ECDH on secp256k1",
+              "family": "signature",
+              "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
+              "snippet": "k256::ecdsa::SigningKey",
+              "source": "import",
+              "subject": "k256"
+            },
             "graph_entities": [],
+            "impact": "Inventory of signature, key-exchange and proof-system algorithms that a quantum computer breaks (ECDSA, EdDSA, ECDH, X25519, RSA, BLS, pairing and discrete-log proofs).",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -743,7 +1050,20 @@
           "properties": {
             "category": "secrets",
             "confidence": "medium",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "likely",
+                "rules_version": "0.1.0",
+                "severity_label": "high"
+              }
+            },
+            "facts": {
+              "snippet": "#[derive(Clone, Debug)] struct Wallet",
+              "type": "Wallet",
+              "zeroize": "false"
+            },
             "graph_entities": [],
+            "impact": "A type that holds key material derives Debug, so {:?} and log lines print the secret.",
             "severity": "high",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -777,7 +1097,19 @@
           "properties": {
             "category": "memory-safety",
             "confidence": "high",
+            "extensions": {
+              "pcara": {
+                "confidence_label": "confirmed",
+                "rules_version": "0.1.0",
+                "severity_label": "info"
+              }
+            },
+            "facts": {
+              "kind": "unsafe-block",
+              "snippet": "unsafe { *self.seed.as_ptr() }"
+            },
             "graph_entities": [],
+            "impact": "Inventory of unsafe blocks, functions, impls and traits.",
             "severity": "informational",
             "snapshot_id": "pcara:sha256:ea415dee37b4c723e1d1a20eaa03d8485628e716bf46ffe9de9ac7d12342a4c6",
             "status": "candidate",
@@ -798,6 +1130,9 @@
               "fullDescription": {
                 "text": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
               },
+              "help": {
+                "text": "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."
+              },
               "id": "PQC-INV-001",
               "properties": {
                 "category": "post-quantum",
@@ -813,6 +1148,9 @@
               },
               "fullDescription": {
                 "text": "`sender_balance - amount` does unchecked arithmetic on `amount`, `sender_balance`; a release build wraps silently on overflow or underflow unless overflow-checks is on. Use checked_sub and handle the None case."
+              },
+              "help": {
+                "text": "Release builds wrap on overflow unless overflow-checks is enabled. Use checked_add, checked_sub or checked_mul and handle None, or saturating_* where clamping is correct."
               },
               "id": "RUST-ARITH-001",
               "properties": {
@@ -830,6 +1168,9 @@
               "fullDescription": {
                 "text": "Iterating `balances`, a HashMap or HashSet, visits entries in a different order on each node unless the result is order-independent. Use a BTreeMap or sort first."
               },
+              "help": {
+                "text": "Nodes must compute identical results. Iterate a BTreeMap or a sorted Vec, use integer or fixed-point math, and take time and randomness from the block or the protocol, not the local machine."
+              },
               "id": "RUST-NONDET-001",
               "properties": {
                 "category": "determinism",
@@ -845,6 +1186,9 @@
               },
               "fullDescription": {
                 "text": "In `handle_frame`, `frame[0]`: indexing panics when the value is shorter than expected, and `frame` is a parameter that carries external input. Return an error instead."
+              },
+              "help": {
+                "text": "A malformed message can panic the handler and, in a node, take the process down. Return an error instead: use ?, get(), or match on the result."
               },
               "id": "RUST-PANIC-001",
               "properties": {
@@ -862,6 +1206,9 @@
               "fullDescription": {
                 "text": "`Wallet` derives Debug but looks like it holds key material (field `seed: [u8; 64]`), so `{:?}` or a log line prints the secret. It also does not derive Zeroize, so the secret stays in memory after drop."
               },
+              "help": {
+                "text": "Implement Debug by hand with the secret redacted, and zeroize the secret on drop (for example with the zeroize crate)."
+              },
               "id": "RUST-SECRET-001",
               "properties": {
                 "category": "secrets",
@@ -878,6 +1225,9 @@
               "fullDescription": {
                 "text": "unsafe block: `unsafe { *self.seed.as_ptr() }`. The compiler does not check memory safety here, so it needs a written safety argument and review."
               },
+              "help": {
+                "text": "Each unsafe site needs a written safety argument and a reviewer. Keep them small and covered by tests or Miri."
+              },
               "id": "RUST-UNSAFE-001",
               "properties": {
                 "category": "memory-safety",
@@ -893,6 +1243,9 @@
               },
               "fullDescription": {
                 "text": "`ecrecover` is called without rejecting an `s` above secp256k1n / 2 in this function, so a second signature (r, n - s, flipped v) recovers the same signer. Reject high-s values before recovering, or use a maintained ECDSA library, unless every caller already checks."
+              },
+              "help": {
+                "text": "Either way one signature has a second valid encoding, which breaks replay protection keyed on signature bytes. Accept one encoding, reject s above secp256k1n / 2, and key replay protection on a nonce or the signed hash."
               },
               "id": "SOL-SIG-001",
               "properties": {
