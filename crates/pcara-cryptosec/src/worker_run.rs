@@ -203,9 +203,12 @@ mod imp {
         }
         if !running_as_root()? {
             return Err(unavailable(
-                "this version of the worker must run as root, so that it can mount the scratch tmpfs and gVisor can apply cgroup limits; it does not run without them",
+                "the worker must run as root, or without root inside a user namespace with a delegated cgroup v2 subtree (`pcara cryptosec worker run` sets that up itself), so that it can mount the scratch tmpfs and gVisor can apply cgroup limits; it does not run without them",
             ));
         }
+        // Without real root (inside a user namespace), the sandbox's cgroup
+        // must come from a delegated cgroup v2 subtree; otherwise refuse.
+        let rootless = in_user_namespace()?;
         let profile = &request.profile.profile;
         let command = profile
             .commands
@@ -310,14 +313,23 @@ mod imp {
             },
             platform,
         )?;
+        let container_id = format!("cryptosec-{}", random_suffix()?);
+        let rootless_cgroup = if rootless {
+            Some(RootlessCgroup::prepare(&container_id)?)
+        } else {
+            None
+        };
+        let mut oci_config = plan.oci_config.clone();
+        if let Some(cgroup) = &rootless_cgroup {
+            oci_config["linux"]["cgroupsPath"] = serde_json::Value::from(cgroup.relative.clone());
+        }
         let bundle = work.path.join("bundle");
         fs::create_dir_all(&bundle).map_err(|error| io_error(&bundle, error))?;
-        let config = serde_json::to_vec_pretty(&plan.oci_config)
+        let config = serde_json::to_vec_pretty(&oci_config)
             .map_err(|error| run_error(format!("cannot write OCI config: {error}")))?;
         fs::write(bundle.join("config.json"), config).map_err(|error| io_error(&bundle, error))?;
         let state = work.path.join("state");
         fs::create_dir_all(&state).map_err(|error| io_error(&state, error))?;
-        let container_id = format!("cryptosec-{}", random_suffix()?);
         // runsc's own log, outside the sandbox's reach: tells a sandbox that
         // never started apart from a command that exited with status 128.
         let runsc_log = state.join("runsc.log");
@@ -358,6 +370,7 @@ mod imp {
             wait_with_deadline(&mut child, Duration::from_secs(time_limit), &guard)?;
         let wall_milliseconds = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         guard.delete();
+        drop(rootless_cgroup);
         if !timed_out {
             if let Some(message) = runsc_error(&runsc_log) {
                 return Err(run_error(format!(
@@ -447,6 +460,136 @@ mod imp {
             .find_map(|line| line.strip_prefix("Uid:"))
             .and_then(|fields| fields.split_whitespace().nth(1))
             == Some("0"))
+    }
+
+    /// Whether this process runs in a user namespace other than the initial
+    /// one, where uid 0 is not the host's root.
+    pub(super) fn in_user_namespace() -> Result<bool, CryptoSecError> {
+        let map = fs::read_to_string("/proc/self/uid_map")
+            .map_err(|error| unavailable(format!("cannot read /proc/self/uid_map: {error}")))?;
+        let fields: Vec<&str> = map.split_whitespace().collect();
+        Ok(fields != ["0", "0", "4294967295"])
+    }
+
+    /// The sandbox's cgroup in a delegated cgroup v2 subtree, for runs
+    /// without real root. The cgroup v2 rule that a cgroup with controllers
+    /// for its children holds no processes means the worker's own processes
+    /// move into a `cryptosec-supervisor` leaf first.
+    pub(super) struct RootlessCgroup {
+        /// Path relative to the cgroup v2 mount, for the OCI `cgroupsPath`.
+        relative: String,
+        absolute: PathBuf,
+    }
+
+    const CGROUP_ROOT: &str = "/sys/fs/cgroup";
+    const NEEDED_CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
+
+    impl RootlessCgroup {
+        fn prepare(container_id: &str) -> Result<Self, CryptoSecError> {
+            let no_delegation = |detail: String| {
+                unavailable(format!(
+                    "running without root needs a delegated cgroup v2 subtree with the cpu, memory and pids controllers ({detail}); run the worker as root instead, or start it from a delegated cgroup, for example `systemd-run --user --scope -p Delegate=yes`"
+                ))
+            };
+            if !Path::new(CGROUP_ROOT).join("cgroup.controllers").is_file() {
+                return Err(no_delegation(
+                    "this host does not use cgroup v2".to_string(),
+                ));
+            }
+            let own = fs::read_to_string("/proc/self/cgroup").map_err(|error| {
+                no_delegation(format!("cannot read /proc/self/cgroup: {error}"))
+            })?;
+            let own = own
+                .lines()
+                .find_map(|line| line.strip_prefix("0::"))
+                .ok_or_else(|| {
+                    no_delegation("no cgroup v2 entry in /proc/self/cgroup".to_string())
+                })?
+                .trim()
+                .to_string();
+            if own.contains("..") {
+                return Err(no_delegation(format!("unexpected cgroup path {own}")));
+            }
+            let mut base = PathBuf::from(CGROUP_ROOT);
+            let mut base_relative = String::new();
+            for part in own.split('/').filter(|part| !part.is_empty()) {
+                base.push(part);
+                base_relative.push('/');
+                base_relative.push_str(part);
+            }
+            // Already inside our own supervisor leaf (a second run from the
+            // same process): manage the cgroup above it.
+            if base.file_name().and_then(|name| name.to_str()) == Some("cryptosec-supervisor") {
+                base.pop();
+                base_relative.truncate(base_relative.rfind('/').unwrap_or(0));
+            }
+            let controllers =
+                fs::read_to_string(base.join("cgroup.controllers")).map_err(|error| {
+                    no_delegation(format!("cannot read {}: {error}", base.display()))
+                })?;
+            let available: Vec<&str> = controllers.split_whitespace().collect();
+            let missing: Vec<&str> = NEEDED_CONTROLLERS
+                .iter()
+                .copied()
+                .filter(|controller| !available.contains(controller))
+                .collect();
+            if !missing.is_empty() {
+                return Err(no_delegation(format!(
+                    "{} lacks {}",
+                    base.display(),
+                    missing.join(", ")
+                )));
+            }
+            let supervisor = base.join("cryptosec-supervisor");
+            if !supervisor.is_dir() {
+                fs::create_dir(&supervisor).map_err(|error| {
+                    no_delegation(format!("cannot create {}: {error}", supervisor.display()))
+                })?;
+            }
+            let procs = fs::read_to_string(base.join("cgroup.procs")).map_err(|error| {
+                no_delegation(format!("cannot read {}: {error}", base.display()))
+            })?;
+            for pid in procs.split_whitespace() {
+                // A process may exit meanwhile; the write below then fails
+                // for it alone, which is harmless.
+                let _ = fs::write(supervisor.join("cgroup.procs"), pid);
+            }
+            let enable: Vec<String> = NEEDED_CONTROLLERS
+                .iter()
+                .map(|controller| format!("+{controller}"))
+                .collect();
+            fs::write(base.join("cgroup.subtree_control"), enable.join(" ")).map_err(|error| {
+                no_delegation(format!(
+                    "cannot enable controllers in {}: {error}",
+                    base.display()
+                ))
+            })?;
+            let absolute = base.join(container_id);
+            fs::create_dir(&absolute).map_err(|error| {
+                no_delegation(format!("cannot create {}: {error}", absolute.display()))
+            })?;
+            Ok(Self {
+                relative: format!("{base_relative}/{container_id}"),
+                absolute,
+            })
+        }
+    }
+
+    impl Drop for RootlessCgroup {
+        fn drop(&mut self) {
+            // runsc may leave its own sub-cgroups; remove deepest first.
+            fn remove(dir: &Path) {
+                if let Ok(entries) = fs::read_dir(dir) {
+                    for entry in entries.flatten() {
+                        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                            remove(&entry.path());
+                        }
+                    }
+                }
+                let _ = fs::remove_dir(dir);
+            }
+            remove(&self.absolute);
+        }
     }
 
     fn find_program(name: &str) -> Option<PathBuf> {

@@ -276,9 +276,9 @@ fn memory_bomb_is_stopped_by_the_limit_or_the_clock() {
         json!([]),
     );
     assert!(!stdout.contains("UNREACHABLE"));
-    assert_ne!(result.status, WorkerRunStatus::Succeeded);
-    // Either the cgroup kills it, or the wall-clock kill does at 20 s.
-    assert!(started.elapsed().as_secs() < 45, "{:?}", started.elapsed());
+    // The cgroup memory limit kills it, long before the 20 s clock would.
+    assert_eq!(result.status, WorkerRunStatus::Killed, "{result:?}");
+    assert!(started.elapsed().as_secs() < 15, "{:?}", started.elapsed());
 }
 
 #[test]
@@ -415,6 +415,24 @@ fn a_sandbox_that_never_starts_is_an_error_not_a_result() {
     }
     assert!(!case.out.join("worker-result.json").exists());
     assert_eq!(fs::read_dir(&case.work).expect("work").count(), 0);
+}
+
+/// In the CI job that runs these tests without root, check that they really
+/// ran inside a user namespace (not as the host's root).
+#[test]
+fn runs_without_root_when_asked() {
+    if std::env::var("PCARA_WORKER_EXPECT_ROOTLESS").as_deref() != Ok("1") {
+        return;
+    }
+    let map = fs::read_to_string("/proc/self/uid_map").expect("uid_map");
+    let fields: Vec<&str> = map.split_whitespace().collect();
+    assert_ne!(
+        fields,
+        ["0", "0", "4294967295"],
+        "running as the host's root"
+    );
+    let cgroup = fs::read_to_string("/proc/self/cgroup").expect("cgroup");
+    assert!(cgroup.starts_with("0::"), "not on cgroup v2: {cgroup}");
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {

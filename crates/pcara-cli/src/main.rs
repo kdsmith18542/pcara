@@ -1998,7 +1998,56 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
     })
 }
 
+/// Set on the copy of `pcara` that runs inside the worker's user namespace.
+const WORKER_USERNS_ENV: &str = "PCARA_WORKER_USERNS";
+
+/// Without root, run this same command again inside a new user and mount
+/// namespace (subordinate ids from /etc/subuid and /etc/subgid map the
+/// sandbox's user), where it may mount the scratch tmpfs; the sandbox's
+/// cgroup then comes from the caller's delegated cgroup v2 subtree.
+#[cfg(target_os = "linux")]
+fn rerun_worker_in_user_namespace() -> Result<Option<i32>, CliError> {
+    let status = std::fs::read_to_string("/proc/self/status")?;
+    let euid = status
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))
+        .and_then(|fields| fields.split_whitespace().nth(1));
+    if euid == Some("0") || std::env::var_os(WORKER_USERNS_ENV).is_some() {
+        return Ok(None);
+    }
+    let tool = |name: &str| {
+        ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+            .iter()
+            .map(|dir| Path::new(dir).join(name))
+            .find(|path| path.is_file())
+    };
+    let (Some(setpriv), Some(unshare)) = (tool("setpriv"), tool("unshare")) else {
+        return Err(CliError::Usage(
+            "running the worker without root needs setpriv and unshare (util-linux)".to_string(),
+        ));
+    };
+    if tool("newuidmap").is_none() || tool("newgidmap").is_none() {
+        return Err(CliError::Usage(
+            "running the worker without root needs newuidmap and newgidmap (the uidmap package) and subordinate ids for this user in /etc/subuid and /etc/subgid; or run it as root".to_string(),
+        ));
+    }
+    let exe = std::env::current_exe()?;
+    let status = std::process::Command::new(setpriv)
+        .args(["--pdeathsig", "KILL", "--"])
+        .arg(unshare)
+        .args(["--map-auto", "--map-root-user", "--mount", "--"])
+        .arg(exe)
+        .args(std::env::args_os().skip(1))
+        .env(WORKER_USERNS_ENV, "1")
+        .status()?;
+    Ok(Some(status.code().unwrap_or(EXIT_ERROR)))
+}
+
 fn run_cryptosec_worker_run(args: CryptoSecWorkerRunArgs) -> Result<i32, CliError> {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = rerun_worker_in_user_namespace()? {
+        return Ok(code);
+    }
     let profile = read_worker_profile(&args.profile)?;
     let runsc = match args.runsc {
         Some(path) => path,

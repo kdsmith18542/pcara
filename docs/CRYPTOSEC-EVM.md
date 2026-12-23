@@ -351,8 +351,18 @@ arguments without running anything.
 
 `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR
 [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR]
-[--json]` runs one allowed command. It runs on Linux x86_64 only and, in this
-version, as root. Before anything starts it checks that `runsc --version`
+[--json]` runs one allowed command. It runs on Linux x86_64 only, as root or
+without root. Without root, it runs itself again inside a new user and mount
+namespace (`unshare --map-auto --map-root-user --mount`, so it needs the
+`uidmap` package and subordinate ids for the user in `/etc/subuid` and
+`/etc/subgid`), mounts the scratch tmpfs there, and puts the sandbox in its own
+cgroup under the caller's delegated cgroup v2 subtree, which needs the cpu,
+memory and pids controllers. Start it from such a subtree, for example with
+`systemd-run --user --scope -p Delegate=yes`. Ubuntu 23.10 and later also block
+unprivileged user namespaces through AppArmor unless an administrator allows
+them (`kernel.apparmor_restrict_unprivileged_userns`). Without cgroup v2 or
+without delegation it refuses to run, so the limits never weaken (ADR-0027
+§4). Before anything starts it checks that `runsc --version`
 matches the profile's pin (and the binary's SHA-256 when the profile gives
 one) and that the image and every dependency archive match their SHA-256. It
 unpacks them into a private work directory, mounts a tmpfs of the profile's
