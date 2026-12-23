@@ -326,7 +326,7 @@ jobs:
             --setenv=PCARA_WORKER_EXPECT_ROOTLESS=1 \
             --setenv=PCARA_WORKER_ROOTFS="$RUNNER_TEMP/busybox-rootfs.tar" \
             --setenv=PCARA_WORKER_RUNSC="$(command -v runsc)" \
-            /usr/bin/unshare --map-auto --map-root-user --mount -- \
+            /usr/bin/unshare --map-auto --map-root-user --mount --cgroup -- \
             "$(cat "$RUNNER_TEMP/worker-sandbox-binary")" --test-threads=1
 
       - name: pcara cryptosec worker run without root, end to end

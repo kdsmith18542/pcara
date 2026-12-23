@@ -352,8 +352,8 @@ arguments without running anything.
 `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR
 [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR]
 [--json]` runs one allowed command. It runs on Linux x86_64 only, as root or
-without root. Without root, it runs itself again inside a new user and mount
-namespace (`unshare --map-auto --map-root-user --mount`, so it needs the
+without root. Without root, it runs itself again inside a new user, mount and cgroup
+namespace (`unshare --map-auto --map-root-user --mount --cgroup`, so it needs the
 `uidmap` package and subordinate ids for the user in `/etc/subuid` and
 `/etc/subgid`), mounts the scratch tmpfs there, and puts the sandbox in its own
 cgroup under the caller's delegated cgroup v2 subtree, which needs the cpu,

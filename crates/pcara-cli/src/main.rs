@@ -2001,8 +2001,8 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
 /// Set on the copy of `pcara` that runs inside the worker's user namespace.
 const WORKER_USERNS_ENV: &str = "PCARA_WORKER_USERNS";
 
-/// Without root, run this same command again inside a new user and mount
-/// namespace (subordinate ids from /etc/subuid and /etc/subgid map the
+/// Without root, run this same command again inside a new user, mount and
+/// cgroup namespace (subordinate ids from /etc/subuid and /etc/subgid map the
 /// sandbox's user), where it may mount the scratch tmpfs; the sandbox's
 /// cgroup then comes from the caller's delegated cgroup v2 subtree.
 #[cfg(target_os = "linux")]
@@ -2035,7 +2035,7 @@ fn rerun_worker_in_user_namespace() -> Result<Option<i32>, CliError> {
     let status = std::process::Command::new(setpriv)
         .args(["--pdeathsig", "KILL", "--"])
         .arg(unshare)
-        .args(["--map-auto", "--map-root-user", "--mount", "--"])
+        .args(["--map-auto", "--map-root-user", "--mount", "--cgroup", "--"])
         .arg(exe)
         .args(std::env::args_os().skip(1))
         .env(WORKER_USERNS_ENV, "1")

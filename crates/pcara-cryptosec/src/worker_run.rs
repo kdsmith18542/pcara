@@ -510,6 +510,14 @@ mod imp {
             if own.contains("..") {
                 return Err(no_delegation(format!("unexpected cgroup path {own}")));
             }
+            // runsc enables controllers from the top of the cgroup2 mount
+            // down, which a user may not do at the host's root. In our own
+            // cgroup namespace (`unshare --cgroup`) the delegated subtree is
+            // the root: mount a cgroup2 view of it over /sys/fs/cgroup in our
+            // private mount namespace.
+            if own == "/" {
+                mount_own_cgroup_view().map_err(&no_delegation)?;
+            }
             let mut base = PathBuf::from(CGROUP_ROOT);
             let mut base_relative = String::new();
             for part in own.split('/').filter(|part| !part.is_empty()) {
@@ -573,6 +581,41 @@ mod imp {
                 absolute,
             })
         }
+    }
+
+    /// Mount this cgroup namespace's view of cgroup2 at /sys/fs/cgroup,
+    /// unless it is mounted there already.
+    fn mount_own_cgroup_view() -> Result<(), String> {
+        let pid = std::process::id().to_string();
+        let listed = |file: &str| {
+            fs::read_to_string(Path::new(CGROUP_ROOT).join(file))
+                .map(|procs| procs.split_whitespace().any(|entry| entry == pid))
+                .unwrap_or(false)
+        };
+        if listed("cgroup.procs") || listed("cryptosec-supervisor/cgroup.procs") {
+            return Ok(());
+        }
+        let mount = find_program("mount").ok_or("mount is not installed")?;
+        let status = Command::new(mount)
+            .args([
+                "-t",
+                "cgroup2",
+                "-o",
+                "nosuid,nodev,noexec",
+                "cgroup2",
+                CGROUP_ROOT,
+            ])
+            .env_clear()
+            .status()
+            .map_err(|error| format!("cannot mount the cgroup namespace's cgroup2: {error}"))?;
+        if !status.success()
+            || !(listed("cgroup.procs") || listed("cryptosec-supervisor/cgroup.procs"))
+        {
+            return Err(
+                "cannot mount this cgroup namespace's cgroup2 view at /sys/fs/cgroup".to_string(),
+            );
+        }
+        Ok(())
     }
 
     impl Drop for RootlessCgroup {
