@@ -371,6 +371,16 @@ mod imp {
         let stdout_reader = capture(child.stdout.take(), profile.limits.stdout_bytes);
         let stderr_reader = capture(child.stderr.take(), profile.limits.stderr_bytes);
 
+        if let Some(cgroup) = &rootless_cgroup {
+            // Fail closed: without root, confirm the sandbox really sits
+            // under the profile's limits before letting it run on.
+            if let Err(error) = cgroup.verify_limits(&profile.limits, &mut child) {
+                guard.kill();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        }
         let (exit, timed_out) =
             wait_with_deadline(&mut child, Duration::from_secs(time_limit), &guard)?;
         let wall_milliseconds = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -635,6 +645,112 @@ mod imp {
             );
         }
         Ok(())
+    }
+
+    /// One cgroup limit value: `max` means unlimited.
+    fn read_limit(dir: &Path, file: &str) -> Option<u64> {
+        let text = fs::read_to_string(dir.join(file)).ok()?;
+        let first = text.split_whitespace().next()?;
+        if first == "max" {
+            Some(u64::MAX)
+        } else {
+            first.parse().ok()
+        }
+    }
+
+    /// cpu.max as CPUs times 100000 (quota scaled to a 100 ms period).
+    fn read_cpu(dir: &Path) -> Option<u64> {
+        let text = fs::read_to_string(dir.join("cpu.max")).ok()?;
+        let mut fields = text.split_whitespace();
+        let quota = fields.next()?;
+        let period: u64 = fields.next()?.parse().ok()?;
+        if quota == "max" || period == 0 {
+            return Some(u64::MAX);
+        }
+        Some(quota.parse::<u64>().ok()?.saturating_mul(100_000) / period)
+    }
+
+    impl RootlessCgroup {
+        /// Wait until gVisor's processes appear under this cgroup and check
+        /// that every cgroup holding them is limited to the profile's memory,
+        /// process and CPU limits (the tightest limit on the path counts).
+        fn verify_limits(
+            &self,
+            limits: &crate::worker::WorkerLimits,
+            child: &mut Child,
+        ) -> Result<(), CryptoSecError> {
+            let memory = limits.memory_mb.saturating_mul(1024 * 1024);
+            let pids = limits
+                .pids
+                .saturating_add(crate::worker::SANDBOX_HOST_TASKS);
+            let cpu = u64::from(limits.cpus).saturating_mul(100_000);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let mut holders = Vec::new();
+                collect_holders(&self.absolute, &mut holders);
+                if !holders.is_empty() {
+                    for dir in &holders {
+                        let mut effective = (u64::MAX, u64::MAX, u64::MAX);
+                        let mut current = dir.clone();
+                        loop {
+                            effective.0 = effective
+                                .0
+                                .min(read_limit(&current, "memory.max").unwrap_or(u64::MAX));
+                            effective.1 = effective
+                                .1
+                                .min(read_limit(&current, "pids.max").unwrap_or(u64::MAX));
+                            effective.2 = effective.2.min(read_cpu(&current).unwrap_or(u64::MAX));
+                            if current == self.absolute || !current.pop() {
+                                break;
+                            }
+                        }
+                        if effective.0 > memory || effective.1 > pids || effective.2 > cpu {
+                            return Err(run_error(format!(
+                                "gVisor's sandbox in {} is not under the profile's limits (memory {} > {memory}, pids {} > {pids} or cpu {} > {cpu}); refusing to run without them",
+                                dir.display(),
+                                effective.0,
+                                effective.1,
+                                effective.2
+                            )));
+                        }
+                    }
+                    return Ok(());
+                }
+                let exited = child
+                    .try_wait()
+                    .map_err(|error| run_error(format!("cannot wait for runsc: {error}")))?
+                    .is_some();
+                if exited || Instant::now() >= deadline {
+                    let parent = self.absolute.parent().unwrap_or(&self.absolute);
+                    let outside =
+                        fs::read_to_string(parent.join("cryptosec-supervisor/cgroup.procs"))
+                            .unwrap_or_default();
+                    return Err(run_error(format!(
+                        "gVisor's sandbox never appeared in its cgroup {} (processes left in the supervisor cgroup: {}); refusing to run without the profile's limits",
+                        self.absolute.display(),
+                        outside.split_whitespace().collect::<Vec<_>>().join(" ")
+                    )));
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    /// Cgroups at or below `dir` that hold processes.
+    fn collect_holders(dir: &Path, holders: &mut Vec<PathBuf>) {
+        if fs::read_to_string(dir.join("cgroup.procs"))
+            .map(|procs| !procs.trim().is_empty())
+            .unwrap_or(false)
+        {
+            holders.push(dir.to_path_buf());
+        }
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                    collect_holders(&entry.path(), holders);
+                }
+            }
+        }
     }
 
     impl Drop for RootlessCgroup {
