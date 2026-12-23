@@ -504,19 +504,26 @@ mod imp {
             container_id: &str,
             limits: &crate::worker::WorkerLimits,
         ) -> Result<Self, CryptoSecError> {
-            let no_delegation = |detail: String| {
-                unavailable(format!(
-                    "running without root needs a delegated cgroup v2 subtree with the cpu, memory and pids controllers ({detail}); run the worker as root instead, or start it from a delegated cgroup, for example `systemd-run --user --scope -p Delegate=yes`"
-                ))
-            };
-            if !Path::new(CGROUP_ROOT).join("cgroup.controllers").is_file() {
+            let own = fs::read_to_string("/proc/self/cgroup").map_err(|error| {
+                no_delegation(format!("cannot read /proc/self/cgroup: {error}"))
+            })?;
+            Self::prepare_in(Path::new(CGROUP_ROOT), &own, true, container_id, limits)
+        }
+
+        /// [`Self::prepare`] against a cgroup2 tree at `root`, with this
+        /// process's `/proc/self/cgroup` text in `own`.
+        pub(super) fn prepare_in(
+            root: &Path,
+            own: &str,
+            mount_view: bool,
+            container_id: &str,
+            limits: &crate::worker::WorkerLimits,
+        ) -> Result<Self, CryptoSecError> {
+            if !root.join("cgroup.controllers").is_file() {
                 return Err(no_delegation(
                     "this host does not use cgroup v2".to_string(),
                 ));
             }
-            let own = fs::read_to_string("/proc/self/cgroup").map_err(|error| {
-                no_delegation(format!("cannot read /proc/self/cgroup: {error}"))
-            })?;
             let own = own
                 .lines()
                 .find_map(|line| line.strip_prefix("0::"))
@@ -533,10 +540,10 @@ mod imp {
             // cgroup namespace (`unshare --cgroup`) the delegated subtree is
             // the root: mount a cgroup2 view of it over /sys/fs/cgroup in our
             // private mount namespace.
-            if own == "/" {
+            if own == "/" && mount_view {
                 mount_own_cgroup_view().map_err(&no_delegation)?;
             }
-            let mut base = PathBuf::from(CGROUP_ROOT);
+            let mut base = root.to_path_buf();
             let mut base_relative = String::new();
             for part in own.split('/').filter(|part| !part.is_empty()) {
                 base.push(part);
@@ -678,8 +685,14 @@ mod imp {
         Ok(())
     }
 
+    fn no_delegation(detail: String) -> CryptoSecError {
+        unavailable(format!(
+            "running without root needs a delegated cgroup v2 subtree with the cpu, memory and pids controllers ({detail}); run the worker as root instead, or start it from a delegated cgroup, for example `systemd-run --user --scope -p Delegate=yes`"
+        ))
+    }
+
     /// One cgroup limit value: `max` means unlimited.
-    fn read_limit(dir: &Path, file: &str) -> Option<u64> {
+    pub(super) fn read_limit(dir: &Path, file: &str) -> Option<u64> {
         let text = fs::read_to_string(dir.join(file)).ok()?;
         let first = text.split_whitespace().next()?;
         if first == "max" {
@@ -690,7 +703,7 @@ mod imp {
     }
 
     /// cpu.max as CPUs times 100000 (quota scaled to a 100 ms period).
-    fn read_cpu(dir: &Path) -> Option<u64> {
+    pub(super) fn read_cpu(dir: &Path) -> Option<u64> {
         let text = fs::read_to_string(dir.join("cpu.max")).ok()?;
         let mut fields = text.split_whitespace();
         let quota = fields.next()?;
@@ -705,7 +718,7 @@ mod imp {
         /// Wait until gVisor's processes appear under this cgroup and check
         /// that every cgroup holding them is limited to the profile's memory,
         /// process and CPU limits (the tightest limit on the path counts).
-        fn verify_limits(
+        pub(super) fn verify_limits(
             &self,
             limits: &crate::worker::WorkerLimits,
             child: &mut Child,
@@ -1276,6 +1289,120 @@ mod tests {
         fs::write(&log, "").expect("empty");
         assert_eq!(super::imp::runsc_error(&log), None);
         assert_eq!(super::imp::runsc_error(&dir.path().join("missing")), None);
+    }
+
+    #[test]
+    fn rootless_cgroups_are_prepared_limited_and_verified() {
+        use super::imp::RootlessCgroup;
+        let limits = crate::worker::WorkerLimits {
+            cpus: 2,
+            memory_mb: 512,
+            pids: 64,
+            stdout_bytes: 4096,
+            stderr_bytes: 4096,
+            wall_seconds: 60,
+        };
+        let root = tempfile::tempdir().expect("root");
+        let scope = root.path().join("user.slice/run.scope");
+        fs::create_dir_all(&scope).expect("scope");
+        for (file, text) in [
+            ("cgroup.controllers", "cpu memory pids io"),
+            ("cgroup.procs", "4242\n"),
+            ("cgroup.subtree_control", ""),
+        ] {
+            fs::write(scope.join(file), text).expect("file");
+        }
+        fs::write(root.path().join("cgroup.controllers"), "cpu memory pids").expect("root");
+        // Not cgroup v2 at the root: refused.
+        let empty = tempfile::tempdir().expect("empty");
+        let error = RootlessCgroup::prepare_in(empty.path(), "0::/x", false, "c1", &limits)
+            .err()
+            .expect("refused");
+        assert!(
+            error.to_string().contains("does not use cgroup v2"),
+            "{error}"
+        );
+        // Missing controllers: refused.
+        fs::write(scope.join("cgroup.controllers"), "cpu io").expect("file");
+        let error = RootlessCgroup::prepare_in(
+            root.path(),
+            "0::/user.slice/run.scope\n",
+            false,
+            "c1",
+            &limits,
+        )
+        .err()
+        .expect("refused");
+        assert!(error.to_string().contains("lacks memory, pids"), "{error}");
+        fs::write(scope.join("cgroup.controllers"), "cpu memory pids io").expect("file");
+        // A delegated subtree: supervisor leaf, controllers, limits.
+        let cgroup = RootlessCgroup::prepare_in(
+            root.path(),
+            "0::/user.slice/run.scope\n",
+            false,
+            "cryptosec-test",
+            &limits,
+        )
+        .expect("prepared");
+        let sandbox = scope.join("cryptosec-test");
+        let read = |file: &str| fs::read_to_string(sandbox.join(file)).expect(file);
+        assert_eq!(read("memory.max"), (512u64 * 1024 * 1024).to_string());
+        assert_eq!(
+            read("pids.max"),
+            (64 + crate::worker::SANDBOX_HOST_TASKS).to_string()
+        );
+        assert_eq!(read("cpu.max"), "200000 100000");
+        assert_eq!(
+            fs::read_to_string(scope.join("cryptosec-supervisor/cgroup.procs")).expect("procs"),
+            "4242"
+        );
+        assert_eq!(
+            fs::read_to_string(scope.join("cgroup.subtree_control")).expect("control"),
+            "+cpu +memory +pids"
+        );
+
+        // Verification: a process in a limited cgroup passes; unlimited fails.
+        fs::write(sandbox.join("cgroup.procs"), "777\n").expect("procs");
+        let mut child = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .expect("sleep");
+        cgroup.verify_limits(&limits, &mut child).expect("limited");
+        fs::write(sandbox.join("memory.max"), "max").expect("unlimit");
+        let error = cgroup
+            .verify_limits(&limits, &mut child)
+            .expect_err("unlimited");
+        assert!(
+            error.to_string().contains("not under the profile's limits"),
+            "{error}"
+        );
+        // No sandbox process at all, and runsc gone: refused.
+        fs::write(sandbox.join("cgroup.procs"), "").expect("empty");
+        let _ = child.kill();
+        let _ = child.wait();
+        let error = cgroup
+            .verify_limits(&limits, &mut child)
+            .expect_err("never appeared");
+        assert!(error.to_string().contains("never appeared"), "{error}");
+        drop(cgroup);
+    }
+
+    #[test]
+    fn cgroup_limit_files_are_read() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join("memory.max"), "max\n").expect("memory");
+        fs::write(dir.path().join("pids.max"), "320\n").expect("pids");
+        fs::write(dir.path().join("cpu.max"), "50000 50000\n").expect("cpu");
+        assert_eq!(
+            super::imp::read_limit(dir.path(), "memory.max"),
+            Some(u64::MAX)
+        );
+        assert_eq!(super::imp::read_limit(dir.path(), "pids.max"), Some(320));
+        assert_eq!(super::imp::read_limit(dir.path(), "missing"), None);
+        assert_eq!(super::imp::read_cpu(dir.path()), Some(100_000));
+        fs::write(dir.path().join("cpu.max"), "max 100000").expect("cpu");
+        assert_eq!(super::imp::read_cpu(dir.path()), Some(u64::MAX));
+        super::imp::in_user_namespace().expect("uid_map readable");
     }
 
     #[test]
