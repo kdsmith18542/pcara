@@ -61,6 +61,7 @@ pub enum WorkerRunStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StreamRecord {
     pub file: String,
     pub bytes_seen: u64,
@@ -70,6 +71,7 @@ pub struct StreamRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OutputRecord {
     pub path: String,
     /// `collected`, `missing`, `too-large` or `refused` (a symlink or not a
@@ -81,8 +83,10 @@ pub struct OutputRecord {
     pub sha256: Option<String>,
 }
 
-/// The `worker-result.json` evidence manifest.
+/// The `worker-result.json` evidence manifest (published schema
+/// `cryptosec-worker-result` `1.0.0`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WorkerResult {
     pub worker_result_version: String,
     pub evidence_kind: String,
@@ -96,6 +100,10 @@ pub struct WorkerResult {
     pub image_sha256: String,
     pub dependency_sha256: BTreeMap<String, String>,
     pub repository_name: String,
+    /// Digest of the repository tree the command saw (see
+    /// [`crate::repository_tree_sha256`]), taken before the run; the
+    /// repository is mounted read-only, so it cannot change during it.
+    pub repository_tree_sha256: String,
     pub status: WorkerRunStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
@@ -108,6 +116,37 @@ pub struct WorkerResult {
     pub outputs: Vec<OutputRecord>,
     pub limits: crate::worker::WorkerLimits,
     pub network: String,
+}
+
+/// Largest `worker-result.json` accepted when reading one back.
+pub const MAX_WORKER_RESULT_BYTES: usize = 1024 * 1024;
+
+/// Parse a `worker-result.json` document and check it against the published
+/// `cryptosec-worker-result` schema.
+pub fn load_worker_result(bytes: &[u8]) -> Result<WorkerResult, CryptoSecError> {
+    if bytes.len() > MAX_WORKER_RESULT_BYTES {
+        return Err(CryptoSecError::InvalidWorkerResult(format!(
+            "worker result exceeds the maximum size of {MAX_WORKER_RESULT_BYTES} bytes"
+        )));
+    }
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| {
+        CryptoSecError::InvalidWorkerResult(format!("worker result is not valid JSON: {error}"))
+    })?;
+    check_worker_result_schema(&value)?;
+    serde_json::from_value(value)
+        .map_err(|error| CryptoSecError::InvalidWorkerResult(format!("worker result: {error}")))
+}
+
+fn check_worker_result_schema(value: &serde_json::Value) -> Result<(), CryptoSecError> {
+    let errors = pcara_export::schema_errors(pcara_export::CRYPTOSEC_WORKER_RESULT_SCHEMA, value)?;
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CryptoSecError::InvalidWorkerResult(format!(
+            "worker result failed schema validation: {}",
+            errors.join("; ")
+        )))
+    }
 }
 
 fn unavailable(message: impl Into<String>) -> CryptoSecError {
@@ -196,6 +235,7 @@ mod imp {
             )));
         }
         prepare_output(&request.output)?;
+        let repository_tree_sha256 = crate::tree::repository_tree_sha256(&repository)?;
 
         let work = WorkDir::create(request.work_parent.as_deref())?;
         // Verify every archive before unpacking anything.
@@ -355,6 +395,7 @@ mod imp {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
+            repository_tree_sha256,
             status,
             exit_code,
             signal,
@@ -366,7 +407,10 @@ mod imp {
             limits: profile.limits,
             network: profile.network.clone(),
         };
-        let json = serde_json::to_vec_pretty(&result)
+        let value = serde_json::to_value(&result)
+            .map_err(|error| run_error(format!("cannot write worker result: {error}")))?;
+        super::check_worker_result_schema(&value)?;
+        let json = serde_json::to_vec_pretty(&value)
             .map_err(|error| run_error(format!("cannot write worker result: {error}")))?;
         let result_path = request.output.join("worker-result.json");
         fs::write(&result_path, json).map_err(|error| io_error(&result_path, error))?;

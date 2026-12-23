@@ -1,11 +1,13 @@
-//! Validated dependency-metadata and recorded test-result sidecars.
+//! Validated dependency-metadata, recorded test-result and worker-result
+//! sidecars.
 //!
-//! Sidecars produced by `cryptosec dependencies` and `cryptosec test-results`
-//! can be attached to an audit. They are validated against their published
+//! Sidecars produced by `cryptosec dependencies`, `cryptosec test-results`
+//! and `cryptosec worker run` can be attached to an audit. They are validated against their published
 //! schemas, recorded in `audit.json` with SHA-256 digests, written beside the
 //! report artifacts and committed to report bundles. This module parses data
 //! only; it never runs a package manager, compiler, build script, test or
-//! repository code.
+//! repository code. A worker result is evidence that the opt-in gVisor worker
+//! (ADR-0027) ran a command; attaching it runs nothing.
 
 use std::fs;
 use std::io::Read;
@@ -16,11 +18,14 @@ use pcara_semantic::sha256_hex;
 use serde_json::Value;
 
 use crate::dependencies::{DependencyReport, DEPENDENCIES_SCHEMA_VERSION};
-use crate::test_results::{TestResultsReport, TEST_RESULTS_SCHEMA_VERSION};
+use crate::test_results::{
+    TestResultsReport, SUPPORTED_TEST_RESULTS_VERSIONS, TEST_RESULTS_SCHEMA_VERSION,
+};
 use crate::types::{
     ArtifactRef, AuditManifest, DependencySidecarInfo, SidecarTestInput, SidecarTestSummary,
-    SidecarTestTool, TestResultsSidecarInfo,
+    SidecarTestTool, TestResultsSidecarInfo, WorkerResultSidecarInfo,
 };
+use crate::worker_run::{load_worker_result, WorkerRunStatus, WORKER_RESULT_VERSION};
 use crate::{io_error, CryptoSecError, CRYPTOSEC_PRODUCT};
 
 /// Canonical file name of an attached dependency-metadata sidecar.
@@ -31,6 +36,10 @@ pub const TEST_RESULTS_SIDECAR_FILE: &str = "test-results.json";
 pub const DEPENDENCIES_SIDECAR_KIND: &str = "dependencies-json";
 /// Artifact kind of an attached recorded test-results sidecar.
 pub const TEST_RESULTS_SIDECAR_KIND: &str = "test-results-json";
+/// Canonical file name of an attached worker-result sidecar.
+pub const WORKER_RESULT_SIDECAR_FILE: &str = "worker-result.json";
+/// Artifact kind of an attached worker-result sidecar.
+pub const WORKER_RESULT_SIDECAR_KIND: &str = "worker-result-json";
 /// Maximum accepted size of a sidecar input or audit sidecar file.
 pub const MAX_AUDIT_SIDECAR_BYTES: usize = 16 * 1024 * 1024;
 
@@ -44,6 +53,63 @@ pub struct DependenciesSidecarProduct {
 pub struct TestResultsSidecarProduct {
     pub info: TestResultsSidecarInfo,
     pub json: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkerResultSidecarProduct {
+    pub info: WorkerResultSidecarInfo,
+    pub json: String,
+}
+
+/// Validate a `worker-result.json` document from `cryptosec worker run` for
+/// attachment to an audit. Returns the manifest summary and canonical JSON.
+/// `audited_tree_sha256` is the tree digest of the audited directory, when
+/// known; without it the summary reports no match.
+pub fn parse_worker_result_sidecar(
+    bytes: &[u8],
+    audited_tree_sha256: Option<&str>,
+) -> Result<WorkerResultSidecarProduct, CryptoSecError> {
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidWorkerResult(format!(
+            "worker result sidecar exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    let result = load_worker_result(bytes)?;
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&result)
+            .map_err(|error| CryptoSecError::InvalidWorkerResult(error.to_string()))?
+    );
+    let status = match result.status {
+        WorkerRunStatus::Succeeded => "succeeded",
+        WorkerRunStatus::Failed => "failed",
+        WorkerRunStatus::Killed => "killed",
+        WorkerRunStatus::TimedOut => "timed-out",
+    };
+    let info = WorkerResultSidecarInfo {
+        schema_version: result.worker_result_version.clone(),
+        file: WORKER_RESULT_SIDECAR_FILE.to_string(),
+        sha256: sha256_hex(json.as_bytes()),
+        evidence_kind: result.evidence_kind.clone(),
+        profile_name: result.profile_name.clone(),
+        profile_digest: result.profile_digest.clone(),
+        command_id: result.command_id.clone(),
+        runtime_version: result.runtime_version.clone(),
+        platform: result.platform.clone(),
+        image_sha256: result.image_sha256.clone(),
+        status: status.to_string(),
+        exit_code: result.exit_code,
+        outputs_collected: result
+            .outputs
+            .iter()
+            .filter(|output| output.state == "collected")
+            .count() as u64,
+        outputs_declared: result.outputs.len() as u64,
+        output_truncated: result.stdout.truncated || result.stderr.truncated,
+        matches_audited_tree: audited_tree_sha256 == Some(result.repository_tree_sha256.as_str()),
+        repository_tree_sha256: result.repository_tree_sha256.clone(),
+    };
+    Ok(WorkerResultSidecarProduct { info, json })
 }
 
 fn decode_dependencies_report(bytes: &[u8]) -> Result<DependencyReport, CryptoSecError> {
@@ -163,6 +229,10 @@ pub fn parse_test_results_sidecar(
             skipped: report.summary.skipped,
         },
         warning_count: report.warnings.len() as u64,
+        worker_result_sha256: report
+            .worker
+            .as_ref()
+            .map(|worker| worker.worker_result_sha256.clone()),
     };
     Ok(TestResultsSidecarProduct { info, json })
 }
@@ -230,7 +300,10 @@ fn check_sidecar_artifacts(
 pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<String> {
     if let Some(sidecars) = &manifest.sidecars {
         if sidecars.is_empty() {
-            return Some("sidecars must declare dependencies, test_results or both".to_string());
+            return Some(
+                "sidecars must declare at least one of dependencies, test_results and worker_result"
+                    .to_string(),
+            );
         }
     }
     let dependencies = manifest
@@ -241,6 +314,10 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
         .sidecars
         .as_ref()
         .and_then(|sidecars| sidecars.test_results.as_ref());
+    let worker_result = manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.worker_result.as_ref());
     let checks = [
         (
             "dependencies",
@@ -259,8 +336,24 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
             "test_results",
             TEST_RESULTS_SIDECAR_KIND,
             TEST_RESULTS_SIDECAR_FILE,
-            TEST_RESULTS_SCHEMA_VERSION,
+            test_results
+                .map(|info| info.schema_version.as_str())
+                .filter(|version| SUPPORTED_TEST_RESULTS_VERSIONS.contains(version))
+                .unwrap_or(TEST_RESULTS_SCHEMA_VERSION),
             test_results.map(|info| {
+                (
+                    info.file.as_str(),
+                    info.sha256.as_str(),
+                    info.schema_version.as_str(),
+                )
+            }),
+        ),
+        (
+            "worker_result",
+            WORKER_RESULT_SIDECAR_KIND,
+            WORKER_RESULT_SIDECAR_FILE,
+            WORKER_RESULT_VERSION,
+            worker_result.map(|info| {
                 (
                     info.file.as_str(),
                     info.sha256.as_str(),
@@ -338,6 +431,33 @@ pub(crate) fn load_verified_sidecar_files(
             ))
         })?;
         files.push((TEST_RESULTS_SIDECAR_FILE.to_string(), bytes));
+    }
+    if let Some(info) = &sidecars.worker_result {
+        let path = audit_dir.join(WORKER_RESULT_SIDECAR_FILE);
+        let bytes = read_sidecar_bytes(&path, WORKER_RESULT_SIDECAR_FILE)?;
+        if sha256_hex(&bytes) != info.sha256 {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{WORKER_RESULT_SIDECAR_FILE} does not match the sidecars.worker_result digest in audit.json"
+            )));
+        }
+        // The audited tree is not available here; the match was recorded when
+        // the audit was built, and everything else must agree with the file.
+        let parsed = parse_worker_result_sidecar(
+            &bytes,
+            info.matches_audited_tree
+                .then_some(info.repository_tree_sha256.as_str()),
+        )
+        .map_err(|error| {
+            CryptoSecError::InvalidAudit(format!(
+                "{WORKER_RESULT_SIDECAR_FILE} is not a valid worker result sidecar: {error}"
+            ))
+        })?;
+        if &parsed.info != info {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{WORKER_RESULT_SIDECAR_FILE} does not match the sidecars.worker_result summary in audit.json"
+            )));
+        }
+        files.push((WORKER_RESULT_SIDECAR_FILE.to_string(), bytes));
     }
     Ok(files)
 }

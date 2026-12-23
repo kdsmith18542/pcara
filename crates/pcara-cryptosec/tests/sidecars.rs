@@ -500,6 +500,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
                 threat_model: None,
                 dependencies_sidecar,
                 test_results_sidecar,
+                ..AuditOptions::default()
             },
         )
         .expect("audit builds");
@@ -705,6 +706,7 @@ fn triage_preserves_sidecars_and_copies_them_to_separate_output_directories() {
             threat_model: None,
             dependencies_sidecar: Some(dependencies.clone()),
             test_results_sidecar: Some(test_results.clone()),
+            ..AuditOptions::default()
         },
     )
     .expect("audit builds");

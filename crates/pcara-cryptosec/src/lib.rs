@@ -16,6 +16,7 @@ mod review;
 mod sidecars;
 mod slither;
 mod test_results;
+mod tree;
 mod types;
 mod worker;
 mod worker_image;
@@ -67,16 +68,20 @@ pub use gate::{
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
 pub use sidecars::{
-    parse_dependencies_sidecar, parse_test_results_sidecar, write_sidecar_files_from_audit,
-    DependenciesSidecarProduct, TestResultsSidecarProduct, DEPENDENCIES_SIDECAR_FILE,
-    DEPENDENCIES_SIDECAR_KIND, MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE,
-    TEST_RESULTS_SIDECAR_KIND,
+    parse_dependencies_sidecar, parse_test_results_sidecar, parse_worker_result_sidecar,
+    write_sidecar_files_from_audit, DependenciesSidecarProduct, TestResultsSidecarProduct,
+    WorkerResultSidecarProduct, DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND,
+    MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND,
+    WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 pub use test_results::{
-    normalize_forge_test_results, TestCaseResult, TestResultInput, TestResultSummary,
-    TestResultTool, TestResultsProduct, TestResultsReport, TestSuiteResult, FORGE_TEST_JSON_FORMAT,
-    MAX_TEST_RESULTS_BYTES, TEST_RESULTS_SCHEMA_VERSION,
+    normalize_cargo_test_output, normalize_forge_test_results, test_results_from_worker,
+    TestCaseResult, TestResultInput, TestResultSummary, TestResultTool, TestResultWorker,
+    TestResultsProduct, TestResultsReport, TestSuiteResult, WorkerTestFormat,
+    CARGO_TEST_OUTPUT_FORMAT, FORGE_TEST_JSON_FORMAT, MAX_TEST_RESULTS_BYTES,
+    SUPPORTED_TEST_RESULTS_VERSIONS, TEST_RESULTS_SCHEMA_VERSION, TEST_RESULTS_SCHEMA_VERSION_1_1,
 };
+pub use tree::{repository_tree_sha256, MAX_TREE_ENTRIES, TREE_DIGEST_VERSION};
 pub use types::{
     AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
     CoverageInfo, DependencySidecarInfo, FileCounts, FindingsSummary, ProducerInfo, ProjectInfo,
@@ -94,8 +99,8 @@ pub use worker::{
 };
 pub use worker_image::{normalize_rootfs, NormalizedRootfs, MAX_ROOTFS_ENTRIES};
 pub use worker_run::{
-    run_worker, OutputRecord, StreamRecord, WorkerResult, WorkerRunRequest, WorkerRunStatus,
-    WORKER_EVIDENCE_KIND, WORKER_RESULT_VERSION,
+    load_worker_result, run_worker, OutputRecord, StreamRecord, WorkerResult, WorkerRunRequest,
+    WorkerRunStatus, MAX_WORKER_RESULT_BYTES, WORKER_EVIDENCE_KIND, WORKER_RESULT_VERSION,
 };
 
 pub const CRYPTOSEC_PRODUCT: &str = "cryptosec";
@@ -178,6 +183,8 @@ pub enum CryptoSecError {
     InvalidTestResults(String),
     #[error("invalid worker profile: {0}")]
     InvalidWorkerProfile(String),
+    #[error("invalid worker result: {0}")]
+    InvalidWorkerResult(String),
     #[error("the CryptoSec worker cannot run here: {0}")]
     WorkerUnavailable(String),
     #[error("CryptoSec worker run failed: {0}")]
@@ -224,6 +231,9 @@ pub struct AuditProduct {
     /// Canonical `test-results.json` sidecar bytes to write when the audit was
     /// built with a recorded test-results sidecar.
     pub test_results_json: Option<String>,
+    /// Canonical `worker-result.json` sidecar bytes to write when the audit was
+    /// built with a worker result.
+    pub worker_result_json: Option<String>,
 }
 
 /// Optional inputs for building an audit.
@@ -236,6 +246,9 @@ pub struct AuditOptions {
     /// Validated `cryptosec-test-results` JSON bytes to attach as the
     /// `test-results.json` sidecar.
     pub test_results_sidecar: Option<Vec<u8>>,
+    /// `worker-result.json` bytes from `cryptosec worker run` to attach as the
+    /// `worker-result.json` sidecar (executed-worker evidence).
+    pub worker_result_sidecar: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -471,6 +484,13 @@ fn finalize_audit_product(
                 sha256: test_results.sha256.clone(),
             });
         }
+        if let Some(worker_result) = &sidecars.worker_result {
+            artifacts.push(ArtifactRef {
+                kind: sidecars::WORKER_RESULT_SIDECAR_KIND.to_string(),
+                file: worker_result.file.clone(),
+                sha256: worker_result.sha256.clone(),
+            });
+        }
     }
     manifest.artifacts = artifacts;
     let report_markdown = report::render_markdown(&manifest, findings);
@@ -496,6 +516,7 @@ fn finalize_audit_product(
         report_markdown,
         dependencies_json: None,
         test_results_json: None,
+        worker_result_json: None,
     })
 }
 
@@ -1147,12 +1168,25 @@ pub fn build_audit_with_options(
         Some(bytes) => Some(sidecars::parse_test_results_sidecar(bytes)?),
         None => None,
     };
+    let worker_result_sidecar = match &options.worker_result_sidecar {
+        Some(bytes) => {
+            let audited_tree = tree::repository_tree_sha256(&canonical_root)?;
+            Some(sidecars::parse_worker_result_sidecar(
+                bytes,
+                Some(&audited_tree),
+            )?)
+        }
+        None => None,
+    };
     let mut sidecar_info = SidecarsInfo::default();
     if let Some(parsed) = &dependencies_sidecar {
         sidecar_info.dependencies = Some(parsed.info.clone());
     }
     if let Some(parsed) = &test_results_sidecar {
         sidecar_info.test_results = Some(parsed.info.clone());
+    }
+    if let Some(parsed) = &worker_result_sidecar {
+        sidecar_info.worker_result = Some(parsed.info.clone());
     }
     let sidecars = if sidecar_info.is_empty() {
         None
@@ -1513,14 +1547,43 @@ pub fn build_audit_with_options(
         .as_ref()
         .and_then(|sidecars| sidecars.test_results.as_ref())
     {
-        push_unique(
-            &mut limitations,
-            "Attached recorded test results were imported from a validated cryptosec-test-results sidecar; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree.",
-        );
+        match &info.worker_result_sha256 {
+            None => push_unique(
+                &mut limitations,
+                "Attached recorded test results were imported from a validated cryptosec-test-results sidecar; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree.",
+            ),
+            Some(test_run) => {
+                push_unique(
+                    &mut limitations,
+                    "Attached test results were read from a run of the opt-in gVisor worker (ADR-0027): the tests ran there with no network, read-only inputs and the profile's limits; CryptoSec itself did not execute them.",
+                );
+                let attached = sidecars
+                    .as_ref()
+                    .and_then(|sidecars| sidecars.worker_result.as_ref());
+                match attached {
+                    None => push_unique(
+                        &mut unknowns,
+                        "Attached test results came from a worker run whose worker-result.json is not attached; attach it with --worker-result to record how the run was sandboxed and which tree it saw.".to_string(),
+                    ),
+                    Some(worker) if &worker.sha256 != test_run => push_unique(
+                        &mut unknowns,
+                        "Attached test results came from a different worker run than the attached worker result.".to_string(),
+                    ),
+                    Some(_) => {}
+                }
+            }
+        }
         if info.tool.version == "unknown" {
             push_unique(
                 &mut unknowns,
-                "Attached recorded test results do not identify the Forge version.".to_string(),
+                format!(
+                    "Attached test results do not identify the {} version.",
+                    if info.tool.name == "cargo-test" {
+                        "cargo"
+                    } else {
+                        "Forge"
+                    }
+                ),
             );
         }
         if info.warning_count > 0 {
@@ -1529,6 +1592,51 @@ pub fn build_audit_with_options(
                 format!(
                     "Attached recorded test results reported {} warning(s); see test-results.json.",
                     info.warning_count
+                ),
+            );
+        }
+    }
+    if let Some(info) = sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.worker_result.as_ref())
+    {
+        push_unique(
+            &mut limitations,
+            "An attached worker result records that one allowed command ran inside the opt-in gVisor worker (ADR-0027) and how it ended; it is executed-worker evidence, not a finding, and it does not change the static-analysis status or findings.",
+        );
+        if info.matches_audited_tree {
+            push_unique(
+                &mut limitations,
+                "The attached worker result's repository tree digest matches the audited tree, so the command ran on the same files (every entry except .git).",
+            );
+        } else {
+            push_unique(
+                &mut unknowns,
+                "The attached worker result's repository tree digest differs from the audited tree, so the command did not run on exactly these files.".to_string(),
+            );
+        }
+        if info.status != "succeeded" {
+            push_unique(
+                &mut unknowns,
+                format!(
+                    "The attached worker command {} ended as {}; see worker-result.json.",
+                    info.command_id, info.status
+                ),
+            );
+        }
+        if info.output_truncated {
+            push_unique(
+                &mut unknowns,
+                "The attached worker result's stdout or stderr was truncated at the profile limit."
+                    .to_string(),
+            );
+        }
+        if info.outputs_collected < info.outputs_declared {
+            push_unique(
+                &mut unknowns,
+                format!(
+                    "The attached worker result collected {} of {} declared outputs.",
+                    info.outputs_collected, info.outputs_declared
                 ),
             );
         }
@@ -1647,11 +1755,13 @@ pub fn build_audit_with_options(
     let mut product = finalize_audit_product(manifest, &findings)?;
     product.dependencies_json = dependencies_sidecar.map(|parsed| parsed.json);
     product.test_results_json = test_results_sidecar.map(|parsed| parsed.json);
+    product.worker_result_json = worker_result_sidecar.map(|parsed| parsed.json);
     Ok(product)
 }
 
 /// Write `audit.json`, `findings.json`, `findings.sarif`, `report.md` and any
-/// attached sidecar files (`dependencies.json`, `test-results.json`) carried by
+/// attached sidecar files (`dependencies.json`, `test-results.json`,
+/// `worker-result.json`) carried by
 /// the product.
 pub fn write_audit(
     output_dir: &Path,
@@ -1692,6 +1802,12 @@ pub fn write_audit(
         files.push((
             sidecars::TEST_RESULTS_SIDECAR_FILE,
             test_results_json.as_str(),
+        ));
+    }
+    if let Some(worker_result_json) = &product.worker_result_json {
+        files.push((
+            sidecars::WORKER_RESULT_SIDECAR_FILE,
+            worker_result_json.as_str(),
         ));
     }
     let mut written = Vec::new();

@@ -3,14 +3,14 @@
 **Date:** 2026-12-18  
 **Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020) and offline key revocation lists (ADR-0021) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
-**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--output DIR] [--force] [--allow-partial] [--json]`
+**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--worker-result FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--algorithm hybrid|ed25519] [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--require-post-quantum] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
-**Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <forge-test-json> [--forge-version VERSION] [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.0.0`
+**Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <INPUT> [--format forge-json|cargo-test] [--from-worker] [--stderr FILE] [--tool-version VERSION] [--output FILE]`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`)
 **Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`
 
 ## 1. Modular boundary
@@ -227,6 +227,23 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
       statuses and invalid labels are rejected; unknown tool version/kinds and
       empty inputs produce explicit warnings. CryptoSec does not execute tests
       or verify the output matches the current source tree.
+    - `--format cargo-test` reads Rust `cargo test` stdout instead: one suite
+      per test binary (named from cargo's `Running` and `Doc-tests` lines when
+      `--stderr` gives cargo's stderr, including edition-2024 crates' two
+      doc-test blocks), `ok`/`FAILED`/`ignored` as `passed`/`failed`/
+      `skipped`, and a warning when a binary's `test result:` totals don't
+      match the tests read or are missing. These documents use `1.1.0`.
+    - `--from-worker` reads a `cryptosec worker run` output directory instead
+      of a file: it checks `worker-result.json` against its schema and
+      `stdout.log`/`stderr.log` against the digests it records, refuses
+      truncated stdout (tests past the cap would be missing), and adds a
+      `worker` record (the run's canonical worker-result digest, profile
+      digest, command, repository tree digest and status). Its limitation says
+      the tests ran inside the gVisor worker. When such results are attached to
+      an audit, the audit checks them against the attached worker result: a
+      different run, or no attached worker result, is listed under unknowns.
+      On BDK, `cargo test --workspace` in the worker gives 12 named binaries,
+      416 tests (413 passed, 3 ignored) and no warnings.
 12. **Attaches validated dependency metadata and recorded test-result sidecars**
     (ADR-0020):
     - `cryptosec audit --dependencies FILE` and `--test-results FILE` accept
@@ -354,8 +371,29 @@ image and dependency digests, the command, `status` of `succeeded`, `failed`,
 `killed` or `timed-out`, exit code or signal, time taken, stream sizes and
 truncation, and each output's state and SHA-256), `stdout.log`, `stderr.log`
 and `outputs/`. The exit code is 0 only when the command succeeded.
-`cryptosec audit` still never calls the worker; feeding its results into an
-audit is the next step.
+`worker-result.json` follows the published schema `cryptosec-worker-result`
+`1.0.0`, and the worker checks every result against it before writing it.
+
+`cryptosec audit` never calls the worker, but `cryptosec audit ...
+--worker-result worker-result.json` attaches a result as the
+`worker-result.json` sidecar. `audit.json` records a summary under
+`sidecars.worker_result` (evidence kind `executed-worker`, profile digest,
+command, runtime and platform, image digest, status and exit code, outputs
+collected and whether output was truncated) and an artifact of kind
+`worker-result-json`. `report.md` and `report.html` gain a "Worker result"
+section, and report bundles include the file, so it is covered by the bundle's
+digests and its Ed25519 or hybrid Ed25519 + ML-DSA-65 signature. Loading an
+audit or verifying a bundle refuses a worker result whose bytes or summary
+don't match `audit.json`. The worker result is evidence, not a finding: it does
+not change the audit's status, findings or `audit_id`. A command that did not
+succeed, truncated output and uncollected outputs are listed under unknowns.
+The worker also records `repository_tree_sha256`, a `pcara-tree-v1` digest of
+the repository tree it mounted (every entry except `.git`; symlinks by target,
+never followed), taken before the command runs. `cryptosec audit` computes the
+same digest for the directory it audits and records `matches_audited_tree`: a
+match is stated as a limitation, a mismatch is listed under unknowns, and the
+report's "Source tree" row says which. A one-line edit to the tree is enough to
+turn a match into a mismatch.
 
 `pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force]
 [--json]` makes the image digest reproducible. `docker export` of the same

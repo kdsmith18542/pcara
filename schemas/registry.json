@@ -74,9 +74,9 @@
     },
     {
       "name": "cryptosec-test-results",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "file": "cryptosec-test-results.schema.json",
-      "id": "https://pcara.dev/schemas/1.0.0/cryptosec-test-results.schema.json",
+      "id": "https://pcara.dev/schemas/1.1.0/cryptosec-test-results.schema.json",
       "status": "stable"
     },
     {
@@ -91,6 +91,13 @@
       "version": "1.0.0",
       "file": "cryptosec-worker-profile.schema.json",
       "id": "https://pcara.dev/schemas/1.0.0/cryptosec-worker-profile.schema.json",
+      "status": "stable"
+    },
+    {
+      "name": "cryptosec-worker-result",
+      "version": "1.0.0",
+      "file": "cryptosec-worker-result.schema.json",
+      "id": "https://pcara.dev/schemas/1.0.0/cryptosec-worker-result.schema.json",
       "status": "stable"
     }
   ]
