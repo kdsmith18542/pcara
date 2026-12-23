@@ -1335,6 +1335,16 @@ mod tests {
         .expect("refused");
         assert!(error.to_string().contains("lacks memory, pids"), "{error}");
         fs::write(scope.join("cgroup.controllers"), "cpu memory pids io").expect("file");
+        // Malformed or unusable cgroup entries: refused, each with its reason.
+        let refused = |own: &str, id: &str| {
+            RootlessCgroup::prepare_in(root.path(), own, false, id, &limits)
+                .err()
+                .expect("refused")
+                .to_string()
+        };
+        assert!(refused("1:name=x:/\n", "c1").contains("no cgroup v2 entry"));
+        assert!(refused("0::/user.slice/../x\n", "c1").contains("unexpected cgroup path"));
+        assert!(refused("0::/missing.scope\n", "c1").contains("cannot read"));
         // A delegated subtree: supervisor leaf, controllers, limits.
         let cgroup = RootlessCgroup::prepare_in(
             root.path(),
@@ -1360,6 +1370,32 @@ mod tests {
             fs::read_to_string(scope.join("cgroup.subtree_control")).expect("control"),
             "+cpu +memory +pids"
         );
+
+        // The same container id twice: its cgroup exists, so refused.
+        assert!(refused("0::/user.slice/run.scope\n", "cryptosec-test").contains("cannot create"));
+        // From inside the supervisor leaf, the cgroup above it is managed.
+        let again = RootlessCgroup::prepare_in(
+            root.path(),
+            "0::/user.slice/run.scope/cryptosec-supervisor\n",
+            false,
+            "cryptosec-second",
+            &limits,
+        )
+        .expect("from the supervisor leaf");
+        assert!(scope.join("cryptosec-second/memory.max").is_file());
+        drop(again);
+        // A supervisor path that is not a directory, unreadable procs and a
+        // subtree_control that cannot be written: each refused.
+        let broken = root.path().join("broken.scope");
+        fs::create_dir_all(&broken).expect("broken");
+        fs::write(broken.join("cgroup.controllers"), "cpu memory pids").expect("file");
+        fs::write(broken.join("cryptosec-supervisor"), "").expect("file");
+        assert!(refused("0::/broken.scope\n", "c2").contains("cannot create"));
+        fs::remove_file(broken.join("cryptosec-supervisor")).expect("remove");
+        assert!(refused("0::/broken.scope\n", "c2").contains("cannot read"));
+        fs::write(broken.join("cgroup.procs"), "").expect("procs");
+        fs::create_dir(broken.join("cgroup.subtree_control")).expect("dir");
+        assert!(refused("0::/broken.scope\n", "c2").contains("cannot enable controllers"));
 
         // Verification: a process in a limited cgroup passes; unlimited fails.
         fs::write(sandbox.join("cgroup.procs"), "777\n").expect("procs");
