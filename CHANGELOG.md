@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Design note for post-quantum exposure ranking and a CBOM (2026-12-23)
+- ADR-0029 (Proposed): each `PQC-INV-001` finding gets an exposure tier (consensus or validator keys first, then wallet and transaction signing, long-lived published keys, P2P handshakes, session keys, unclassified, dev or build only) from the functions, callers, paths and packages around it; every CryptoSec audit gains a CycloneDX 1.7 crypto inventory (`cbom.json`) covered by bundles and signatures.
+
 ### Added — `pcara cryptosec ai-review` and AI reviews in audits (2026-12-23)
 - `pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE --provider PROVIDER --model MODEL` runs the ADR-0028 review over a finished audit after checking that the repository still scans to the audit's snapshot. Providers: `local`, `openrouter`, `gemini` or `replay:FILE`; no default provider or model. Hosted providers need `--allow-source-egress PROVIDER` and `--max-tokens` or `--max-cost`, or nothing is sent.
 - `cryptosec audit --ai-review FILE` attaches the review as the `ai-review.json` sidecar: `sidecars.ai_review` lists counts and every AI finding, reports show confirmed and likely AI findings and an appendix of candidates, and bundles include and verify the file. `audit_id`, `findings.json`, gates and comparisons are unchanged. A review of another audit or snapshot is refused.
