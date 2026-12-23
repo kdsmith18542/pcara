@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/cryptosec-ai-review.schema.json",
+  "title": "CryptoSec AI Review",
+  "description": "Output of `pcara cryptosec ai-review` (ADR-0028): which risky areas a model reviewed, the graph slice digest each saw, the hypotheses that passed the evidence check and refute pass as finding 1.0.0 objects with a confirmed, likely or candidate state, the hypotheses that were dropped and why, and content-free request records. AI findings are candidates for human triage, never validated results.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "review_id",
+    "producer",
+    "audit_id",
+    "snapshot_id",
+    "provider",
+    "egress",
+    "budget",
+    "status",
+    "areas",
+    "findings",
+    "dropped",
+    "summary",
+    "request_records",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "review_id": { "type": "string", "pattern": "^ai-review:sha256:[0-9a-f]{64}$" },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "version"],
+      "properties": {
+        "product": { "const": "cryptosec" },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" },
+        "engine_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" }
+      }
+    },
+    "audit_id": { "type": "string", "pattern": "^audit:sha256:[0-9a-f]{64}$" },
+    "snapshot_id": { "type": "string", "pattern": "^pcara:sha256:[0-9a-f]{64}$" },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "local", "model_requested", "models_used"],
+      "properties": {
+        "adapter": { "type": "string", "minLength": 1 },
+        "local": { "type": "boolean" },
+        "model_requested": { "type": "string", "minLength": 1 },
+        "models_used": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+      }
+    },
+    "egress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data_class", "policy_id", "source_egress_allowed"],
+      "properties": {
+        "data_class": { "const": "full-source" },
+        "policy_id": { "type": "string", "minLength": 1 },
+        "source_egress_allowed": { "type": "boolean" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_tokens", "max_cost", "used_tokens", "used_cost"],
+      "properties": {
+        "max_tokens": { "type": ["integer", "null"], "minimum": 1 },
+        "max_cost": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "used_tokens": { "type": "integer", "minimum": 0 },
+        "used_cost": { "type": "number", "minimum": 0 }
+      }
+    },
+    "status": { "enum": ["complete", "partial"] },
+    "areas": { "type": "array", "items": { "$ref": "#/$defs/area" } },
+    "findings": {
+      "type": "array",
+      "description": "finding 1.0.0 objects (validated against finding.schema.json by the loader) with extensions.cryptosec_ai_review.",
+      "items": { "type": "object" }
+    },
+    "dropped": { "type": "array", "items": { "$ref": "#/$defs/dropped" } },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["areas_selected", "areas_reviewed", "hypotheses", "dropped", "confirmed", "likely", "candidate"],
+      "properties": {
+        "areas_selected": { "type": "integer", "minimum": 0 },
+        "areas_reviewed": { "type": "integer", "minimum": 0 },
+        "hypotheses": { "type": "integer", "minimum": 0 },
+        "dropped": { "type": "integer", "minimum": 0 },
+        "confirmed": { "type": "integer", "minimum": 0 },
+        "likely": { "type": "integer", "minimum": 0 },
+        "candidate": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "request_records": {
+      "type": "array",
+      "description": "pcara-ai request records (schema_version 1.0): providers, models, policy decisions, usage and content hashes; never prompts or keys.",
+      "items": { "type": "object" }
+    },
+    "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "$defs": {
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["area_id", "symbol_id", "name", "file_path", "start_line", "end_line", "reasons", "finding_ids", "slice_sha256", "slice_lines", "status"],
+      "properties": {
+        "area_id": { "type": "string", "pattern": "^area-[0-9]{3,}$" },
+        "symbol_id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "file_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.).+$" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "reasons": { "type": "array", "minItems": 1, "items": { "enum": ["finding", "entry-point"] }, "uniqueItems": true },
+        "finding_ids": { "type": "array", "items": { "type": "string", "pattern": "^finding:sha256:[0-9a-f]{64}$" } },
+        "slice_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "slice_lines": { "type": "integer", "minimum": 0 },
+        "status": { "enum": ["reviewed", "failed", "not-reviewed-budget"] },
+        "error": { "type": "string" }
+      }
+    },
+    "dropped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["area_id", "title", "reason"],
+      "properties": {
+        "area_id": { "type": "string", "pattern": "^area-[0-9]{3,}$" },
+        "title": { "type": "string" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

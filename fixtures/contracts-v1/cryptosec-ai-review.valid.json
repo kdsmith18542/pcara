@@ -1,0 +1,472 @@
+{
+  "areas": [
+    {
+      "area_id": "area-001",
+      "end_line": 17,
+      "file_path": "src/lib.rs",
+      "finding_ids": [
+        "finding:sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      ],
+      "name": "src.lib.Wallet.apply_unconfirmed",
+      "reasons": [
+        "finding"
+      ],
+      "slice_lines": 3,
+      "slice_sha256": "e7a0e6b8a2c22fd1553ef1f92afe51f34814cb283e6c5108147856f1e300ebc9",
+      "start_line": 15,
+      "status": "reviewed",
+      "symbol_id": "symbol:sha256:77f3ba27190d8195599b5ce4ec7f95755b252c98f35739be812fbd1ecdae343e"
+    }
+  ],
+  "audit_id": "audit:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "budget": {
+    "max_cost": null,
+    "max_tokens": null,
+    "used_cost": 0.0,
+    "used_tokens": 1710
+  },
+  "dropped": [
+    {
+      "area_id": "area-001",
+      "reason": "cites src/lib.rs lines 99-99, outside the file's 18 lines",
+      "title": "Line out of range"
+    },
+    {
+      "area_id": "area-001",
+      "reason": "cites src/lib.rs lines 9-9, which were not in the slice it was shown",
+      "title": "Key is public"
+    },
+    {
+      "area_id": "area-001",
+      "reason": "quote does not match src/lib.rs lines 16-16",
+      "title": "Invented code"
+    }
+  ],
+  "egress": {
+    "data_class": "full-source",
+    "policy_id": "cryptosec-ai-review",
+    "source_egress_allowed": false
+  },
+  "findings": [
+    {
+      "category": "data-authenticity",
+      "confidence": "high",
+      "description": "Unverified transaction stored.",
+      "evidence": [
+        {
+          "description": "Line cited by the AI review; the quote matched the repository source.",
+          "facts": {
+            "quote": "self.pending.push(tx);"
+          },
+          "kind": "source-code",
+          "location": {
+            "file_path": "src/lib.rs",
+            "range": {
+              "end_column": 1,
+              "end_line": 16,
+              "start_column": 1,
+              "start_line": 16
+            }
+          },
+          "producer": {
+            "engine_version": "0.1.0",
+            "product": "cryptosec",
+            "version": "0.1.0"
+          },
+          "tool": "cryptosec-ai-review",
+          "tool_version": "0.1.0"
+        }
+      ],
+      "extensions": {
+        "cryptosec_ai_review": {
+          "agreeing_finding_ids": [
+            "finding:sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "area_id": "area-001",
+          "audit_id": "audit:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "citations": [
+            {
+              "end_line": 16,
+              "path": "src/lib.rs",
+              "quote": "self.pending.push(tx);",
+              "start_line": 16
+            }
+          ],
+          "ignored_objections": 0,
+          "objections": [],
+          "refute_verdict": "not-refuted",
+          "slice_sha256": "e7a0e6b8a2c22fd1553ef1f92afe51f34814cb283e6c5108147856f1e300ebc9",
+          "state": "confirmed"
+        }
+      },
+      "finding_id": "finding:sha256:f837bfd0a16a4444d533bbbdfff764d6c72a5887de66a5fdeb4b0e524c5e252a",
+      "graph_entities": [
+        "symbol:sha256:77f3ba27190d8195599b5ce4ec7f95755b252c98f35739be812fbd1ecdae343e"
+      ],
+      "impact": "Unverified transaction stored.",
+      "limitations": [
+        "AI review hypothesis; independent triage and validation are required."
+      ],
+      "locations": [
+        {
+          "file_path": "src/lib.rs",
+          "range": {
+            "end_column": 1,
+            "end_line": 16,
+            "start_column": 1,
+            "start_line": 16
+          }
+        }
+      ],
+      "preconditions": [],
+      "producer": {
+        "engine_version": "0.1.0",
+        "product": "cryptosec",
+        "version": "0.1.0"
+      },
+      "remediation": [],
+      "rule_id": "CRYPTOSEC-AI-REVIEW",
+      "schema_version": "1.0.0",
+      "severity": "medium",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "status": "candidate",
+      "title": "Unverified transaction stored",
+      "unknowns": []
+    },
+    {
+      "category": "resource-exhaustion",
+      "confidence": "medium",
+      "description": "Pending list grows without a bound.",
+      "evidence": [
+        {
+          "description": "Line cited by the AI review; the quote matched the repository source.",
+          "facts": {
+            "quote": "pub fn apply_unconfirmed(&mut self, tx: Transaction) {"
+          },
+          "kind": "source-code",
+          "location": {
+            "file_path": "src/lib.rs",
+            "range": {
+              "end_column": 1,
+              "end_line": 15,
+              "start_column": 1,
+              "start_line": 15
+            }
+          },
+          "producer": {
+            "engine_version": "0.1.0",
+            "product": "cryptosec",
+            "version": "0.1.0"
+          },
+          "tool": "cryptosec-ai-review",
+          "tool_version": "0.1.0"
+        }
+      ],
+      "extensions": {
+        "cryptosec_ai_review": {
+          "agreeing_finding_ids": [],
+          "area_id": "area-001",
+          "audit_id": "audit:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "citations": [
+            {
+              "end_line": 15,
+              "path": "src/lib.rs",
+              "quote": "pub fn apply_unconfirmed(&mut self, tx: Transaction) {",
+              "start_line": 15
+            }
+          ],
+          "ignored_objections": 0,
+          "objections": [],
+          "refute_verdict": "not-refuted",
+          "slice_sha256": "e7a0e6b8a2c22fd1553ef1f92afe51f34814cb283e6c5108147856f1e300ebc9",
+          "state": "likely"
+        }
+      },
+      "finding_id": "finding:sha256:20858f6e41dd4934a8889d88a42dc0dd91ce4556a8f86a5668e02fbcbafeb7af",
+      "graph_entities": [
+        "symbol:sha256:77f3ba27190d8195599b5ce4ec7f95755b252c98f35739be812fbd1ecdae343e"
+      ],
+      "impact": "Pending list grows without a bound.",
+      "limitations": [
+        "AI review hypothesis; independent triage and validation are required."
+      ],
+      "locations": [
+        {
+          "file_path": "src/lib.rs",
+          "range": {
+            "end_column": 1,
+            "end_line": 15,
+            "start_column": 1,
+            "start_line": 15
+          }
+        }
+      ],
+      "preconditions": [],
+      "producer": {
+        "engine_version": "0.1.0",
+        "product": "cryptosec",
+        "version": "0.1.0"
+      },
+      "remediation": [],
+      "rule_id": "CRYPTOSEC-AI-REVIEW",
+      "schema_version": "1.0.0",
+      "severity": "medium",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "status": "candidate",
+      "title": "Pending list grows without a bound",
+      "unknowns": []
+    },
+    {
+      "category": "access-control",
+      "confidence": "low",
+      "description": "Missing access check.",
+      "evidence": [
+        {
+          "description": "Line cited by the AI review; the quote matched the repository source.",
+          "facts": {
+            "quote": "pub fn apply_unconfirmed"
+          },
+          "kind": "source-code",
+          "location": {
+            "file_path": "src/lib.rs",
+            "range": {
+              "end_column": 1,
+              "end_line": 15,
+              "start_column": 1,
+              "start_line": 15
+            }
+          },
+          "producer": {
+            "engine_version": "0.1.0",
+            "product": "cryptosec",
+            "version": "0.1.0"
+          },
+          "tool": "cryptosec-ai-review",
+          "tool_version": "0.1.0"
+        }
+      ],
+      "extensions": {
+        "cryptosec_ai_review": {
+          "agreeing_finding_ids": [],
+          "area_id": "area-001",
+          "audit_id": "audit:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "citations": [
+            {
+              "end_line": 15,
+              "path": "src/lib.rs",
+              "quote": "pub fn apply_unconfirmed",
+              "start_line": 15
+            }
+          ],
+          "ignored_objections": 1,
+          "objections": [
+            {
+              "argument": "It takes &mut self, so only the owner can call it.",
+              "citations": [
+                {
+                  "end_line": 15,
+                  "path": "src/lib.rs",
+                  "quote": "&mut self",
+                  "start_line": 15
+                }
+              ]
+            }
+          ],
+          "refute_verdict": "refuted",
+          "slice_sha256": "e7a0e6b8a2c22fd1553ef1f92afe51f34814cb283e6c5108147856f1e300ebc9",
+          "state": "candidate"
+        }
+      },
+      "finding_id": "finding:sha256:16ec4c675dce2d575ea5b3c55dc9144e4a5b2673cdf253b257a4c7b301df393e",
+      "graph_entities": [
+        "symbol:sha256:77f3ba27190d8195599b5ce4ec7f95755b252c98f35739be812fbd1ecdae343e"
+      ],
+      "impact": "Missing access check.",
+      "limitations": [
+        "AI review hypothesis; independent triage and validation are required."
+      ],
+      "locations": [
+        {
+          "file_path": "src/lib.rs",
+          "range": {
+            "end_column": 1,
+            "end_line": 15,
+            "start_column": 1,
+            "start_line": 15
+          }
+        }
+      ],
+      "preconditions": [],
+      "producer": {
+        "engine_version": "0.1.0",
+        "product": "cryptosec",
+        "version": "0.1.0"
+      },
+      "remediation": [],
+      "rule_id": "CRYPTOSEC-AI-REVIEW",
+      "schema_version": "1.0.0",
+      "severity": "medium",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "status": "candidate",
+      "title": "Missing access check",
+      "unknowns": []
+    }
+  ],
+  "limitations": [
+    "AI findings are hypotheses for human triage; none is validated, and a model can miss issues or misjudge them.",
+    "Each model saw only one area's slice: the function, its direct callers and callees within a line budget, and the audit findings in those lines.",
+    "Citations were checked against the repository source; the claims themselves were not executed or proven."
+  ],
+  "producer": {
+    "engine_version": "0.1.0",
+    "product": "cryptosec",
+    "version": "0.1.0"
+  },
+  "provider": {
+    "adapter": "replay",
+    "local": true,
+    "model_requested": "replayed-model",
+    "models_used": [
+      "replayed-model"
+    ]
+  },
+  "request_records": [
+    {
+      "content_hash": "sha256:48ec4d985329c5c4d4b2922cd32f92bc421e9dcb4ba4a31f71313725d9fd1525",
+      "correlation_id": "area-001",
+      "created_at": "2026-12-23T03:21:55.284430449Z",
+      "data_class": "full-source",
+      "policy": {
+        "decision": "allowed",
+        "policy_id": "cryptosec-ai-review",
+        "reason": "local runtime receives all data classes"
+      },
+      "provider": {
+        "adapter": "replay",
+        "model_requested": "replayed-model",
+        "model_used": "replayed-model",
+        "upstream_provider": null
+      },
+      "request_id": "9531aabf-347c-43db-a23e-2d2a23de431e",
+      "routing": {
+        "data_collection": "deny",
+        "fallbacks_allowed": false,
+        "require_parameters": true,
+        "zdr": false
+      },
+      "schema_version": "1.0",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "usage": {
+        "cost": null,
+        "input_tokens": 353,
+        "output_tokens": 367
+      }
+    },
+    {
+      "content_hash": "sha256:39d1920310d469ae2532f915c14398d6fbfe3fc3d939cf177e3ef0d7043d6887",
+      "correlation_id": "area-001-refute",
+      "created_at": "2026-12-23T03:21:55.285282074Z",
+      "data_class": "full-source",
+      "policy": {
+        "decision": "allowed",
+        "policy_id": "cryptosec-ai-review",
+        "reason": "local runtime receives all data classes"
+      },
+      "provider": {
+        "adapter": "replay",
+        "model_requested": "replayed-model",
+        "model_used": "replayed-model",
+        "upstream_provider": null
+      },
+      "request_id": "7f54ca5d-7814-418d-aa80-859603b6915a",
+      "routing": {
+        "data_collection": "deny",
+        "fallbacks_allowed": false,
+        "require_parameters": true,
+        "zdr": false
+      },
+      "schema_version": "1.0",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "usage": {
+        "cost": null,
+        "input_tokens": 293,
+        "output_tokens": 10
+      }
+    },
+    {
+      "content_hash": "sha256:8b3403b1f7952c6b9fd116e39a6c4d9dd5d1b01d1fe39468fd31edea4abaf88a",
+      "correlation_id": "area-001-refute",
+      "created_at": "2026-12-23T03:21:55.286081511Z",
+      "data_class": "full-source",
+      "policy": {
+        "decision": "allowed",
+        "policy_id": "cryptosec-ai-review",
+        "reason": "local runtime receives all data classes"
+      },
+      "provider": {
+        "adapter": "replay",
+        "model_requested": "replayed-model",
+        "model_used": "replayed-model",
+        "upstream_provider": null
+      },
+      "request_id": "fe9df262-bfe8-414c-ae04-e0f9e156ffe4",
+      "routing": {
+        "data_collection": "deny",
+        "fallbacks_allowed": false,
+        "require_parameters": true,
+        "zdr": false
+      },
+      "schema_version": "1.0",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "usage": {
+        "cost": null,
+        "input_tokens": 304,
+        "output_tokens": 10
+      }
+    },
+    {
+      "content_hash": "sha256:ae5c26477c58ce46aabf488425b77c092372aafb2c3523f7a1fd0cfb534c43b6",
+      "correlation_id": "area-001-refute",
+      "created_at": "2026-12-23T03:21:55.287296256Z",
+      "data_class": "full-source",
+      "policy": {
+        "decision": "allowed",
+        "policy_id": "cryptosec-ai-review",
+        "reason": "local runtime receives all data classes"
+      },
+      "provider": {
+        "adapter": "replay",
+        "model_requested": "replayed-model",
+        "model_used": "replayed-model",
+        "upstream_provider": null
+      },
+      "request_id": "a8e53810-a0c7-400e-a49d-622518720594",
+      "routing": {
+        "data_collection": "deny",
+        "fallbacks_allowed": false,
+        "require_parameters": true,
+        "zdr": false
+      },
+      "schema_version": "1.0",
+      "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+      "usage": {
+        "cost": null,
+        "input_tokens": 288,
+        "output_tokens": 85
+      }
+    }
+  ],
+  "review_id": "ai-review:sha256:1af95a11c29082f6da8d62af0e561496b808d1a1644095805a723884aaf8a5fe",
+  "schema_version": "1.0.0",
+  "snapshot_id": "pcara:sha256:5b3caa38910c15403484de800b8553313474a3243fdb14d98eae0c7ccb6e28af",
+  "status": "complete",
+  "summary": {
+    "areas_reviewed": 1,
+    "areas_selected": 1,
+    "candidate": 1,
+    "confirmed": 1,
+    "dropped": 3,
+    "hypotheses": 6,
+    "likely": 1
+  }
+}

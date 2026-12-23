@@ -6,6 +6,7 @@
 //! manifest and Markdown report. It never modifies PCARA core contracts and
 //! never executes repository build scripts or tools.
 
+mod ai_review;
 mod bundle;
 mod compare;
 mod dependencies;
@@ -33,6 +34,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
 
+pub use ai_review::{
+    hypotheses_schema, refute_schema, review_state, run_ai_review, validate_ai_review,
+    AiReviewOptions, AiReviewOutcome, Citation, ReplayProvider, ReviewState,
+    AI_REVIEW_SCHEMA_VERSION, AI_REVIEW_TOOL, DEFAULT_MAX_AREAS, DEFAULT_MAX_SLICE_LINES,
+};
 pub use bundle::{
     build_bundle, build_bundle_with_key, generate_hybrid_keypair_files, generate_keypair_files,
     load_bundle_public_key_file, load_bundle_signing_key_file, load_public_key_file,
@@ -171,6 +177,8 @@ pub enum CryptoSecError {
     InvalidManifest(String),
     #[error("invalid existing CryptoSec audit: {0}")]
     InvalidAudit(String),
+    #[error("invalid AI review: {0}")]
+    InvalidAiReview(String),
     #[error("invalid threat model input: {0}")]
     InvalidThreatModel(String),
     #[error("invalid triage input: {0}")]
