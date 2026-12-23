@@ -1154,6 +1154,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "hex",
+ "pcara-ai",
  "pcara-analyzers",
  "pcara-core",
  "pcara-export",

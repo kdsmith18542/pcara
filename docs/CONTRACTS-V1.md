@@ -31,13 +31,14 @@ by `pcara schemas --output <dir>`, and mirrored in
 | `check-report.schema.json` | `pcara check` coverage and summary report | `1.0.0` | Rules that ran, files checked per language, files skipped with reasons, manifests read, what is not checked, severity counts, `snapshot_id` link; findings stay in `finding` documents (ADR-0019) |
 | `cryptosec-worker-profile.schema.json` | Opt-in CryptoSec worker profile | `profile_version: 1.0.0` | gVisor backend and pinned runtime version, toolchain image by SHA-256 with SBOM and license review, non-root workload, read-only inputs under `/work`, one bounded scratch, allow-listed argv commands with timeouts, declared outputs, required limits, network `none`, explicit environment (ADR-0027); a profile runs nothing by itself |
 | `cryptosec-worker-result.schema.json` | CryptoSec worker result (`worker-result.json`) | `worker_result_version: 1.0.0` | Executed-worker evidence from `cryptosec worker run`: profile digest, pinned runtime and platform, image and dependency digests, the command, status (`succeeded`, `failed`, `killed`, `timed-out`) with exit code or signal, time, capped stdout/stderr sizes and digests, each declared output's state and digest, limits and network `none`; attachable to an audit as the `worker-result.json` sidecar (ADR-0027) |
+| `cryptosec-ai-review.schema.json` | CryptoSec AI review (`ai-review.json`) | `schema_version: 1.0.0` | Output of the opt-in AI review (ADR-0028): reviewed areas with slice digests and status, AI findings as `finding` 1.0.0 objects with a confirmed, likely or candidate state in `extensions.cryptosec_ai_review`, dropped hypotheses with reasons, provider and models used, egress class and policy, budget use and content-free request records |
 | `registry.json` | Schema registry index | `1.0.0` | Lists all fourteen schemas, versions, files and `$id`s |
 
 `pcara_export::PUBLISHED_SCHEMAS` is the single embedded registry list;
 `schemas_well_formed()` compiles every schema and checks that `registry.json`
-lists exactly the embedded set, and `pcara schemas` writes all fifteen files.
+lists exactly the embedded set, and `pcara schemas` writes all sixteen files.
 `cryptosec-audit.valid.json`, `cryptosec-audit-rust.valid.json`, `cryptosec-audit-mixed.valid.json`, `cryptosec-bundle.valid.json`,
-`cryptosec-dependencies.valid.json`, `cryptosec-test-results.valid.json`, `cryptosec-worker-profile.valid.json` and `cryptosec-worker-result.valid.json`
+`cryptosec-dependencies.valid.json`, `cryptosec-test-results.valid.json`, `cryptosec-worker-profile.valid.json`, `cryptosec-worker-result.valid.json` and `cryptosec-ai-review.valid.json`
 are included in the compatibility fixture list; the schemas were added by the
 optional module documented in [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md).
 `check-report.valid.json` is in the same list; `pcara check` findings use the

@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — CryptoSec AI review engine (2026-12-23)
+- `pcara-cryptosec` gains the ADR-0028 review engine (`run_ai_review`): it picks risky areas (functions holding audit findings, and state-changing Solidity entry points), builds a numbered slice of each area with its direct callees and callers, asks the model for hypotheses that cite exact lines, drops any hypothesis whose citations are not in the snapshot, not in the slice or do not match the source, runs a refute pass, and marks each survivor confirmed, likely or candidate. AI findings use the `finding` 1.0.0 envelope with status `candidate`.
+- All calls go through the `pcara-ai` gateway as `full-source`: a hosted provider is refused unless the operator allows source egress for that provider and sets a token or cost cap; request records keep hashes and usage, never prompts. `ReplayProvider` serves recorded answers for tests and reproducible runs.
+- New published schema `cryptosec-ai-review` `1.0.0` with a compatibility fixture. The command and the audit attachment follow in the next change.
+
 ### Added — Design note for the CryptoSec AI review layer (2026-12-23)
 - ADR-0028 (Proposed) describes an opt-in `pcara cryptosec ai-review` command: graph slices per risky area, hypotheses that must cite exact lines, an evidence check that drops citations not in the snapshot, a refute pass, and confirmed/likely/candidate states, written as an `ai-review.json` audit sidecar. Code is sent to a hosted model only with `--allow-source-egress`; there is no default provider or model.
 - `docs/REMAINING-WORK-AUDIT.md` now records the sandboxed worker as built (it still said "not built yet") and lists the AI review layer as in progress.

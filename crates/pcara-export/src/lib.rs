@@ -65,6 +65,10 @@ pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-worker-profile.schema.json"
 ));
+pub const CRYPTOSEC_AI_REVIEW_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-ai-review.schema.json"
+));
 pub const CRYPTOSEC_WORKER_RESULT_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-worker-result.schema.json"
@@ -93,6 +97,7 @@ pub const CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE: &str = "cryptosec-dependencies.sch
 pub const CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE: &str = "cryptosec-test-results.schema.json";
 pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA_FILE: &str = "cryptosec-worker-profile.schema.json";
 pub const CRYPTOSEC_WORKER_RESULT_SCHEMA_FILE: &str = "cryptosec-worker-result.schema.json";
+pub const CRYPTOSEC_AI_REVIEW_SCHEMA_FILE: &str = "cryptosec-ai-review.schema.json";
 pub const CHECK_REPORT_SCHEMA_FILE: &str = "check-report.schema.json";
 pub const SCHEMA_REGISTRY_FILE: &str = "registry.json";
 pub const FINDINGS_FILE: &str = "findings.json";
@@ -185,6 +190,12 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.0.0",
         file: CRYPTOSEC_WORKER_RESULT_SCHEMA_FILE,
         content: CRYPTOSEC_WORKER_RESULT_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-ai-review",
+        version: "1.0.0",
+        file: CRYPTOSEC_AI_REVIEW_SCHEMA_FILE,
+        content: CRYPTOSEC_AI_REVIEW_SCHEMA,
     },
     PublishedSchema {
         name: "check-report",
@@ -2190,6 +2201,11 @@ mod tests {
                 CRYPTOSEC_WORKER_RESULT_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/cryptosec-worker-result.valid.json"),
                 "worker_result_version",
+            ),
+            (
+                CRYPTOSEC_AI_REVIEW_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-ai-review.valid.json"),
+                "schema_version",
             ),
         ];
         for (schema, fixture, version_field) in fixtures {
