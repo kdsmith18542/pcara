@@ -299,6 +299,61 @@ jobs:
             PCARA_WORKER_ROOTFS="$RUNNER_TEMP/busybox-rootfs.tar" \
             PCARA_WORKER_RUNSC="$(command -v runsc)" \
             "$binary" --test-threads=1
+          echo "$binary" > "$RUNNER_TEMP/worker-sandbox-binary"
+
+      - name: Prepare running without root (user namespaces, subordinate ids)
+        run: |
+          set -euo pipefail
+          command -v newuidmap >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uidmap; }
+          user=$(id -un)
+          grep -q "^$user:" /etc/subuid || sudo usermod --add-subuids 200000-265535 "$user"
+          grep -q "^$user:" /etc/subgid || sudo usermod --add-subgids 200000-265535 "$user"
+          # Ubuntu 23.10+ blocks unprivileged user namespaces through AppArmor
+          # unless an administrator allows them.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          test -f /sys/fs/cgroup/cgroup.controllers
+
+      - name: Escape and limit conformance tests under gVisor without root
+        run: |
+          set -euo pipefail
+          # A transient service as this user with a delegated cgroup v2
+          # subtree, as systemd gives a desktop session's processes.
+          sudo systemd-run --uid="$(id -u)" --gid="$(id -g)" -p Delegate=yes \
+            --wait --pipe --collect --working-directory="$PWD" \
+            --setenv=PCARA_WORKER_TESTS=1 \
+            --setenv=PCARA_WORKER_EXPECT_ROOTLESS=1 \
+            --setenv=PCARA_WORKER_ROOTFS="$RUNNER_TEMP/busybox-rootfs.tar" \
+            --setenv=PCARA_WORKER_RUNSC="$(command -v runsc)" \
+            /usr/bin/unshare --map-auto --map-root-user --mount --cgroup -- \
+            "$(cat "$RUNNER_TEMP/worker-sandbox-binary")" --test-threads=1
+
+      - name: pcara cryptosec worker run without root, end to end
+        run: |
+          set -euo pipefail
+          cargo build --quiet --locked -p pcara-cli
+          work="$RUNNER_TEMP/rootless-e2e"
+          mkdir -p "$work/repo"
+          printf '#!/bin/sh\nid -u\nmkdir -p /work/scratch/results\necho ok > /work/scratch/results/out.txt\n' > "$work/repo/run.sh"
+          chmod 755 "$work/repo/run.sh"
+          jq --arg sha "$BUSYBOX_ROOTFS_SHA256" '
+            .image.rootfs_sha256 = $sha
+            | .inputs.dependencies = []
+            | .commands = [{"id": "run", "argv": ["/work/repo/run.sh"], "workdir": "/work/repo", "timeout_seconds": 60}]
+            | .outputs = [{"path": "results/out.txt", "max_bytes": 1024}]
+            | .env = {"PATH": "/bin"}
+            | .scratch.size_mb = 16
+            | .limits.memory_mb = 256' \
+            fixtures/contracts-v1/cryptosec-worker-profile.valid.json > "$work/profile.json"
+          sudo systemd-run --uid="$(id -u)" --gid="$(id -g)" -p Delegate=yes \
+            --wait --pipe --collect --working-directory="$work" \
+            --setenv=PATH=/usr/local/bin:/usr/bin:/bin \
+            "$PWD/target/debug/pcara" cryptosec worker run profile.json --command run \
+            --image "$RUNNER_TEMP/busybox-rootfs.tar" --repo repo --out out --json
+          test "$(jq -r .status "$work/out/worker-result.json")" = succeeded
+          grep -qx 65534 "$work/out/stdout.log"
+          grep -qx ok "$work/out/outputs/results/out.txt"
 
   release-policy:
     name: Release packaging and image-pin policy

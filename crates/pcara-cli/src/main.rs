@@ -1998,7 +1998,74 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
     })
 }
 
+/// Set on the copy of `pcara` that runs inside the worker's user namespace.
+const WORKER_USERNS_ENV: &str = "PCARA_WORKER_USERNS";
+
+/// Without root, run this same command again inside a new user, mount and
+/// cgroup namespace (subordinate ids from /etc/subuid and /etc/subgid map the
+/// sandbox's user), where it may mount the scratch tmpfs; the sandbox's
+/// cgroup then comes from the caller's delegated cgroup v2 subtree.
+#[cfg(target_os = "linux")]
+fn rerun_worker_in_user_namespace() -> Result<Option<i32>, CliError> {
+    let status = std::fs::read_to_string("/proc/self/status")?;
+    let already = std::env::var_os(WORKER_USERNS_ENV).is_some();
+    let Some((setpriv, unshare)) = user_namespace_tools(&status, already, system_tool)? else {
+        return Ok(None);
+    };
+    let exe = std::env::current_exe()?;
+    let status = std::process::Command::new(setpriv)
+        .args(["--pdeathsig", "KILL", "--"])
+        .arg(unshare)
+        .args(["--map-auto", "--map-root-user", "--mount", "--cgroup", "--"])
+        .arg(exe)
+        .args(std::env::args_os().skip(1))
+        .env(WORKER_USERNS_ENV, "1")
+        .status()?;
+    Ok(Some(status.code().unwrap_or(EXIT_ERROR)))
+}
+
+/// A system tool from the standard directories, never from `PATH`.
+#[cfg(target_os = "linux")]
+fn system_tool(name: &str) -> Option<std::path::PathBuf> {
+    ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        .iter()
+        .map(|dir| Path::new(dir).join(name))
+        .find(|path| path.is_file())
+}
+
+/// `setpriv` and `unshare` to rerun the worker in a user namespace, or
+/// `None` when it is root (by `/proc/self/status`) or already rerun.
+#[cfg(target_os = "linux")]
+fn user_namespace_tools(
+    status: &str,
+    already: bool,
+    tool: fn(&str) -> Option<std::path::PathBuf>,
+) -> Result<Option<(std::path::PathBuf, std::path::PathBuf)>, CliError> {
+    let euid = status
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))
+        .and_then(|fields| fields.split_whitespace().nth(1));
+    if euid == Some("0") || already {
+        return Ok(None);
+    }
+    let (Some(setpriv), Some(unshare)) = (tool("setpriv"), tool("unshare")) else {
+        return Err(CliError::Usage(
+            "running the worker without root needs setpriv and unshare (util-linux)".to_string(),
+        ));
+    };
+    if tool("newuidmap").is_none() || tool("newgidmap").is_none() {
+        return Err(CliError::Usage(
+            "running the worker without root needs newuidmap and newgidmap (the uidmap package) and subordinate ids for this user in /etc/subuid and /etc/subgid; or run it as root".to_string(),
+        ));
+    }
+    Ok(Some((setpriv, unshare)))
+}
+
 fn run_cryptosec_worker_run(args: CryptoSecWorkerRunArgs) -> Result<i32, CliError> {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = rerun_worker_in_user_namespace()? {
+        return Ok(code);
+    }
     let profile = read_worker_profile(&args.profile)?;
     let runsc = match args.runsc {
         Some(path) => path,
@@ -3206,4 +3273,47 @@ fn run_doctor(args: DoctorArgs) -> Result<i32, CliError> {
         );
     }
     Ok(if report.ok() { EXIT_OK } else { EXIT_ERROR })
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn every_tool(name: &str) -> Option<PathBuf> {
+        Some(PathBuf::from("/usr/bin").join(name))
+    }
+
+    fn no_uidmap(name: &str) -> Option<PathBuf> {
+        if name.starts_with("new") {
+            None
+        } else {
+            every_tool(name)
+        }
+    }
+
+    fn no_tools(_: &str) -> Option<PathBuf> {
+        None
+    }
+
+    #[test]
+    fn worker_reruns_in_a_user_namespace_only_without_root() {
+        let user = "Name:\tpcara\nUid:\t1000\t1000\t1000\t1000\n";
+        let root = "Uid:\t1000\t0\t0\t0\n";
+        assert!(user_namespace_tools(root, false, every_tool)
+            .expect("root")
+            .is_none());
+        assert!(user_namespace_tools(user, true, every_tool)
+            .expect("rerun")
+            .is_none());
+        let (setpriv, unshare) = user_namespace_tools(user, false, every_tool)
+            .expect("tools")
+            .expect("rerun needed");
+        assert!(setpriv.ends_with("setpriv") && unshare.ends_with("unshare"));
+        let error = user_namespace_tools(user, false, no_tools).expect_err("no tools");
+        assert!(error.to_string().contains("setpriv and unshare"), "{error}");
+        let error = user_namespace_tools(user, false, no_uidmap).expect_err("no uidmap");
+        assert!(error.to_string().contains("newuidmap"), "{error}");
+        assert!(system_tool("definitely-not-a-pcara-tool").is_none());
+    }
 }
