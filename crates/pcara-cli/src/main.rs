@@ -309,6 +309,23 @@ enum CryptoSecWorkerCommand {
     Plan(CryptoSecWorkerPlanArgs),
     /// Run one allowed command under gVisor and write executed-worker evidence (Linux, root).
     Run(CryptoSecWorkerRunArgs),
+    /// Rewrite an exported root filesystem tar into a canonical one and print its SHA-256.
+    PrepareImage(CryptoSecWorkerPrepareImageArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecWorkerPrepareImageArgs {
+    /// Uncompressed root filesystem tar, for example `docker export` of a pinned image.
+    input: PathBuf,
+    /// Canonical tar to write; its SHA-256 is the profile's `image.rootfs_sha256`.
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
+    /// Overwrite an existing output file.
+    #[arg(long)]
+    force: bool,
+    /// Print a JSON summary instead of text.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1817,6 +1834,7 @@ fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
             CryptoSecWorkerCommand::ValidateProfile(args) => run_cryptosec_worker_validate(args),
             CryptoSecWorkerCommand::Plan(args) => run_cryptosec_worker_plan(args),
             CryptoSecWorkerCommand::Run(args) => run_cryptosec_worker_run(args),
+            CryptoSecWorkerCommand::PrepareImage(args) => run_cryptosec_worker_prepare_image(args),
         },
     }
 }
@@ -1934,6 +1952,41 @@ fn run_cryptosec_worker_plan(args: CryptoSecWorkerPlanArgs) -> Result<i32, CliEr
     };
     let plan = plan_worker_command(&validated, &args.command, &inputs, platform)?;
     println!("{}", serde_json::to_string_pretty(&plan)?);
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_worker_prepare_image(
+    args: CryptoSecWorkerPrepareImageArgs,
+) -> Result<i32, CliError> {
+    if !args.input.is_file() {
+        return Err(CliError::Usage(format!(
+            "{} is not a root filesystem tar",
+            args.input.display()
+        )));
+    }
+    if args.output.exists() && !args.force {
+        return Err(CliError::Usage(format!(
+            "{} exists; pass --force to overwrite it",
+            args.output.display()
+        )));
+    }
+    let result = pcara_cryptosec::normalize_rootfs(&args.input, &args.output)?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&result)?);
+    } else {
+        println!(
+            "rootfs_sha256 {} ({} entries, {} bytes; dropped {}) -> {}",
+            result.sha256,
+            result.entries,
+            result.bytes,
+            if result.dropped.is_empty() {
+                "nothing".to_string()
+            } else {
+                result.dropped.join(", ")
+            },
+            args.output.display()
+        );
+    }
     Ok(EXIT_OK)
 }
 

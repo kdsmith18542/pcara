@@ -395,6 +395,19 @@ match is stated as a limitation, a mismatch is listed under unknowns, and the
 report's "Source tree" row says which. A one-line edit to the tree is enough to
 turn a match into a mismatch.
 
+`pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force]
+[--json]` makes the image digest reproducible. `docker export` of the same
+pinned image gives a different tar each time, because Docker adds container
+files (`/.dockerenv`, `/etc/hostname`, `/etc/hosts`, `/etc/resolv.conf`) with
+the current time. `prepare-image` drops those files and device nodes, sorts
+entries by path, zeroes every timestamp, drops owner names (keeping numeric
+ids), and stores each group of hard links once under its first path, then
+prints the SHA-256 to put in `image.rootfs_sha256`. Two exports of
+`busybox:1.37` made at different times, and of the 1.6 GB `rust:1.96.0`
+image, give identical output (`busybox:1.37@sha256:5b0da975…` gives
+`22b1d379…`, which CI checks on GitHub's machines). It reads the tar as data
+and runs nothing.
+
 The `pids` limit is the workload's own process limit: the worker sets it as
 `RLIMIT_NPROC`, which gVisor enforces inside the sandbox on every platform, and
 gives the host cgroup 256 more for gVisor's own tasks. A host cgroup limit
