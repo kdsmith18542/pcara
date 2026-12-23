@@ -345,6 +345,11 @@ mod imp {
             .arg(format!("--log={}", runsc_log.display()))
             .arg("--log-format=json")
             .args(&plan.runsc_args)
+            // Without real root, the kernel won't load runsc's eBPF device
+            // filter. The sandbox's host processes then run as an ordinary
+            // user, who cannot open privileged devices anyway; root runs keep
+            // the filter. Resource limits (cpu, memory, pids) still apply.
+            .args(rootless_cgroup.as_ref().map(|_| "--device-cgroup=skip"))
             .arg("run")
             .arg(format!("--bundle={}", bundle.display()))
             .arg(&container_id)

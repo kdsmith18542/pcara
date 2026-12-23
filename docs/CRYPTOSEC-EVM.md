@@ -362,7 +362,10 @@ memory and pids controllers. Start it from such a subtree, for example with
 unprivileged user namespaces through AppArmor unless an administrator allows
 them (`kernel.apparmor_restrict_unprivileged_userns`). Without cgroup v2 or
 without delegation it refuses to run, so the limits never weaken (ADR-0027
-§4). Before anything starts it checks that `runsc --version`
+§4). One host-side layer differs: an unprivileged user cannot load runsc's
+eBPF device filter, so rootless runs pass `--device-cgroup=skip`; the
+sandbox's host processes then run as that ordinary user, who cannot open
+privileged devices anyway. Root runs keep the filter. Before anything starts it checks that `runsc --version`
 matches the profile's pin (and the binary's SHA-256 when the profile gives
 one) and that the image and every dependency archive match their SHA-256. It
 unpacks them into a private work directory, mounts a tmpfs of the profile's
