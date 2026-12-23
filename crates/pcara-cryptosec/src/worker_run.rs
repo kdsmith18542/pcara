@@ -315,7 +315,7 @@ mod imp {
         )?;
         let container_id = format!("cryptosec-{}", random_suffix()?);
         let rootless_cgroup = if rootless {
-            Some(RootlessCgroup::prepare(&container_id)?)
+            Some(RootlessCgroup::prepare(&container_id, &profile.limits)?)
         } else {
             None
         };
@@ -500,7 +500,10 @@ mod imp {
     const NEEDED_CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
 
     impl RootlessCgroup {
-        fn prepare(container_id: &str) -> Result<Self, CryptoSecError> {
+        fn prepare(
+            container_id: &str,
+            limits: &crate::worker::WorkerLimits,
+        ) -> Result<Self, CryptoSecError> {
             let no_delegation = |detail: String| {
                 unavailable(format!(
                     "running without root needs a delegated cgroup v2 subtree with the cpu, memory and pids controllers ({detail}); run the worker as root instead, or start it from a delegated cgroup, for example `systemd-run --user --scope -p Delegate=yes`"
@@ -591,10 +594,38 @@ mod imp {
             fs::create_dir(&absolute).map_err(|error| {
                 no_delegation(format!("cannot create {}: {error}", absolute.display()))
             })?;
-            Ok(Self {
+            // Set the limits on the sandbox's cgroup ourselves: rootless
+            // runsc places its processes here but, as CI showed, leaves the
+            // limits unset. `verify_limits` checks them once it runs.
+            let cgroup = Self {
                 relative: format!("{base_relative}/{container_id}"),
                 absolute,
-            })
+            };
+            let memory = limits.memory_mb.saturating_mul(1024 * 1024);
+            for (file, value) in [
+                ("memory.max", memory.to_string()),
+                ("memory.swap.max", "0".to_string()),
+                (
+                    "pids.max",
+                    limits
+                        .pids
+                        .saturating_add(crate::worker::SANDBOX_HOST_TASKS)
+                        .to_string(),
+                ),
+                (
+                    "cpu.max",
+                    format!("{} 100000", u64::from(limits.cpus) * 100_000),
+                ),
+            ] {
+                let path = cgroup.absolute.join(file);
+                if file == "memory.swap.max" && !path.exists() {
+                    continue; // swap accounting off: no swap to limit
+                }
+                fs::write(&path, value).map_err(|error| {
+                    no_delegation(format!("cannot set {}: {error}", path.display()))
+                })?;
+            }
+            Ok(cgroup)
         }
     }
 
