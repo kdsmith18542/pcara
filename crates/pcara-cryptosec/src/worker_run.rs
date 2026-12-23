@@ -596,21 +596,35 @@ mod imp {
             return Ok(());
         }
         let mount = find_program("mount").ok_or("mount is not installed")?;
-        let status = Command::new(mount)
-            .args([
+        // The kernel refuses to mount cgroup2 directly onto the root of an
+        // existing cgroup2 mount, so cover it with an empty tmpfs first.
+        let mut mounted = true;
+        for args in [
+            [
+                "-t",
+                "tmpfs",
+                "-o",
+                "nosuid,nodev,noexec,size=4k",
+                "cryptosec-cgroup",
+                CGROUP_ROOT,
+            ],
+            [
                 "-t",
                 "cgroup2",
                 "-o",
                 "nosuid,nodev,noexec",
                 "cgroup2",
                 CGROUP_ROOT,
-            ])
-            .env_clear()
-            .status()
-            .map_err(|error| format!("cannot mount the cgroup namespace's cgroup2: {error}"))?;
-        if !status.success()
-            || !(listed("cgroup.procs") || listed("cryptosec-supervisor/cgroup.procs"))
-        {
+            ],
+        ] {
+            let status = Command::new(&mount)
+                .args(args)
+                .env_clear()
+                .status()
+                .map_err(|error| format!("cannot mount the cgroup namespace's cgroup2: {error}"))?;
+            mounted &= status.success();
+        }
+        if !mounted || !(listed("cgroup.procs") || listed("cryptosec-supervisor/cgroup.procs")) {
             return Err(
                 "cannot mount this cgroup namespace's cgroup2 view at /sys/fs/cgroup".to_string(),
             );
