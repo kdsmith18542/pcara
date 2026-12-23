@@ -170,7 +170,7 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
     },
     PublishedSchema {
         name: "cryptosec-test-results",
-        version: "1.0.0",
+        version: "1.1.0",
         file: CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE,
         content: CRYPTOSEC_TEST_RESULTS_SCHEMA,
     },
@@ -2077,6 +2077,16 @@ mod tests {
                 published.version
             };
             let field = &schema["properties"][version_field];
+            if published.name == "cryptosec-test-results" {
+                // 1.0.0 (Forge only) stays valid; 1.1.0 adds cargo test
+                // output and worker provenance.
+                let versions = field["enum"]
+                    .as_array()
+                    .expect("test-results versions enum");
+                assert_eq!(versions.last(), Some(&Value::from(expected)));
+                assert!(versions.contains(&Value::from("1.0.0")));
+                continue;
+            }
             if published.name == "cryptosec-audit" {
                 // The audit schema accepts 1.0.0 (EVM manifests, unchanged),
                 // 1.1.0 (Rust manifests) and 1.2.0 (EVM manifests that also

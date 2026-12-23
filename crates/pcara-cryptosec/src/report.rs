@@ -511,11 +511,14 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
                         test_results.summary.skipped
                     );
                     let _ = writeln!(out, "- Warnings: {}", test_results.warning_count);
+                    if let Some(run) = &test_results.worker_result_sha256 {
+                        let _ = writeln!(
+                            out,
+                            "- Ran in the gVisor worker: worker result SHA-256 `{run}`"
+                        );
+                    }
                     let _ = writeln!(out);
-                    let _ = writeln!(
-                        out,
-                        "Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities."
-                    );
+                    let _ = writeln!(out, "{}", test_results_note(test_results));
                     let _ = writeln!(out);
                 }
             }
@@ -774,6 +777,14 @@ pub(crate) fn review_progress(findings: &[Value]) -> (u64, u64) {
         .count() as u64;
     let total = findings.len() as u64;
     (reviewed, total.saturating_sub(reviewed))
+}
+
+fn test_results_note(test_results: &crate::types::TestResultsSidecarInfo) -> &'static str {
+    if test_results.worker_result_sha256.is_some() {
+        "These test results were read from a run of the opt-in gVisor worker (ADR-0027): the tests ran there with no network, read-only inputs and the profile's limits. CryptoSec itself did not execute them. Passing tests are not proof of absence of vulnerabilities."
+    } else {
+        "Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities."
+    }
 }
 
 const WORKER_RESULT_NOTE: &str = "The worker result is executed-worker evidence from the opt-in gVisor worker (ADR-0027): the allowed command ran with no network, read-only inputs and the profile's limits, and ended as shown. It is not a finding and it does not change the static-analysis status or findings. \"Source tree\" says whether the worker saw exactly the files audited here (every entry except .git).";
@@ -1470,7 +1481,14 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                             ),
                         ),
                         ("Warnings", test_results.warning_count.to_string()),
-                    ] {
+                    ]
+                    .into_iter()
+                    .chain(test_results.worker_result_sha256.as_ref().map(|run| {
+                        (
+                            "Ran in the gVisor worker",
+                            format!("worker result SHA-256 {run}"),
+                        )
+                    })) {
                         let _ = writeln!(
                             out,
                             "<tr><th>{}</th><td><code>{}</code></td></tr>",
@@ -1478,7 +1496,11 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                             html_escape(&value)
                         );
                     }
-                    out.push_str("</tbody></table>\n<p class=\"muted\">Recorded test results are imported from externally produced output only; CryptoSec did not execute the tests or repository code and does not verify that the recorded output matches the current source tree. Passing tests are not proof of absence of vulnerabilities.</p>\n");
+                    let _ = writeln!(
+                        out,
+                        "</tbody></table>\n<p class=\"muted\">{}</p>",
+                        html_escape(test_results_note(test_results))
+                    );
                 }
             }
             if let Some(worker) = &sidecars.worker_result {

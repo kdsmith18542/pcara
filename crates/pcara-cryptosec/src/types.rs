@@ -297,6 +297,10 @@ pub struct TestResultsSidecarInfo {
     pub input: SidecarTestInput,
     pub summary: SidecarTestSummary,
     pub warning_count: u64,
+    /// SHA-256 of the canonical `worker-result.json` of the worker run the
+    /// results were read from, when they came from the gVisor worker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_result_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
