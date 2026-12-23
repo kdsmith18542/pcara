@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — `pcara cryptosec ai-review` and AI reviews in audits (2026-12-23)
+- `pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE --provider PROVIDER --model MODEL` runs the ADR-0028 review over a finished audit after checking that the repository still scans to the audit's snapshot. Providers: `local`, `openrouter`, `gemini` or `replay:FILE`; no default provider or model. Hosted providers need `--allow-source-egress PROVIDER` and `--max-tokens` or `--max-cost`, or nothing is sent.
+- `cryptosec audit --ai-review FILE` attaches the review as the `ai-review.json` sidecar: `sidecars.ai_review` lists counts and every AI finding, reports show confirmed and likely AI findings and an appendix of candidates, and bundles include and verify the file. `audit_id`, `findings.json`, gates and comparisons are unchanged. A review of another audit or snapshot is refused.
+
 ### Added — CryptoSec AI review engine (2026-12-23)
 - `pcara-cryptosec` gains the ADR-0028 review engine (`run_ai_review`): it picks risky areas (functions holding audit findings, and state-changing Solidity entry points), builds a numbered slice of each area with its direct callees and callers, asks the model for hypotheses that cite exact lines, drops any hypothesis whose citations are not in the snapshot, not in the slice or do not match the source, runs a refute pass, and marks each survivor confirmed, likely or candidate. AI findings use the `finding` 1.0.0 envelope with status `candidate`.
 - All calls go through the `pcara-ai` gateway as `full-source`: a hosted provider is refused unless the operator allows source egress for that provider and sets a token or cost cap; request records keep hashes and usage, never prompts. `ReplayProvider` serves recorded answers for tests and reproducible runs.
