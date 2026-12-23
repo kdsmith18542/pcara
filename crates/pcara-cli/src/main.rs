@@ -395,6 +395,9 @@ struct CryptoSecAuditArgs {
     /// Attach validated recorded test-results JSON produced by `pcara cryptosec test-results` as a recorded sidecar.
     #[arg(long, value_name = "FILE")]
     test_results: Option<PathBuf>,
+    /// Attach worker-result.json from `pcara cryptosec worker run` as executed-worker evidence.
+    #[arg(long, value_name = "FILE")]
+    worker_result: Option<PathBuf>,
     /// Overwrite a non-empty output directory.
     #[arg(long)]
     force: bool,
@@ -741,7 +744,8 @@ impl CliError {
                 | CryptoSecError::InvalidGate(_)
                 | CryptoSecError::InvalidDependencies(_)
                 | CryptoSecError::InvalidTestResults(_)
-                | CryptoSecError::InvalidWorkerProfile(_),
+                | CryptoSecError::InvalidWorkerProfile(_)
+                | CryptoSecError::InvalidWorkerResult(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -2098,6 +2102,10 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
         Some(path) => Some(read_cryptosec_sidecar_input(path, "--test-results")?),
         None => None,
     };
+    let worker_result_sidecar = match &args.worker_result {
+        Some(path) => Some(read_cryptosec_sidecar_input(path, "--worker-result")?),
+        None => None,
+    };
     let product = build_audit_with_options(
         &args.path,
         &scan_result.snapshot,
@@ -2107,6 +2115,7 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             threat_model,
             dependencies_sidecar,
             test_results_sidecar,
+            worker_result_sidecar,
         },
     )?;
     let written = write_audit(&output_absolute, &product, args.force)?;

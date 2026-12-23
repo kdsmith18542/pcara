@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pcara.dev/schemas/1.1.0/cryptosec-bundle.schema.json",
   "title": "CryptoSec Report Bundle Manifest",
-  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the schema version, audit identity and SHA-256/size of every bundled report artifact. The optional signature is either Ed25519 alone or hybrid Ed25519 + ML-DSA-65 (FIPS 204), where both halves sign the same domain-separated payload and both must verify. When the audit declares attached sidecars, the canonical file list also includes dependencies.json and/or test-results.json. Bundles written by schema 1.0.0 (Ed25519 only) remain verifiable by CryptoSec verifiers that know both versions.",
+  "description": "Versioned manifest for a CryptoSec report bundle. bundle_id commits to the schema version, audit identity and SHA-256/size of every bundled report artifact. The optional signature is either Ed25519 alone or hybrid Ed25519 + ML-DSA-65 (FIPS 204), where both halves sign the same domain-separated payload and both must verify. When the audit declares attached sidecars, the canonical file list also includes dependencies.json, test-results.json and/or worker-result.json. Bundles written by schema 1.0.0 (Ed25519 only) remain verifiable by CryptoSec verifiers that know both versions.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {

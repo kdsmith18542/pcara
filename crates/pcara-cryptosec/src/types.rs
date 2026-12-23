@@ -306,12 +306,42 @@ pub struct SidecarsInfo {
     pub dependencies: Option<DependencySidecarInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test_results: Option<TestResultsSidecarInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_result: Option<WorkerResultSidecarInfo>,
 }
 
 impl SidecarsInfo {
     pub fn is_empty(&self) -> bool {
-        self.dependencies.is_none() && self.test_results.is_none()
+        self.dependencies.is_none() && self.test_results.is_none() && self.worker_result.is_none()
     }
+}
+
+/// Manifest summary of an attached, validated `cryptosec-worker-result`
+/// sidecar (`worker-result.json`): evidence that one allowed command ran
+/// inside the ADR-0027 gVisor worker, and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerResultSidecarInfo {
+    pub schema_version: String,
+    pub file: String,
+    pub sha256: String,
+    pub evidence_kind: String,
+    pub profile_name: String,
+    pub profile_digest: String,
+    pub command_id: String,
+    pub runtime_version: String,
+    pub platform: String,
+    pub image_sha256: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    pub outputs_collected: u64,
+    pub outputs_declared: u64,
+    pub output_truncated: bool,
+    pub repository_tree_sha256: String,
+    /// Whether `repository_tree_sha256` equals the tree digest of the
+    /// directory this audit was built from.
+    pub matches_audited_tree: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

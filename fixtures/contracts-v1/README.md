@@ -19,6 +19,7 @@ published schemas (`schemas/`):
 | `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |
 | `check-report.valid.json` | `check-report.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-worker-profile.valid.json` | `cryptosec-worker-profile.schema.json` (`profile_version: 1.0.0`, ADR-0027) |
+| `cryptosec-worker-result.valid.json` | `cryptosec-worker-result.schema.json` (`worker_result_version: 1.0.0`, ADR-0027); recorded from a real `cryptosec worker run` of BDK's `cargo test --workspace` under gVisor |
 
 Compatibility rules:
 

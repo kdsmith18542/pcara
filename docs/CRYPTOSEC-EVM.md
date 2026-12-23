@@ -354,8 +354,29 @@ image and dependency digests, the command, `status` of `succeeded`, `failed`,
 `killed` or `timed-out`, exit code or signal, time taken, stream sizes and
 truncation, and each output's state and SHA-256), `stdout.log`, `stderr.log`
 and `outputs/`. The exit code is 0 only when the command succeeded.
-`cryptosec audit` still never calls the worker; feeding its results into an
-audit is the next step.
+`worker-result.json` follows the published schema `cryptosec-worker-result`
+`1.0.0`, and the worker checks every result against it before writing it.
+
+`cryptosec audit` never calls the worker, but `cryptosec audit ...
+--worker-result worker-result.json` attaches a result as the
+`worker-result.json` sidecar. `audit.json` records a summary under
+`sidecars.worker_result` (evidence kind `executed-worker`, profile digest,
+command, runtime and platform, image digest, status and exit code, outputs
+collected and whether output was truncated) and an artifact of kind
+`worker-result-json`. `report.md` and `report.html` gain a "Worker result"
+section, and report bundles include the file, so it is covered by the bundle's
+digests and its Ed25519 or hybrid Ed25519 + ML-DSA-65 signature. Loading an
+audit or verifying a bundle refuses a worker result whose bytes or summary
+don't match `audit.json`. The worker result is evidence, not a finding: it does
+not change the audit's status, findings or `audit_id`. A command that did not
+succeed, truncated output and uncollected outputs are listed under unknowns.
+The worker also records `repository_tree_sha256`, a `pcara-tree-v1` digest of
+the repository tree it mounted (every entry except `.git`; symlinks by target,
+never followed), taken before the command runs. `cryptosec audit` computes the
+same digest for the directory it audits and records `matches_audited_tree`: a
+match is stated as a limitation, a mismatch is listed under unknowns, and the
+report's "Source tree" row says which. A one-line edit to the tree is enough to
+turn a match into a mismatch.
 
 The `pids` limit is the workload's own process limit: the worker sets it as
 `RLIMIT_NPROC`, which gVisor enforces inside the sandbox on every platform, and
