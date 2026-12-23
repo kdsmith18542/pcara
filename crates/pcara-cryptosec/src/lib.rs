@@ -8,6 +8,7 @@
 
 mod ai_review;
 mod bundle;
+mod cbom;
 mod compare;
 mod dependencies;
 mod gate;
@@ -59,6 +60,7 @@ pub use bundle::{
     MAX_BUNDLE_ENTRY_BYTES, MAX_BUNDLE_UNCOMPRESSED_BYTES, ML_DSA_65_PUBLIC_KEY_BYTES,
     ML_DSA_65_SIGNATURE_BYTES, SUPPORTED_BUNDLE_SCHEMA_VERSIONS,
 };
+pub use cbom::{build_cbom, CBOM_FILE, CBOM_KIND, CBOM_SPEC_VERSION};
 pub use compare::{
     compare_audits, render_comparison_markdown, AuditComparison, ComparedFinding,
     ComparisonSummary, PersistingFinding, COMPARISON_VERSION,
@@ -233,6 +235,9 @@ pub struct AuditProduct {
     pub findings_json: String,
     pub findings_sarif_json: String,
     pub report_markdown: String,
+    /// CycloneDX 1.7 crypto inventory (`cbom.json`, ADR-0029), derived from
+    /// the audit's `PQC-INV-001` findings.
+    pub cbom_json: String,
     /// Canonical `dependencies.json` sidecar bytes to write when the audit was
     /// built with a dependency-metadata sidecar. `None` on triage rebuilds,
     /// where existing sidecar files are preserved in place.
@@ -484,6 +489,12 @@ fn finalize_audit_product(
             sha256: "0".repeat(64),
         },
     ];
+    let cbom_json = cbom::build_cbom(&manifest, findings);
+    artifacts.push(ArtifactRef {
+        kind: CBOM_KIND.to_string(),
+        file: CBOM_FILE.to_string(),
+        sha256: sha256_hex(cbom_json.as_bytes()),
+    });
     if let Some(sidecars) = &manifest.sidecars {
         if let Some(dependencies) = &sidecars.dependencies {
             artifacts.push(ArtifactRef {
@@ -536,6 +547,7 @@ fn finalize_audit_product(
         findings_json,
         findings_sarif_json,
         report_markdown,
+        cbom_json,
         dependencies_json: None,
         test_results_json: None,
         worker_result_json: None,
@@ -616,8 +628,51 @@ pub fn load_audit_directory(
         ));
     }
     let findings = parse_audit_findings_bytes(&findings_bytes, &manifest)?;
+    check_cbom_file(audit_dir, &manifest, &findings)?;
     sidecars::load_verified_sidecar_files(audit_dir, &manifest)?;
     Ok((manifest, findings))
+}
+
+/// When `audit.json` lists a `cbom-json` artifact, `cbom.json` must match its
+/// digest and be the CBOM these findings give. Audits written before
+/// ADR-0029 have no CBOM and stay valid.
+fn check_cbom_file(
+    audit_dir: &Path,
+    manifest: &AuditManifest,
+    findings: &[Value],
+) -> Result<(), CryptoSecError> {
+    let Some(artifact) = manifest
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.kind == CBOM_KIND)
+    else {
+        return Ok(());
+    };
+    let path = audit_dir.join(CBOM_FILE);
+    let bytes = fs::read(&path).map_err(|error| io_error(&path, error))?;
+    check_cbom_bytes(&bytes, &artifact.sha256, manifest, findings)
+        .map_err(CryptoSecError::InvalidAudit)
+}
+
+/// Check `cbom.json` bytes against the declared digest and against the CBOM
+/// rebuilt from the audit and its findings.
+pub(crate) fn check_cbom_bytes(
+    bytes: &[u8],
+    declared_sha256: &str,
+    manifest: &AuditManifest,
+    findings: &[Value],
+) -> Result<(), String> {
+    if sha256_hex(bytes) != declared_sha256 {
+        return Err(format!(
+            "{CBOM_FILE} does not match the {CBOM_KIND} artifact digest in audit.json"
+        ));
+    }
+    if bytes != cbom::build_cbom(manifest, findings).as_bytes() {
+        return Err(format!(
+            "{CBOM_FILE} is not the crypto inventory of this audit's findings"
+        ));
+    }
+    Ok(())
 }
 
 /// Export the latest manual-review triage decision per finding as a triage
@@ -1851,6 +1906,7 @@ pub fn write_audit(
         ("findings.json", product.findings_json.as_str()),
         ("findings.sarif", product.findings_sarif_json.as_str()),
         ("report.md", product.report_markdown.as_str()),
+        (CBOM_FILE, product.cbom_json.as_str()),
     ];
     if let Some(dependencies_json) = &product.dependencies_json {
         files.push((

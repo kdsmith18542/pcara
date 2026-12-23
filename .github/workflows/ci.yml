@@ -124,6 +124,7 @@ jobs:
             --require-signed --json > target/ci-scan/cryptosec-sidecar-verify.json
           grep -q '"dependencies.json"' target/ci-scan/cryptosec-sidecar-verify.json
           grep -q '"test-results.json"' target/ci-scan/cryptosec-sidecar-verify.json
+          grep -q '"cbom.json"' target/ci-scan/cryptosec-sidecar-verify.json
           cargo run --quiet --locked -p pcara-cli -- graph target/ci-scan/http-openapi \
             --format jsonl > /dev/null
           cargo run --quiet --locked -p pcara-cli -- export target/ci-scan/http-openapi \

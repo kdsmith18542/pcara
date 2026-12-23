@@ -13,7 +13,7 @@ use pcara_cryptosec::{
     normalize_forge_test_results, parse_dependencies_sidecar, parse_test_results_sidecar,
     parse_triage_decisions, render_html, render_markdown, verify_bundle_file, write_audit,
     write_sidecar_files_from_audit, AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError,
-    BUNDLE_ARTIFACT_FILES, MAX_AUDIT_SIDECAR_BYTES,
+    MAX_AUDIT_SIDECAR_BYTES,
 };
 use pcara_export::{
     schema_errors, CRYPTOSEC_AUDIT_SCHEMA, CRYPTOSEC_BUNDLE_SCHEMA, CRYPTOSEC_DEPENDENCIES_SCHEMA,
@@ -116,7 +116,7 @@ fn attaches_validated_sidecars_to_audit_manifest_artifacts_and_reports() {
     assert!(base.manifest.sidecars.is_none());
     assert_eq!(base.dependencies_json, None);
     assert_eq!(base.test_results_json, None);
-    assert_eq!(base.manifest.artifacts.len(), 3);
+    assert_eq!(base.manifest.artifacts.len(), 4);
 
     let product = build_audit_with_options(
         &root,
@@ -198,6 +198,7 @@ fn attaches_validated_sidecars_to_audit_manifest_artifacts_and_reports() {
             "findings-json",
             "findings-sarif",
             "report-markdown",
+            "cbom-json",
             "dependencies-json",
             "test-results-json"
         ]
@@ -270,6 +271,7 @@ fn attaches_validated_sidecars_to_audit_manifest_artifacts_and_reports() {
             "findings.json",
             "findings.sarif",
             "report.md",
+            "cbom.json",
             "dependencies.json",
             "test-results.json"
         ]
@@ -521,10 +523,17 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
             .iter()
             .map(|file| file.path.clone())
             .collect::<Vec<_>>(),
-        BUNDLE_ARTIFACT_FILES
-            .iter()
-            .map(|name| (*name).to_string())
-            .collect::<Vec<_>>()
+        [
+            "audit.json",
+            "cbom.json",
+            "findings.json",
+            "findings.sarif",
+            "report.html",
+            "report.md"
+        ]
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect::<Vec<_>>()
     );
 
     let (_, both_dir) = build_dir(
@@ -542,6 +551,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
     );
     let expected_both = vec![
         "audit.json",
+        "cbom.json",
         "dependencies.json",
         "findings.json",
         "findings.sarif",
@@ -569,6 +579,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
         vec![
             "audit.json",
             "bundle.json",
+            "cbom.json",
             "dependencies.json",
             "findings.json",
             "findings.sarif",
@@ -613,6 +624,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
         deps_files,
         vec![
             "audit.json",
+            "cbom.json",
             "dependencies.json",
             "findings.json",
             "findings.sarif",
@@ -635,6 +647,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
         results_files,
         vec![
             "audit.json",
+            "cbom.json",
             "findings.json",
             "findings.sarif",
             "report.html",
@@ -670,6 +683,7 @@ fn bundles_include_and_verify_attached_sidecars_in_canonical_order() {
     fs::create_dir_all(&tampered_dir).expect("tampered dir");
     for name in [
         "audit.json",
+        "cbom.json",
         "dependencies.json",
         "findings.json",
         "findings.sarif",

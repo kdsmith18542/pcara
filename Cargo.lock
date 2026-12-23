@@ -1111,6 +1111,7 @@ name = "pcara-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "jsonschema",
  "pcara-ai",
  "pcara-analyzers",
  "pcara-core",

@@ -76,9 +76,11 @@ pub const BUNDLE_ARTIFACT_FILES: [&str; 5] = [
     "report.md",
 ];
 
-/// Optional sidecar files a bundle also contains when the audit declares them.
-pub const BUNDLE_SIDECAR_FILES: [&str; 4] = [
+/// Optional files a bundle also contains when the audit declares them: the
+/// attached sidecars and the crypto inventory (`cbom.json`, ADR-0029).
+pub const BUNDLE_SIDECAR_FILES: [&str; 5] = [
     AI_REVIEW_SIDECAR_FILE,
+    crate::CBOM_FILE,
     DEPENDENCIES_SIDECAR_FILE,
     TEST_RESULTS_SIDECAR_FILE,
     WORKER_RESULT_SIDECAR_FILE,
@@ -1140,6 +1142,7 @@ fn sign_bundle_id(
 
 fn canonical_bundle_files(
     has_ai_review: bool,
+    has_cbom: bool,
     has_dependencies: bool,
     has_test_results: bool,
     has_worker_result: bool,
@@ -1149,6 +1152,9 @@ fn canonical_bundle_files(
         files.push(AI_REVIEW_SIDECAR_FILE);
     }
     files.push("audit.json");
+    if has_cbom {
+        files.push(crate::CBOM_FILE);
+    }
     if has_dependencies {
         files.push(DEPENDENCIES_SIDECAR_FILE);
     }
@@ -1205,8 +1211,13 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
         .files
         .iter()
         .any(|file| file.path == AI_REVIEW_SIDECAR_FILE);
+    let has_cbom = manifest
+        .files
+        .iter()
+        .any(|file| file.path == crate::CBOM_FILE);
     let expected_files = canonical_bundle_files(
         has_ai_review,
+        has_cbom,
         has_dependencies,
         has_test_results,
         has_worker_result,
@@ -1219,7 +1230,7 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
             .any(|(file, expected)| file.path != *expected)
     {
         return Err(bundle_error(format!(
-            "bundle files must be the canonical report artifacts [{}] (plus ai-review.json, dependencies.json, test-results.json and/or worker-result.json when attached) in order",
+            "bundle files must be the canonical report artifacts [{}] (plus ai-review.json, cbom.json, dependencies.json, test-results.json and/or worker-result.json when the audit has them) in order",
             BUNDLE_ARTIFACT_FILES.join(", ")
         )));
     }
@@ -1375,6 +1386,20 @@ pub fn build_bundle_with_key(
     let report_md_bytes =
         read_verified_audit_file(audit_dir, &audit, "report-markdown", "report.md")?;
     let report_html_bytes = render_html(&audit, &findings).into_bytes();
+    let cbom_bytes = match audit
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.kind == crate::CBOM_KIND)
+    {
+        Some(artifact) => {
+            let bytes =
+                read_verified_audit_file(audit_dir, &audit, crate::CBOM_KIND, crate::CBOM_FILE)?;
+            crate::check_cbom_bytes(&bytes, &artifact.sha256, &audit, &findings)
+                .map_err(bundle_error)?;
+            Some(bytes)
+        }
+        None => None,
+    };
     let sidecar_files = crate::sidecars::load_verified_sidecar_files(audit_dir, &audit)
         .map_err(|error| bundle_error(format!("could not load audit sidecars: {error}")))?;
     let mut sidecar_map: BTreeMap<String, Vec<u8>> = sidecar_files.into_iter().collect();
@@ -1388,6 +1413,9 @@ pub fn build_bundle_with_key(
         artifact_bytes.push((AI_REVIEW_SIDECAR_FILE, bytes.as_slice()));
     }
     artifact_bytes.push(("audit.json", audit_bytes.as_slice()));
+    if let Some(bytes) = &cbom_bytes {
+        artifact_bytes.push((crate::CBOM_FILE, bytes.as_slice()));
+    }
     if let Some(bytes) = &dependencies_bytes {
         artifact_bytes.push((DEPENDENCIES_SIDECAR_FILE, bytes.as_slice()));
     }
@@ -1713,8 +1741,42 @@ fn validate_bundled_audit(
     let findings_bytes = entries
         .get("findings.json")
         .ok_or_else(|| bundle_error("bundle archive is missing required file 'findings.json'"))?;
-    crate::parse_audit_findings_bytes(findings_bytes, &audit)
+    let findings = crate::parse_audit_findings_bytes(findings_bytes, &audit)
         .map_err(|error| bundle_error(format!("bundled findings.json is invalid: {error}")))?;
+    let declared_cbom = audit
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.kind == crate::CBOM_KIND);
+    let bundled_cbom = bundle
+        .files
+        .iter()
+        .any(|entry| entry.path == crate::CBOM_FILE);
+    match (declared_cbom, bundled_cbom) {
+        (Some(artifact), true) => {
+            let bytes = entries.get(crate::CBOM_FILE).ok_or_else(|| {
+                bundle_error(format!(
+                    "bundle archive is missing required file '{}'",
+                    crate::CBOM_FILE
+                ))
+            })?;
+            crate::check_cbom_bytes(bytes, &artifact.sha256, &audit, &findings)
+                .map_err(|message| bundle_error(format!("bundled {message}")))?;
+        }
+        (None, false) => {}
+        (declared, _) => {
+            return Err(bundle_error(format!(
+                "bundled audit.json {} a {} artifact but bundle.json {} include '{}'",
+                if declared.is_some() {
+                    "declares"
+                } else {
+                    "does not declare"
+                },
+                crate::CBOM_KIND,
+                if bundled_cbom { "does" } else { "does not" },
+                crate::CBOM_FILE
+            )));
+        }
+    }
     Ok(())
 }
 
