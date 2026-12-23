@@ -357,7 +357,10 @@ namespace (`unshare --map-auto --map-root-user --mount --cgroup`, so it needs th
 `uidmap` package and subordinate ids for the user in `/etc/subuid` and
 `/etc/subgid`), mounts the scratch tmpfs there, and puts the sandbox in its own
 cgroup under the caller's delegated cgroup v2 subtree, which needs the cpu,
-memory and pids controllers. Start it from such a subtree, for example with
+memory and pids controllers. Rootless runsc leaves that cgroup's limits
+unset, so the worker writes the profile's memory, swap, pids and cpu limits
+there itself, then waits for gVisor's processes to appear under them and
+stops the run if they are not limited. Start it from such a subtree, for example with
 `systemd-run --user --scope -p Delegate=yes`. Ubuntu 23.10 and later also block
 unprivileged user namespaces through AppArmor unless an administrator allows
 them (`kernel.apparmor_restrict_unprivileged_userns`). Without cgroup v2 or
