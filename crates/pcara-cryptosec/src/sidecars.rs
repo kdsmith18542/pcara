@@ -21,6 +21,7 @@ use crate::dependencies::{DependencyReport, DEPENDENCIES_SCHEMA_VERSION};
 use crate::test_results::{
     TestResultsReport, SUPPORTED_TEST_RESULTS_VERSIONS, TEST_RESULTS_SCHEMA_VERSION,
 };
+use crate::types::{AiReviewFindingSummary, AiReviewSidecarInfo};
 use crate::types::{
     ArtifactRef, AuditManifest, DependencySidecarInfo, SidecarTestInput, SidecarTestSummary,
     SidecarTestTool, TestResultsSidecarInfo, WorkerResultSidecarInfo,
@@ -40,6 +41,10 @@ pub const TEST_RESULTS_SIDECAR_KIND: &str = "test-results-json";
 pub const WORKER_RESULT_SIDECAR_FILE: &str = "worker-result.json";
 /// Artifact kind of an attached worker-result sidecar.
 pub const WORKER_RESULT_SIDECAR_KIND: &str = "worker-result-json";
+/// Canonical file name of an attached AI review sidecar (ADR-0028).
+pub const AI_REVIEW_SIDECAR_FILE: &str = "ai-review.json";
+/// Artifact kind of an attached AI review sidecar.
+pub const AI_REVIEW_SIDECAR_KIND: &str = "ai-review-json";
 /// Maximum accepted size of a sidecar input or audit sidecar file.
 pub const MAX_AUDIT_SIDECAR_BYTES: usize = 16 * 1024 * 1024;
 
@@ -59,6 +64,106 @@ pub struct TestResultsSidecarProduct {
 pub struct WorkerResultSidecarProduct {
     pub info: WorkerResultSidecarInfo,
     pub json: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AiReviewSidecarProduct {
+    pub info: AiReviewSidecarInfo,
+    pub audit_id: String,
+    pub json: String,
+}
+
+/// Validate a `cryptosec-ai-review` document for attachment to an audit of
+/// `snapshot_id`. Returns the manifest summary (with every AI finding listed
+/// for reports), the audit it was made for, and canonical JSON.
+pub fn parse_ai_review_sidecar(
+    bytes: &[u8],
+    snapshot_id: &str,
+) -> Result<AiReviewSidecarProduct, CryptoSecError> {
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidAiReview(format!(
+            "AI review sidecar exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        CryptoSecError::InvalidAiReview(format!("AI review sidecar is not valid JSON: {error}"))
+    })?;
+    crate::ai_review::validate_ai_review(&value)?;
+    if value["snapshot_id"].as_str() != Some(snapshot_id) {
+        return Err(CryptoSecError::InvalidAiReview(format!(
+            "the AI review is for snapshot {}, not the audited snapshot {snapshot_id}; run ai-review on this audit",
+            value["snapshot_id"].as_str().unwrap_or("?")
+        )));
+    }
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&value)
+            .map_err(|error| CryptoSecError::InvalidAiReview(error.to_string()))?
+    );
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let count = |v: &Value| v.as_u64().unwrap_or(0);
+    let summary = &value["summary"];
+    let mut findings: Vec<AiReviewFindingSummary> = value["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|finding| {
+            let location = &finding["locations"][0];
+            AiReviewFindingSummary {
+                finding_id: text(&finding["finding_id"]),
+                state: text(&finding["extensions"]["cryptosec_ai_review"]["state"]),
+                severity: text(&finding["severity"]),
+                category: text(&finding["category"]),
+                title: text(&finding["title"]),
+                file_path: text(&location["file_path"]),
+                start_line: count(&location["range"]["start_line"]),
+                end_line: count(&location["range"]["end_line"]),
+            }
+        })
+        .collect();
+    let state_rank = |state: &str| match state {
+        "confirmed" => 0,
+        "likely" => 1,
+        _ => 2,
+    };
+    findings.sort_by(|a, b| {
+        state_rank(&a.state)
+            .cmp(&state_rank(&b.state))
+            .then_with(|| a.file_path.cmp(&b.file_path))
+            .then_with(|| a.start_line.cmp(&b.start_line))
+            .then_with(|| a.finding_id.cmp(&b.finding_id))
+    });
+    let info = AiReviewSidecarInfo {
+        schema_version: text(&value["schema_version"]),
+        file: AI_REVIEW_SIDECAR_FILE.to_string(),
+        sha256: sha256_hex(json.as_bytes()),
+        review_id: text(&value["review_id"]),
+        provider: text(&value["provider"]["adapter"]),
+        local: value["provider"]["local"].as_bool().unwrap_or(false),
+        models_used: value["provider"]["models_used"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .collect(),
+        source_egress_allowed: value["egress"]["source_egress_allowed"]
+            .as_bool()
+            .unwrap_or(false),
+        status: text(&value["status"]),
+        areas_selected: count(&summary["areas_selected"]),
+        areas_reviewed: count(&summary["areas_reviewed"]),
+        hypotheses: count(&summary["hypotheses"]),
+        dropped: count(&summary["dropped"]),
+        confirmed: count(&summary["confirmed"]),
+        likely: count(&summary["likely"]),
+        candidate: count(&summary["candidate"]),
+        findings,
+    };
+    Ok(AiReviewSidecarProduct {
+        info,
+        audit_id: text(&value["audit_id"]),
+        json,
+    })
 }
 
 /// Validate a `worker-result.json` document from `cryptosec worker run` for
@@ -301,7 +406,7 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
     if let Some(sidecars) = &manifest.sidecars {
         if sidecars.is_empty() {
             return Some(
-                "sidecars must declare at least one of dependencies, test_results and worker_result"
+                "sidecars must declare at least one of dependencies, test_results, worker_result and ai_review"
                     .to_string(),
             );
         }
@@ -318,7 +423,24 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
         .sidecars
         .as_ref()
         .and_then(|sidecars| sidecars.worker_result.as_ref());
+    let ai_review = manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.ai_review.as_ref());
     let checks = [
+        (
+            "ai_review",
+            AI_REVIEW_SIDECAR_KIND,
+            AI_REVIEW_SIDECAR_FILE,
+            crate::ai_review::AI_REVIEW_SCHEMA_VERSION,
+            ai_review.map(|info| {
+                (
+                    info.file.as_str(),
+                    info.sha256.as_str(),
+                    info.schema_version.as_str(),
+                )
+            }),
+        ),
         (
             "dependencies",
             DEPENDENCIES_SIDECAR_KIND,
@@ -402,6 +524,17 @@ pub(crate) fn load_verified_sidecar_files(
     let Some(sidecars) = &manifest.sidecars else {
         return Ok(files);
     };
+    if let Some(info) = &sidecars.ai_review {
+        let path = audit_dir.join(AI_REVIEW_SIDECAR_FILE);
+        let bytes = read_sidecar_bytes(&path, AI_REVIEW_SIDECAR_FILE)?;
+        if sha256_hex(&bytes) != info.sha256 {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{AI_REVIEW_SIDECAR_FILE} does not match the sidecars.ai_review digest in audit.json"
+            )));
+        }
+        check_ai_review_matches(&bytes, manifest, info).map_err(CryptoSecError::InvalidAudit)?;
+        files.push((AI_REVIEW_SIDECAR_FILE.to_string(), bytes));
+    }
     if let Some(info) = &sidecars.dependencies {
         let path = audit_dir.join(DEPENDENCIES_SIDECAR_FILE);
         let bytes = read_sidecar_bytes(&path, DEPENDENCIES_SIDECAR_FILE)?;
@@ -460,6 +593,30 @@ pub(crate) fn load_verified_sidecar_files(
         files.push((WORKER_RESULT_SIDECAR_FILE.to_string(), bytes));
     }
     Ok(files)
+}
+
+/// Check that `ai-review.json` bytes are a valid AI review of this audit and
+/// that the manifest summary was derived from exactly these bytes.
+pub(crate) fn check_ai_review_matches(
+    bytes: &[u8],
+    manifest: &AuditManifest,
+    info: &AiReviewSidecarInfo,
+) -> Result<(), String> {
+    let parsed = parse_ai_review_sidecar(bytes, &manifest.snapshot_id).map_err(|error| {
+        format!("{AI_REVIEW_SIDECAR_FILE} is not a valid AI review sidecar: {error}")
+    })?;
+    if parsed.audit_id != manifest.audit_id {
+        return Err(format!(
+            "{AI_REVIEW_SIDECAR_FILE} was made for another audit ({})",
+            parsed.audit_id
+        ));
+    }
+    if &parsed.info != info {
+        return Err(format!(
+            "{AI_REVIEW_SIDECAR_FILE} does not match the sidecars.ai_review summary in audit.json"
+        ));
+    }
+    Ok(())
 }
 
 /// Copy the verified sidecar files declared by `manifest` from

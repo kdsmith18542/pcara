@@ -532,6 +532,52 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
                 let _ = writeln!(out, "{WORKER_RESULT_NOTE}");
                 let _ = writeln!(out);
             }
+            if let Some(review) = &sidecars.ai_review {
+                let _ = writeln!(out, "### AI review: attached");
+                let _ = writeln!(out);
+                for (label, value) in ai_review_rows(review) {
+                    let _ = writeln!(out, "- {label}: `{}`", cell(&value));
+                }
+                let _ = writeln!(out);
+                let _ = writeln!(out, "{AI_REVIEW_NOTE}");
+                let _ = writeln!(out);
+                for (heading, states) in [
+                    (
+                        "#### AI findings: confirmed and likely",
+                        &["confirmed", "likely"][..],
+                    ),
+                    ("#### Appendix: AI candidates", &["candidate"][..]),
+                ] {
+                    let rows: Vec<_> = review
+                        .findings
+                        .iter()
+                        .filter(|finding| states.contains(&finding.state.as_str()))
+                        .collect();
+                    let _ = writeln!(out, "{heading}");
+                    let _ = writeln!(out);
+                    if rows.is_empty() {
+                        let _ = writeln!(out, "None.");
+                        let _ = writeln!(out);
+                        continue;
+                    }
+                    let _ = writeln!(out, "| State | Severity | Category | Title | Location |");
+                    let _ = writeln!(out, "|---|---|---|---|---|");
+                    for finding in rows {
+                        let _ = writeln!(
+                            out,
+                            "| {} | {} | {} | {} | `{}:{}-{}` |",
+                            cell(&finding.state),
+                            cell(&finding.severity),
+                            cell(&finding.category),
+                            cell(&finding.title),
+                            cell(&finding.file_path),
+                            finding.start_line,
+                            finding.end_line
+                        );
+                    }
+                    let _ = writeln!(out);
+                }
+            }
         }
     }
 
@@ -788,6 +834,50 @@ fn test_results_note(test_results: &crate::types::TestResultsSidecarInfo) -> &'s
 }
 
 const WORKER_RESULT_NOTE: &str = "The worker result is executed-worker evidence from the opt-in gVisor worker (ADR-0027): the allowed command ran with no network, read-only inputs and the profile's limits, and ended as shown. It is not a finding and it does not change the static-analysis status or findings. \"Source tree\" says whether the worker saw exactly the files audited here (every entry except .git).";
+
+const AI_REVIEW_NOTE: &str = "AI review findings are model hypotheses whose cited lines were checked against the repository source and that a second model call tried to refute. Confirmed means a deterministic check or data-flow path agrees at the cited lines; likely means the model alone, with the refute pass finding no reason it is wrong; candidates are listed in the appendix. None is validated; each needs human triage. They are not part of findings.json, gates or comparisons.";
+
+fn ai_review_rows(review: &crate::types::AiReviewSidecarInfo) -> Vec<(&'static str, String)> {
+    vec![
+        ("File", review.file.clone()),
+        ("Schema version", review.schema_version.clone()),
+        ("SHA-256", review.sha256.clone()),
+        ("Review", review.review_id.clone()),
+        (
+            "Provider",
+            format!(
+                "{} ({})",
+                review.provider,
+                if review.local {
+                    "local, no source left the machine"
+                } else if review.source_egress_allowed {
+                    "hosted, source sent with explicit permission"
+                } else {
+                    "hosted"
+                }
+            ),
+        ),
+        ("Models used", review.models_used.join(", ")),
+        (
+            "Areas reviewed",
+            format!(
+                "{} of {} ({})",
+                review.areas_reviewed, review.areas_selected, review.status
+            ),
+        ),
+        (
+            "Hypotheses / dropped by the evidence check",
+            format!("{} / {}", review.hypotheses, review.dropped),
+        ),
+        (
+            "Confirmed / likely / candidate",
+            format!(
+                "{} / {} / {}",
+                review.confirmed, review.likely, review.candidate
+            ),
+        ),
+    ]
+}
 
 fn worker_result_rows(
     worker: &crate::types::WorkerResultSidecarInfo,
@@ -1518,6 +1608,55 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                     "</tbody></table>\n<p class=\"muted\">{}</p>",
                     html_escape(WORKER_RESULT_NOTE)
                 );
+            }
+            if let Some(review) = &sidecars.ai_review {
+                out.push_str("<h3>AI review: attached</h3>\n<table><tbody>\n");
+                for (label, value) in ai_review_rows(review) {
+                    let _ = writeln!(
+                        out,
+                        "<tr><th>{}</th><td><code>{}</code></td></tr>",
+                        html_escape(label),
+                        html_escape(&value)
+                    );
+                }
+                let _ = writeln!(
+                    out,
+                    "</tbody></table>\n<p class=\"muted\">{}</p>",
+                    html_escape(AI_REVIEW_NOTE)
+                );
+                for (heading, states) in [
+                    (
+                        "AI findings: confirmed and likely",
+                        &["confirmed", "likely"][..],
+                    ),
+                    ("Appendix: AI candidates", &["candidate"][..]),
+                ] {
+                    let rows: Vec<_> = review
+                        .findings
+                        .iter()
+                        .filter(|finding| states.contains(&finding.state.as_str()))
+                        .collect();
+                    let _ = writeln!(out, "<h4>{}</h4>", html_escape(heading));
+                    if rows.is_empty() {
+                        out.push_str("<p>None.</p>\n");
+                        continue;
+                    }
+                    out.push_str("<table><thead><tr><th>State</th><th>Severity</th><th>Category</th><th>Title</th><th>Location</th></tr></thead><tbody>\n");
+                    for finding in rows {
+                        let _ = writeln!(
+                            out,
+                            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><code>{}:{}-{}</code></td></tr>",
+                            html_escape(&finding.state),
+                            html_escape(&finding.severity),
+                            html_escape(&finding.category),
+                            html_escape(&finding.title),
+                            html_escape(&finding.file_path),
+                            finding.start_line,
+                            finding.end_line
+                        );
+                    }
+                    out.push_str("</tbody></table>\n");
+                }
             }
         }
     }

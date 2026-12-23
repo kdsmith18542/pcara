@@ -312,12 +312,56 @@ pub struct SidecarsInfo {
     pub test_results: Option<TestResultsSidecarInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker_result: Option<WorkerResultSidecarInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_review: Option<AiReviewSidecarInfo>,
 }
 
 impl SidecarsInfo {
     pub fn is_empty(&self) -> bool {
-        self.dependencies.is_none() && self.test_results.is_none() && self.worker_result.is_none()
+        self.dependencies.is_none()
+            && self.test_results.is_none()
+            && self.worker_result.is_none()
+            && self.ai_review.is_none()
     }
+}
+
+/// Manifest summary of an attached, validated `cryptosec-ai-review` sidecar
+/// (`ai-review.json`, ADR-0028). AI findings are listed here so reports can
+/// show them; they stay out of `findings.json`, gates and comparisons.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiReviewSidecarInfo {
+    pub schema_version: String,
+    pub file: String,
+    pub sha256: String,
+    pub review_id: String,
+    pub provider: String,
+    pub local: bool,
+    pub models_used: Vec<String>,
+    pub source_egress_allowed: bool,
+    pub status: String,
+    pub areas_selected: u64,
+    pub areas_reviewed: u64,
+    pub hypotheses: u64,
+    pub dropped: u64,
+    pub confirmed: u64,
+    pub likely: u64,
+    pub candidate: u64,
+    pub findings: Vec<AiReviewFindingSummary>,
+}
+
+/// One AI finding as summarized in the audit manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiReviewFindingSummary {
+    pub finding_id: String,
+    pub state: String,
+    pub severity: String,
+    pub category: String,
+    pub title: String,
+    pub file_path: String,
+    pub start_line: u64,
+    pub end_line: u64,
 }
 
 /// Manifest summary of an attached, validated `cryptosec-worker-result`

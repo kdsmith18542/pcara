@@ -27,9 +27,10 @@ use serde_json::Value;
 use tar::{Archive, Builder, EntryType, Header};
 
 use crate::{
-    io_error, render_html, AuditManifest, CryptoSecError, CRYPTOSEC_PRODUCT,
-    DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND, TEST_RESULTS_SIDECAR_FILE,
-    TEST_RESULTS_SIDECAR_KIND, WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
+    io_error, render_html, AuditManifest, CryptoSecError, AI_REVIEW_SIDECAR_FILE,
+    AI_REVIEW_SIDECAR_KIND, CRYPTOSEC_PRODUCT, DEPENDENCIES_SIDECAR_FILE,
+    DEPENDENCIES_SIDECAR_KIND, TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND,
+    WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 
 /// Schema version written by this producer.
@@ -76,7 +77,8 @@ pub const BUNDLE_ARTIFACT_FILES: [&str; 5] = [
 ];
 
 /// Optional sidecar files a bundle also contains when the audit declares them.
-pub const BUNDLE_SIDECAR_FILES: [&str; 3] = [
+pub const BUNDLE_SIDECAR_FILES: [&str; 4] = [
+    AI_REVIEW_SIDECAR_FILE,
     DEPENDENCIES_SIDECAR_FILE,
     TEST_RESULTS_SIDECAR_FILE,
     WORKER_RESULT_SIDECAR_FILE,
@@ -1137,11 +1139,16 @@ fn sign_bundle_id(
 }
 
 fn canonical_bundle_files(
+    has_ai_review: bool,
     has_dependencies: bool,
     has_test_results: bool,
     has_worker_result: bool,
 ) -> Vec<&'static str> {
-    let mut files = vec!["audit.json"];
+    let mut files = Vec::new();
+    if has_ai_review {
+        files.push(AI_REVIEW_SIDECAR_FILE);
+    }
+    files.push("audit.json");
     if has_dependencies {
         files.push(DEPENDENCIES_SIDECAR_FILE);
     }
@@ -1194,8 +1201,16 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
         .files
         .iter()
         .any(|file| file.path == WORKER_RESULT_SIDECAR_FILE);
-    let expected_files =
-        canonical_bundle_files(has_dependencies, has_test_results, has_worker_result);
+    let has_ai_review = manifest
+        .files
+        .iter()
+        .any(|file| file.path == AI_REVIEW_SIDECAR_FILE);
+    let expected_files = canonical_bundle_files(
+        has_ai_review,
+        has_dependencies,
+        has_test_results,
+        has_worker_result,
+    );
     if manifest.files.len() != expected_files.len()
         || manifest
             .files
@@ -1204,7 +1219,7 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
             .any(|(file, expected)| file.path != *expected)
     {
         return Err(bundle_error(format!(
-            "bundle files must be the canonical report artifacts [{}] (plus dependencies.json, test-results.json and/or worker-result.json when attached) in order",
+            "bundle files must be the canonical report artifacts [{}] (plus ai-review.json, dependencies.json, test-results.json and/or worker-result.json when attached) in order",
             BUNDLE_ARTIFACT_FILES.join(", ")
         )));
     }
@@ -1366,8 +1381,12 @@ pub fn build_bundle_with_key(
     let dependencies_bytes = sidecar_map.remove(DEPENDENCIES_SIDECAR_FILE);
     let test_results_bytes = sidecar_map.remove(TEST_RESULTS_SIDECAR_FILE);
     let worker_result_bytes = sidecar_map.remove(WORKER_RESULT_SIDECAR_FILE);
+    let ai_review_bytes = sidecar_map.remove(AI_REVIEW_SIDECAR_FILE);
 
     let mut artifact_bytes: Vec<(&str, &[u8])> = Vec::new();
+    if let Some(bytes) = &ai_review_bytes {
+        artifact_bytes.push((AI_REVIEW_SIDECAR_FILE, bytes.as_slice()));
+    }
     artifact_bytes.push(("audit.json", audit_bytes.as_slice()));
     if let Some(bytes) = &dependencies_bytes {
         artifact_bytes.push((DEPENDENCIES_SIDECAR_FILE, bytes.as_slice()));
@@ -1588,6 +1607,15 @@ fn validate_bundled_audit(
     }
     let sidecar_checks = [
         (
+            AI_REVIEW_SIDECAR_KIND,
+            AI_REVIEW_SIDECAR_FILE,
+            audit
+                .sidecars
+                .as_ref()
+                .and_then(|sidecars| sidecars.ai_review.as_ref())
+                .is_some(),
+        ),
+        (
             DEPENDENCIES_SIDECAR_KIND,
             DEPENDENCIES_SIDECAR_FILE,
             audit
@@ -1646,7 +1674,15 @@ fn validate_bundled_audit(
                     "bundled '{file}' does not match the {kind} artifact digest in audit.json"
                 )));
             }
-            if kind == DEPENDENCIES_SIDECAR_KIND {
+            if kind == AI_REVIEW_SIDECAR_KIND {
+                let declared = audit
+                    .sidecars
+                    .as_ref()
+                    .and_then(|sidecars| sidecars.ai_review.as_ref())
+                    .ok_or_else(|| bundle_error("bundled audit.json has no ai_review summary"))?;
+                crate::sidecars::check_ai_review_matches(bytes, &audit, declared)
+                    .map_err(|message| bundle_error(format!("bundled {message}")))?;
+            } else if kind == DEPENDENCIES_SIDECAR_KIND {
                 crate::sidecars::parse_dependencies_sidecar(bytes).map_err(|error| {
                     bundle_error(format!("bundled '{file}' is invalid: {error}"))
                 })?;

@@ -4220,3 +4220,143 @@ fn schemas_command_writes_published_schema_files() {
         );
     }
 }
+
+#[test]
+fn cryptosec_ai_review_is_opt_in_and_attaches_to_audits_and_bundles() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let repo = fixture("cryptosec-rust-basic");
+    let check_dir = temp.path().join("check");
+    let check = pcara()
+        .arg("check")
+        .arg(&repo)
+        .arg("--output")
+        .arg(&check_dir)
+        .output()
+        .expect("check");
+    assert!(check.status.code().is_some());
+    let audit = |output: &Path, extra: &[&std::ffi::OsStr]| {
+        pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(&repo)
+            .arg("--sarif")
+            .arg(check_dir.join("findings.sarif"))
+            .arg("--output")
+            .arg(output)
+            .args(extra)
+            .output()
+            .expect("audit")
+    };
+    let audit_dir = temp.path().join("audit");
+    assert!(audit(&audit_dir, &[]).status.success());
+
+    let replay = temp.path().join("replay.json");
+    fs::write(
+        &replay,
+        serde_json::to_vec(&serde_json::json!({"responses": [
+            {"hypotheses": [{
+                "title": "Unverified transaction stored",
+                "category": "data-authenticity",
+                "severity": "medium",
+                "claim": "apply_unconfirmed stores a transaction without checking its signature.",
+                "citations": [{"path": "src/lib.rs", "start_line": 16, "end_line": 16, "quote": "self.pending.push(tx);"}],
+                "related_finding_ids": []
+            }]},
+            {"verdict": "not-refuted", "objections": []}
+        ]}))
+        .expect("json"),
+    )
+    .expect("replay");
+    let review_path = temp.path().join("ai-review.json");
+    let review = |provider: &str, extra: &[&str], envs: &[(&str, &str)]| {
+        let mut command = pcara();
+        command
+            .arg("cryptosec")
+            .arg("ai-review")
+            .arg(&audit_dir)
+            .arg("--repo")
+            .arg(&repo)
+            .arg("--output")
+            .arg(&review_path)
+            .arg("--provider")
+            .arg(provider)
+            .arg("--model")
+            .arg("some-model")
+            .args(extra)
+            .env_remove("OPENROUTER_API_KEY")
+            .env_remove("GEMINI_API_KEY")
+            .env_remove("PCARA_LOCAL_AI_URL");
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        command.output().expect("ai-review")
+    };
+    // Hosted providers: refused without a key, then without source egress,
+    // then without a cap. Nothing is written and nothing is sent.
+    let output = review("openrouter", &[], &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("OPENROUTER_API_KEY"));
+    let key = [("OPENROUTER_API_KEY", "sk-or-not-a-real-key")];
+    let output = review("openrouter", &[], &key);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--allow-source-egress openrouter"));
+    let output = review("openrouter", &["--allow-source-egress", "openrouter"], &key);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--max-tokens or --max-cost"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("sk-or-not-a-real-key"));
+    assert!(!review_path.exists());
+    let output = review("nonsense", &[], &[]);
+    assert_eq!(output.status.code(), Some(2));
+
+    // Recorded answers: no network.
+    let replay_provider = format!("replay:{}", replay.display());
+    let output = review(&replay_provider, &[], &[]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document = read_json(&review_path);
+    assert_eq!(document["summary"]["confirmed"], 1);
+    assert_eq!(document["provider"]["local"], true);
+    let output = review(&replay_provider, &[], &[]);
+    assert_eq!(output.status.code(), Some(2), "refuses to overwrite");
+
+    let attached_dir = temp.path().join("audit-with-review");
+    let output = audit(
+        &attached_dir,
+        &["--ai-review".as_ref(), review_path.as_os_str()],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let manifest = read_json(&attached_dir.join("audit.json"));
+    assert_eq!(
+        manifest["audit_id"],
+        read_json(&audit_dir.join("audit.json"))["audit_id"]
+    );
+    assert_eq!(manifest["sidecars"]["ai_review"]["confirmed"], 1);
+    let report = fs::read_to_string(attached_dir.join("report.md")).expect("report");
+    assert!(report.contains("Unverified transaction stored"));
+    let bundle = temp.path().join("bundle.tar.gz");
+    assert!(pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&attached_dir)
+        .arg("--output")
+        .arg(&bundle)
+        .output()
+        .expect("bundle")
+        .status
+        .success());
+    assert!(pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle)
+        .output()
+        .expect("verify")
+        .status
+        .success());
+}

@@ -293,6 +293,45 @@ enum CryptoSecCommand {
     TestResults(CryptoSecTestResultsArgs),
     /// Opt-in sandboxed worker (ADR-0027): validate profiles and plan sandbox runs.
     Worker(CryptoSecWorkerArgs),
+    /// Opt-in AI review of an audit (ADR-0028); sends source to a model only with explicit flags.
+    AiReview(CryptoSecAiReviewArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CryptoSecAiReviewArgs {
+    /// Existing audit directory (from `pcara cryptosec audit`).
+    audit_dir: PathBuf,
+    /// Repository the audit was built from; rescanned and checked against the audit's snapshot.
+    #[arg(long, value_name = "DIR")]
+    repo: PathBuf,
+    /// Where to write the `cryptosec-ai-review` JSON; attach it with `cryptosec audit --ai-review`.
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
+    /// Model provider: `local` (PCARA_LOCAL_AI_URL), `openrouter` (OPENROUTER_API_KEY),
+    /// `gemini` (GEMINI_API_KEY) or `replay:FILE` (recorded answers, no network). No default.
+    #[arg(long, value_name = "PROVIDER")]
+    provider: String,
+    /// Model to request. No default.
+    #[arg(long, value_name = "MODEL")]
+    model: String,
+    /// Allow source code to be sent to this hosted provider (zero-retention routing).
+    #[arg(long, value_name = "PROVIDER")]
+    allow_source_egress: Option<String>,
+    /// Stop when this many tokens are used (a hosted provider needs this or --max-cost).
+    #[arg(long, value_name = "N")]
+    max_tokens: Option<u64>,
+    /// Stop when this cost is reached, in the provider's reported units.
+    #[arg(long, value_name = "AMOUNT")]
+    max_cost: Option<f64>,
+    /// Most risky areas to review.
+    #[arg(long, value_name = "N", default_value_t = pcara_cryptosec::DEFAULT_MAX_AREAS)]
+    max_areas: usize,
+    /// Overwrite an existing output file.
+    #[arg(long)]
+    force: bool,
+    /// Print the review JSON to stdout as well.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -416,6 +455,9 @@ struct CryptoSecAuditArgs {
     /// Attach worker-result.json from `pcara cryptosec worker run` as executed-worker evidence.
     #[arg(long, value_name = "FILE")]
     worker_result: Option<PathBuf>,
+    /// Attach an AI review of this audit from `pcara cryptosec ai-review` (ADR-0028).
+    #[arg(long, value_name = "FILE")]
+    ai_review: Option<PathBuf>,
     /// Overwrite a non-empty output directory.
     #[arg(long)]
     force: bool,
@@ -773,7 +815,8 @@ impl CliError {
                 | CryptoSecError::InvalidDependencies(_)
                 | CryptoSecError::InvalidTestResults(_)
                 | CryptoSecError::InvalidWorkerProfile(_)
-                | CryptoSecError::InvalidWorkerResult(_),
+                | CryptoSecError::InvalidWorkerResult(_)
+                | CryptoSecError::InvalidAiReview(_),
             )
             | Self::Usage(_) => EXIT_USAGE,
             _ => EXIT_ERROR,
@@ -1818,6 +1861,7 @@ fn run_sarif(args: SarifArgs) -> Result<i32, CliError> {
 fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {
     match args.command {
         CryptoSecCommand::Audit(args) => run_cryptosec_audit(args),
+        CryptoSecCommand::AiReview(args) => run_cryptosec_ai_review(args),
         CryptoSecCommand::Triage(args) => run_cryptosec_triage(args),
         CryptoSecCommand::Report(args) => run_cryptosec_report(args),
         CryptoSecCommand::Keygen(args) => run_cryptosec_keygen(args),
@@ -2237,6 +2281,10 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
         Some(path) => Some(read_cryptosec_sidecar_input(path, "--worker-result")?),
         None => None,
     };
+    let ai_review_sidecar = match &args.ai_review {
+        Some(path) => Some(read_cryptosec_sidecar_input(path, "--ai-review")?),
+        None => None,
+    };
     let product = build_audit_with_options(
         &args.path,
         &scan_result.snapshot,
@@ -2247,6 +2295,7 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             dependencies_sidecar,
             test_results_sidecar,
             worker_result_sidecar,
+            ai_review_sidecar,
         },
     )?;
     let written = write_audit(&output_absolute, &product, args.force)?;
@@ -2893,6 +2942,107 @@ fn run_cryptosec_decisions(args: CryptoSecDecisionsArgs) -> Result<i32, CliError
     } else {
         print!("{rendered}");
     }
+    Ok(EXIT_OK)
+}
+
+fn run_cryptosec_ai_review(args: CryptoSecAiReviewArgs) -> Result<i32, CliError> {
+    let (manifest, findings) = load_audit_directory(&args.audit_dir)?;
+    if args.output.exists() && !args.force {
+        return Err(CliError::Usage(format!(
+            "{} exists; pass --force to overwrite",
+            args.output.display()
+        )));
+    }
+    let root = args.repo.canonicalize().map_err(|error| {
+        CliError::Usage(format!(
+            "cannot resolve --repo {}: {error}",
+            args.repo.display()
+        ))
+    })?;
+    let audit_absolute = args
+        .audit_dir
+        .canonicalize()
+        .unwrap_or_else(|_| args.audit_dir.clone());
+    let config = ScanConfig {
+        excluded_absolute_paths: vec![audit_absolute],
+        ..ScanConfig::default()
+    };
+    let scan_result = scan(&root, &config)?;
+    if scan_result.snapshot.snapshot_id != manifest.snapshot_id {
+        return Err(CliError::Usage(format!(
+            "the repository now scans as {}, but the audit was built from {}; review the same tree the audit saw",
+            scan_result.snapshot.snapshot_id, manifest.snapshot_id
+        )));
+    }
+    let provider: Box<dyn pcara_ai::ModelProvider> = match args.provider.as_str() {
+        "local" => Box::new(LocalOpenAiProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider local needs PCARA_LOCAL_AI_URL".to_string())
+        })?),
+        "openrouter" => Box::new(OpenRouterProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider openrouter needs OPENROUTER_API_KEY".to_string())
+        })?),
+        "gemini" => Box::new(GeminiProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider gemini needs GEMINI_API_KEY".to_string())
+        })?),
+        other => match other.strip_prefix("replay:") {
+            Some(path) => {
+                let bytes = std::fs::read(path).map_err(|error| {
+                    CliError::Usage(format!("cannot read replay file {path}: {error}"))
+                })?;
+                Box::new(pcara_cryptosec::ReplayProvider::from_json(&bytes)?)
+            }
+            None => {
+                return Err(CliError::Usage(format!(
+                    "unknown --provider {other}; use local, openrouter, gemini or replay:FILE"
+                )))
+            }
+        },
+    };
+    let mut options = pcara_cryptosec::AiReviewOptions::new(args.model.clone());
+    options.max_areas = args.max_areas;
+    options.allow_source_egress = args.allow_source_egress.clone();
+    options.budget = pcara_ai::RunBudget {
+        max_tokens: args.max_tokens,
+        max_cost: args.max_cost,
+    };
+    let outcome = pcara_cryptosec::run_ai_review(
+        &root,
+        &scan_result.snapshot,
+        &manifest.audit_id,
+        &findings,
+        provider.as_ref(),
+        &options,
+    )?;
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&outcome.document)
+            .map_err(|error| CliError::Usage(error.to_string()))?
+    );
+    write_bytes_file(&args.output, json.as_bytes())?;
+    if args.json {
+        print!("{json}");
+    }
+    let summary = &outcome.document["summary"];
+    eprintln!(
+        "pcara cryptosec ai-review: {} of {} area(s) reviewed with {} ({}); {} confirmed, {} likely, {} candidate, {} dropped by the evidence check -> {}",
+        summary["areas_reviewed"],
+        summary["areas_selected"],
+        outcome.document["provider"]["adapter"].as_str().unwrap_or("?"),
+        if outcome.document["provider"]["local"] == true {
+            "local"
+        } else {
+            "hosted, source sent with --allow-source-egress"
+        },
+        outcome.confirmed,
+        outcome.likely,
+        outcome.candidate,
+        outcome.dropped,
+        args.output.display()
+    );
+    eprintln!(
+        "  attach it with: pcara cryptosec audit ... --ai-review {}",
+        args.output.display()
+    );
     Ok(EXIT_OK)
 }
 

@@ -431,7 +431,50 @@ alone would not do: under the `kvm` platform the workload's processes are not
 host tasks at all, and under `systrap` gVisor's own threads would use up most
 of a small limit.
 
-## 3. Usage
+### Opt-in AI review (ADR-0028, Proposed)
+
+`pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE --provider
+PROVIDER --model MODEL [--allow-source-egress PROVIDER] [--max-tokens N]
+[--max-cost AMOUNT] [--max-areas N] [--force] [--json]` reviews a finished
+audit with a model. It rescans `--repo` and refuses to run unless the
+snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
+
+- **Providers.** `local` (an OpenAI-compatible runtime at
+  `PCARA_LOCAL_AI_URL`), `openrouter` (`OPENROUTER_API_KEY`), `gemini`
+  (`GEMINI_API_KEY`) or `replay:FILE` (recorded answers, no network). There is
+  no default provider or model.
+- **Egress.** Every request is `full-source` through the `pcara-ai` gateway
+  (`docs/P3-AI.md`). A hosted provider is refused, with nothing sent, unless
+  `--allow-source-egress` names that provider and `--max-tokens` or
+  `--max-cost` is set; allowed requests use zero-retention routing with data
+  collection denied. Secrets are redacted before egress. The output lists the
+  request records, which hold content hashes and usage, never prompts or keys.
+- **Areas.** Functions holding audit findings and state-changing Solidity
+  entry points (`external`/`public`, not `view`/`pure`), most severe first, up
+  to `--max-areas` (25).
+- **Slices.** The area's numbered source, its direct callees and callers
+  within a 400-line budget, and the audit findings in those lines.
+- **Evidence check.** Each hypothesis must cite exact lines with a quote. It
+  is dropped, with the reason recorded, if a citation names a file not in the
+  snapshot, lines outside the file or outside the slice, or a quote that does
+  not match the source.
+- **Refute pass.** A second call argues against each surviving hypothesis;
+  its objections count only when their citations pass the same check.
+- **States.** `confirmed` when a same-category or data-flow audit finding
+  overlaps the cited lines and no checked objection refutes it; `likely` when
+  only the model found it and the refute pass did not refute it; `candidate`
+  otherwise. AI findings use the `finding` 1.0.0 envelope with status
+  `candidate`; none is marked validated.
+
+`cryptosec audit --ai-review FILE` attaches the result as `ai-review.json`:
+it must be a review of the same audit (`audit_id`) and snapshot. The manifest
+gains `sidecars.ai_review` with counts and every AI finding, and an
+`ai-review-json` artifact; `audit_id`, `findings.json`, gates and comparisons
+do not change. Reports show confirmed and likely AI findings in the sidecar
+section and candidates in an appendix. Bundles carry `ai-review.json` first in
+canonical order, so `bundle_id` and signatures cover it; reloads, triage and
+`verify-bundle` refuse an edited review.
+
 ## 3. Usage
 
 The module imports analyzer results; it does not run Slither itself. Run your

@@ -405,3 +405,150 @@ fn invalid_replays_and_documents_are_rejected() {
     document["schema_version"] = json!("9.9.9");
     assert!(validate_ai_review(&document).is_err());
 }
+
+#[test]
+fn an_attached_ai_review_reaches_the_manifest_reports_and_signed_bundles() {
+    use pcara_cryptosec::{
+        build_audit_with_options, build_bundle, load_audit_directory, render_html, render_markdown,
+        verify_bundle_bytes, write_audit, AuditOptions,
+    };
+    let root = fixture_path("cryptosec-evm-basic");
+    let scan_result = scan(&root, &ScanConfig::default()).expect("scan");
+    let plain = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[],
+        &AuditOptions::default(),
+    )
+    .expect("audit");
+    let audit_id = plain.manifest.audit_id.clone();
+    // Solidity entry points become areas; the first answer has one finding.
+    let mut responses = vec![json!({"hypotheses": [{
+        "title": "Entry point reviewed",
+        "category": "access-control",
+        "severity": "low",
+        "claim": "An entry point worth a human look.",
+        "citations": [{"path": "src/Missing.sol", "start_line": 1, "end_line": 1, "quote": "contract Missing {"}],
+        "related_finding_ids": []
+    }]})];
+    responses.extend(std::iter::repeat_n(json!({"hypotheses": []}), 40));
+    let provider = replay(responses);
+    let outcome = run_ai_review(
+        &root,
+        &scan_result.snapshot,
+        &audit_id,
+        &[],
+        &provider,
+        &AiReviewOptions::new("replayed-model"),
+    )
+    .expect("review");
+    let areas = outcome.document["areas"].as_array().expect("areas");
+    assert!(!areas.is_empty(), "Solidity entry points are reviewed");
+    assert!(areas
+        .iter()
+        .all(|area| area["reasons"] == json!(["entry-point"])));
+    assert_eq!(
+        outcome.dropped, 1,
+        "a hypothesis without citations is dropped"
+    );
+    let review_bytes = serde_json::to_vec(&outcome.document).expect("json");
+
+    let product = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[],
+        &AuditOptions {
+            ai_review_sidecar: Some(review_bytes.clone()),
+            ..AuditOptions::default()
+        },
+    )
+    .expect("audit with review");
+    assert_eq!(
+        product.manifest.audit_id, audit_id,
+        "audit identity unchanged"
+    );
+    assert_eq!(
+        product.findings_json, plain.findings_json,
+        "findings unchanged"
+    );
+    let info = product
+        .manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.ai_review.as_ref())
+        .expect("summary");
+    assert_eq!(info.file, "ai-review.json");
+    assert_eq!(info.dropped, 1);
+    assert!(product
+        .manifest
+        .artifacts
+        .iter()
+        .any(|artifact| artifact.kind == "ai-review-json"));
+    assert!(product
+        .manifest
+        .limitations
+        .iter()
+        .any(|line| line.contains("AI review")));
+    let markdown = render_markdown(&product.manifest, &[]);
+    assert!(markdown.contains("### AI review: attached"));
+    assert!(markdown.contains("#### Appendix: AI candidates"));
+    assert!(render_html(&product.manifest, &[]).contains("<h3>AI review: attached</h3>"));
+
+    let dir = tempfile::tempdir().expect("dir");
+    let audit_dir = dir.path().join("audit");
+    write_audit(&audit_dir, &product, false).expect("write");
+    load_audit_directory(&audit_dir).expect("reloads");
+    let bundle = build_bundle(&audit_dir, None).expect("bundle");
+    assert_eq!(bundle.manifest.files[0].path, "ai-review.json");
+    verify_bundle_bytes(&bundle.archive, None).expect("verifies");
+
+    // Edited review file: refused on reload.
+    let path = audit_dir.join("ai-review.json");
+    let original = fs::read(&path).expect("read");
+    let mut edited: Value = serde_json::from_slice(&original).expect("json");
+    edited["provider"]["model_requested"] = json!("another-model");
+    fs::write(&path, serde_json::to_vec_pretty(&edited).expect("json")).expect("write");
+    assert!(load_audit_directory(&audit_dir).is_err());
+    fs::write(&path, &original).expect("restore");
+    load_audit_directory(&audit_dir).expect("restored");
+
+    // A review of another audit or snapshot is refused.
+    let mut other = outcome.document.clone();
+    other["audit_id"] = json!(AUDIT_ID);
+    let error = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[],
+        &AuditOptions {
+            ai_review_sidecar: Some(serde_json::to_vec(&other).expect("json")),
+            ..AuditOptions::default()
+        },
+    )
+    .expect_err("other audit");
+    assert!(error.to_string().contains("made for audit"), "{error}");
+    let mut other = outcome.document;
+    other["snapshot_id"] =
+        json!("pcara:sha256:4444444444444444444444444444444444444444444444444444444444444444");
+    let snapshot_id = other["snapshot_id"].clone();
+    for finding in other["findings"].as_array_mut().into_iter().flatten() {
+        finding["snapshot_id"] = snapshot_id.clone();
+    }
+    let error = build_audit_with_options(
+        &root,
+        &scan_result.snapshot,
+        scan_result.partial,
+        &[],
+        &AuditOptions {
+            ai_review_sidecar: Some(serde_json::to_vec(&other).expect("json")),
+            ..AuditOptions::default()
+        },
+    )
+    .expect_err("other snapshot");
+    assert!(
+        error.to_string().contains("not the audited snapshot"),
+        "{error}"
+    );
+}

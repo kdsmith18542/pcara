@@ -264,6 +264,48 @@
         }
       }
     },
+    "sidecar_ai_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of a validated cryptosec-ai-review sidecar attached as ai-review.json (ADR-0028): the opt-in AI review of this audit. Its findings are listed here for reports; they are hypotheses for human triage, not part of findings.json, gates or comparisons.",
+      "required": ["schema_version", "file", "sha256", "review_id", "provider", "local", "models_used", "source_egress_allowed", "status", "areas_selected", "areas_reviewed", "hypotheses", "dropped", "confirmed", "likely", "candidate", "findings"],
+      "properties": {
+        "schema_version": { "const": "1.0.0" },
+        "file": { "const": "ai-review.json" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "review_id": { "type": "string", "pattern": "^ai-review:sha256:[0-9a-f]{64}$" },
+        "provider": { "type": "string", "minLength": 1 },
+        "local": { "type": "boolean" },
+        "models_used": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "source_egress_allowed": { "type": "boolean" },
+        "status": { "enum": ["complete", "partial"] },
+        "areas_selected": { "type": "integer", "minimum": 0 },
+        "areas_reviewed": { "type": "integer", "minimum": 0 },
+        "hypotheses": { "type": "integer", "minimum": 0 },
+        "dropped": { "type": "integer", "minimum": 0 },
+        "confirmed": { "type": "integer", "minimum": 0 },
+        "likely": { "type": "integer", "minimum": 0 },
+        "candidate": { "type": "integer", "minimum": 0 },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["finding_id", "state", "severity", "category", "title", "file_path", "start_line", "end_line"],
+            "properties": {
+              "finding_id": { "type": "string", "pattern": "^finding:sha256:[0-9a-f]{64}$" },
+              "state": { "enum": ["confirmed", "likely", "candidate"] },
+              "severity": { "enum": ["critical", "high", "medium", "low", "informational", "unknown"] },
+              "category": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "minLength": 1 },
+              "file_path": { "type": "string", "minLength": 1 },
+              "start_line": { "type": "integer", "minimum": 1 },
+              "end_line": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
     "sidecar_worker_result": {
       "type": "object",
       "additionalProperties": false,
@@ -867,7 +909,7 @@
     "artifacts": {
       "type": "array",
       "minItems": 3,
-      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json).",
+      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json, ai-review-json -> ai-review.json).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -885,7 +927,8 @@
               "findings-sarif",
               "dependencies-json",
               "test-results-json",
-              "worker-result-json"
+              "worker-result-json",
+              "ai-review-json"
             ]
           },
           "file": {
@@ -902,7 +945,7 @@
     "sidecars": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional validated sidecars attached to this audit: static dependency metadata, externally recorded test results and/or a worker result from the opt-in gVisor worker (ADR-0027). Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
+      "description": "Optional validated sidecars attached to this audit: static dependency metadata, externally recorded test results, a worker result from the opt-in gVisor worker (ADR-0027) and/or an AI review (ADR-0028). Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
       "minProperties": 1,
       "properties": {
         "dependencies": {
@@ -913,6 +956,9 @@
         },
         "worker_result": {
           "$ref": "#/$defs/sidecar_worker_result"
+        },
+        "ai_review": {
+          "$ref": "#/$defs/sidecar_ai_review"
         }
       }
     },

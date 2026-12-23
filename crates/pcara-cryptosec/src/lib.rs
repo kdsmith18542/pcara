@@ -74,11 +74,12 @@ pub use gate::{
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
 pub use sidecars::{
-    parse_dependencies_sidecar, parse_test_results_sidecar, parse_worker_result_sidecar,
-    write_sidecar_files_from_audit, DependenciesSidecarProduct, TestResultsSidecarProduct,
-    WorkerResultSidecarProduct, DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND,
-    MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND,
-    WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
+    parse_ai_review_sidecar, parse_dependencies_sidecar, parse_test_results_sidecar,
+    parse_worker_result_sidecar, write_sidecar_files_from_audit, AiReviewSidecarProduct,
+    DependenciesSidecarProduct, TestResultsSidecarProduct, WorkerResultSidecarProduct,
+    AI_REVIEW_SIDECAR_FILE, AI_REVIEW_SIDECAR_KIND, DEPENDENCIES_SIDECAR_FILE,
+    DEPENDENCIES_SIDECAR_KIND, MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE,
+    TEST_RESULTS_SIDECAR_KIND, WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 pub use test_results::{
     normalize_cargo_test_output, normalize_forge_test_results, test_results_from_worker,
@@ -89,12 +90,12 @@ pub use test_results::{
 };
 pub use tree::{repository_tree_sha256, MAX_TREE_ENTRIES, TREE_DIGEST_VERSION};
 pub use types::{
-    AnalyzerTool, ArtifactRef, AuditDiagnostic, AuditManifest, AuditStatus, CompilerInfo,
-    CoverageInfo, DependencySidecarInfo, FileCounts, FindingsSummary, ProducerInfo, ProjectInfo,
-    RepositoryInfo, RustPackageInfo, RustProjectInfo, ScopeFile, ScopeInfo, SidecarTestInput,
-    SidecarTestSummary, SidecarTestTool, SidecarsInfo, TestResultsSidecarInfo, ThreatModel,
-    ToolsInfo, AUDIT_SCHEMA_VERSION, AUDIT_SCHEMA_VERSION_MIXED, AUDIT_SCHEMA_VERSION_RUST,
-    ECOSYSTEM_EVM, ECOSYSTEM_RUST,
+    AiReviewFindingSummary, AiReviewSidecarInfo, AnalyzerTool, ArtifactRef, AuditDiagnostic,
+    AuditManifest, AuditStatus, CompilerInfo, CoverageInfo, DependencySidecarInfo, FileCounts,
+    FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, RustPackageInfo, RustProjectInfo,
+    ScopeFile, ScopeInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool, SidecarsInfo,
+    TestResultsSidecarInfo, ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
+    AUDIT_SCHEMA_VERSION_MIXED, AUDIT_SCHEMA_VERSION_RUST, ECOSYSTEM_EVM, ECOSYSTEM_RUST,
 };
 pub use worker::{
     load_worker_profile, plan_worker_command, ArchiveFormat, LicenseReview, PlanInputs,
@@ -242,6 +243,9 @@ pub struct AuditProduct {
     /// Canonical `worker-result.json` sidecar bytes to write when the audit was
     /// built with a worker result.
     pub worker_result_json: Option<String>,
+    /// Canonical `ai-review.json` sidecar bytes to write when the audit was
+    /// built with an AI review (ADR-0028).
+    pub ai_review_json: Option<String>,
 }
 
 /// Optional inputs for building an audit.
@@ -257,6 +261,9 @@ pub struct AuditOptions {
     /// `worker-result.json` bytes from `cryptosec worker run` to attach as the
     /// `worker-result.json` sidecar (executed-worker evidence).
     pub worker_result_sidecar: Option<Vec<u8>>,
+    /// `cryptosec-ai-review` bytes from `cryptosec ai-review` to attach as the
+    /// `ai-review.json` sidecar (ADR-0028). Must be a review of this audit.
+    pub ai_review_sidecar: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -499,6 +506,13 @@ fn finalize_audit_product(
                 sha256: worker_result.sha256.clone(),
             });
         }
+        if let Some(ai_review) = &sidecars.ai_review {
+            artifacts.push(ArtifactRef {
+                kind: sidecars::AI_REVIEW_SIDECAR_KIND.to_string(),
+                file: ai_review.file.clone(),
+                sha256: ai_review.sha256.clone(),
+            });
+        }
     }
     manifest.artifacts = artifacts;
     let report_markdown = report::render_markdown(&manifest, findings);
@@ -525,6 +539,7 @@ fn finalize_audit_product(
         dependencies_json: None,
         test_results_json: None,
         worker_result_json: None,
+        ai_review_json: None,
     })
 }
 
@@ -1186,6 +1201,13 @@ pub fn build_audit_with_options(
         }
         None => None,
     };
+    let ai_review_sidecar = match &options.ai_review_sidecar {
+        Some(bytes) => Some(sidecars::parse_ai_review_sidecar(
+            bytes,
+            &snapshot.snapshot_id,
+        )?),
+        None => None,
+    };
     let mut sidecar_info = SidecarsInfo::default();
     if let Some(parsed) = &dependencies_sidecar {
         sidecar_info.dependencies = Some(parsed.info.clone());
@@ -1195,6 +1217,9 @@ pub fn build_audit_with_options(
     }
     if let Some(parsed) = &worker_result_sidecar {
         sidecar_info.worker_result = Some(parsed.info.clone());
+    }
+    if let Some(parsed) = &ai_review_sidecar {
+        sidecar_info.ai_review = Some(parsed.info.clone());
     }
     let sidecars = if sidecar_info.is_empty() {
         None
@@ -1442,6 +1467,14 @@ pub fn build_audit_with_options(
             &descriptors,
         ],
     );
+    if let Some(parsed) = &ai_review_sidecar {
+        if parsed.audit_id != audit_id {
+            return Err(CryptoSecError::InvalidAiReview(format!(
+                "the AI review was made for audit {}, but these inputs give audit {audit_id}; run ai-review on this audit",
+                parsed.audit_id
+            )));
+        }
+    }
     let findings = finalize_findings(base_findings, snapshot, &producer, &audit_id)?;
     let summary = findings_summary(&findings);
 
@@ -1649,6 +1682,24 @@ pub fn build_audit_with_options(
             );
         }
     }
+    if let Some(info) = sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.ai_review.as_ref())
+    {
+        push_unique(
+            &mut limitations,
+            "An attached AI review (ADR-0028) lists model hypotheses whose cited lines were checked against the source and argued against in a refute pass; they are candidates for human triage, not validated findings, and they are not in findings.json, gates or comparisons.",
+        );
+        if info.status != "complete" {
+            push_unique(
+                &mut unknowns,
+                format!(
+                    "The attached AI review reviewed {} of {} selected areas (provider failure or budget); see ai-review.json.",
+                    info.areas_reviewed, info.areas_selected
+                ),
+            );
+        }
+    }
     if classification.project.repository.commit_sha.is_none() {
         push_unique(
             &mut unknowns,
@@ -1764,12 +1815,13 @@ pub fn build_audit_with_options(
     product.dependencies_json = dependencies_sidecar.map(|parsed| parsed.json);
     product.test_results_json = test_results_sidecar.map(|parsed| parsed.json);
     product.worker_result_json = worker_result_sidecar.map(|parsed| parsed.json);
+    product.ai_review_json = ai_review_sidecar.map(|parsed| parsed.json);
     Ok(product)
 }
 
 /// Write `audit.json`, `findings.json`, `findings.sarif`, `report.md` and any
 /// attached sidecar files (`dependencies.json`, `test-results.json`,
-/// `worker-result.json`) carried by
+/// `worker-result.json`, `ai-review.json`) carried by
 /// the product.
 pub fn write_audit(
     output_dir: &Path,
@@ -1817,6 +1869,9 @@ pub fn write_audit(
             sidecars::WORKER_RESULT_SIDECAR_FILE,
             worker_result_json.as_str(),
         ));
+    }
+    if let Some(ai_review_json) = &product.ai_review_json {
+        files.push((sidecars::AI_REVIEW_SIDECAR_FILE, ai_review_json.as_str()));
     }
     let mut written = Vec::new();
     for (name, content) in files {
