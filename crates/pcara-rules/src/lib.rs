@@ -12,6 +12,7 @@
 //! document ([`CheckReport::report_document`]). See ADR-0019.
 
 mod bounds;
+mod exposure;
 mod flow;
 mod pqc;
 mod rust;
@@ -421,6 +422,7 @@ pub fn check(snapshot: &Snapshot, source: &SourceProvider<'_>) -> CheckReport {
     for workspace in flow::group_by_workspace(snapshot, &borrowed) {
         hits.extend(flow::check_workspace(&workspace));
     }
+    exposure::rank_inventory(snapshot, &borrowed, &mut hits);
 
     CheckReport {
         snapshot_id: snapshot.snapshot_id.clone(),

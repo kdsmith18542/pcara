@@ -21,8 +21,12 @@ sys.modules["cryptosec_benchmark"] = bench
 spec.loader.exec_module(bench)
 
 
-def finding(rule: str, file: str, algorithm: str | None = None) -> dict:
+def finding(
+    rule: str, file: str, algorithm: str | None = None, exposure: str | None = None
+) -> dict:
     evidence = {"facts": {"algorithm": algorithm}} if algorithm else {"facts": {}}
+    if exposure:
+        evidence["facts"]["exposure"] = exposure
     return {
         "rule_id": rule,
         "locations": [{"file_path": file}],
@@ -66,6 +70,20 @@ class ManifestTests(unittest.TestCase):
         errors = "\n".join(bench.manifest_errors(broken))
         self.assertIn("duplicate project name", errors)
         self.assertIn("crypto_inventory must not be empty", errors)
+
+    def test_rejects_unknown_exposure_tier(self) -> None:
+        broken = copy.deepcopy(self.manifest)
+        broken["projects"][0]["crypto_inventory"][0]["exposure"] = "critical"
+        self.assertIn("exposure must be one of", "\n".join(bench.manifest_errors(broken)))
+
+    def test_some_inventory_items_expect_an_exposure(self) -> None:
+        expected = [
+            item["exposure"]
+            for project in self.manifest["projects"]
+            for item in project["crypto_inventory"]
+            if "exposure" in item
+        ]
+        self.assertGreaterEqual(len(expected), 5)
 
 
 class ScoringTests(unittest.TestCase):
@@ -129,6 +147,40 @@ class ScoringTests(unittest.TestCase):
         result = bench.score(self.project, findings)
         found = {item["algorithm"]: item["found"] for item in result["inventory"]}
         self.assertEqual(found, {"Ed25519": False, "BLS": True})
+
+    def test_exposure_takes_the_most_exposed_matching_finding(self) -> None:
+        project = dict(
+            self.project,
+            crypto_inventory=[
+                {"algorithm": "Ed25519", "match": ["ed25519"], "exposure": "transaction-or-wallet"},
+                {"algorithm": "BLS", "match": ["bls12-381"], "exposure": "p2p-handshake"},
+                {"algorithm": "X25519", "match": ["x25519"]},
+            ],
+        )
+        findings = [
+            finding("PQC-INV-001", "tests/a.rs", "Ed25519", "dev-or-build-only"),
+            finding("PQC-INV-001", "src/tx.rs", "Ed25519", "transaction-or-wallet"),
+            finding("PQC-INV-001", "src/block.rs", "BLS on BLS12-381", "consensus-or-validator"),
+            finding("RUST-PANIC-001", "src/net.rs", "BLS12-381", "p2p-handshake"),
+        ]
+        result = bench.score(project, findings)
+        by_name = {item["algorithm"]: item for item in result["inventory"]}
+        self.assertEqual(by_name["Ed25519"]["exposure_reported"], "transaction-or-wallet")
+        self.assertTrue(by_name["Ed25519"]["exposure_exact"])
+        self.assertEqual(by_name["BLS"]["exposure_reported"], "consensus-or-validator")
+        self.assertFalse(by_name["BLS"]["exposure_exact"])
+        self.assertFalse(by_name["BLS"]["exposure_group"], "high is not medium")
+        self.assertNotIn("exposure_expected", by_name["X25519"])
+        self.assertEqual(
+            (result["exposure_expected"], result["exposure_exact"], result["exposure_group"]),
+            (2, 1, 1),
+        )
+
+    def test_exposure_groups_put_consensus_wallet_and_long_lived_together(self) -> None:
+        self.assertEqual(bench.EXPOSURE_GROUP["consensus-or-validator"], "high")
+        self.assertEqual(bench.EXPOSURE_GROUP["long-lived-published"], "high")
+        self.assertEqual(bench.EXPOSURE_GROUP["p2p-handshake"], "medium")
+        self.assertEqual(bench.EXPOSURE_GROUP["unclassified"], "low")
 
     def test_project_without_published_issues_has_no_recall(self) -> None:
         project = dict(self.project, known_issues=[])

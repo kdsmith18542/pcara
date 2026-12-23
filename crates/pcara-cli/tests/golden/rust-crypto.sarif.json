@@ -21,7 +21,7 @@
             }
           ],
           "message": {
-            "text": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): unclassified, from no function, path or package name points to a use."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:67b3d4be993f6353b7bfae9aa3a47b1d1ab9754c57d085f25058f223632eaae0"
@@ -38,6 +38,10 @@
             },
             "facts": {
               "algorithm": "ECDSA/Schnorr on secp256k1",
+              "exposure": "unclassified",
+              "exposure_basis": "no function, path or package name points to a use",
+              "exposure_method": "heuristic",
+              "exposure_rank": "6",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "@noble/curves/secp256k1.js",
@@ -71,7 +75,7 @@
             }
           ],
           "message": {
-            "text": "Imports `ethers` (ECDSA on secp256k1 (Ethereum signing)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `ethers` (ECDSA on secp256k1 (Ethereum signing)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): unclassified, from no function, path or package name points to a use."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:1a9681924414f69699b5833478e04ae8692a00a396d6553470ba7c02a1be9a5c"
@@ -88,6 +92,10 @@
             },
             "facts": {
               "algorithm": "ECDSA on secp256k1 (Ethereum signing)",
+              "exposure": "unclassified",
+              "exposure_basis": "no function, path or package name points to a use",
+              "exposure_method": "heuristic",
+              "exposure_rank": "6",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "ethers",
@@ -121,7 +129,7 @@
             }
           ],
           "message": {
-            "text": "Imports `@openzeppelin/contracts/utils/cryptography/ECDSA.sol` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `@openzeppelin/contracts/utils/cryptography/ECDSA.sol` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): wallet or transaction signing, from Permit::recover (\"permit\")."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:376fa2b787f7f35d0c07bf02116619b54c9c799ea66ea9d30ace3f9c7893e983"
@@ -138,6 +146,10 @@
             },
             "facts": {
               "algorithm": "ECDSA on secp256k1 (ecrecover)",
+              "exposure": "transaction-or-wallet",
+              "exposure_basis": "Permit::recover (\"permit\")",
+              "exposure_method": "heuristic",
+              "exposure_rank": "2",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "@openzeppelin/contracts/utils/cryptography/ECDSA.sol",
@@ -171,7 +183,7 @@
             }
           ],
           "message": {
-            "text": "Calls `ecrecover` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Calls `ecrecover` (ECDSA on secp256k1 (ecrecover)), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): wallet or transaction signing, from function signer (\"signer\")."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:53024558dea6b31baeb0c2a65c6578efac24308705a4681227e1cbdbb0a040aa"
@@ -188,6 +200,10 @@
             },
             "facts": {
               "algorithm": "ECDSA on secp256k1 (ecrecover)",
+              "exposure": "transaction-or-wallet",
+              "exposure_basis": "function signer (\"signer\")",
+              "exposure_method": "heuristic",
+              "exposure_rank": "2",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "ecrecover(digest, v, r, s)",
@@ -267,7 +283,7 @@
             }
           ],
           "message": {
-            "text": "Depends on `ed25519-dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Depends on `ed25519-dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): consensus or validator key, from path node/src/consensus/state.rs (\"consensus\") in node/src/consensus/state.rs."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:9ecebe219a5022cdb2a22989fd345b127757f1c6c09e636f1537307e4b5d80ad"
@@ -284,6 +300,10 @@
             },
             "facts": {
               "algorithm": "Ed25519",
+              "exposure": "consensus-or-validator",
+              "exposure_basis": "path node/src/consensus/state.rs (\"consensus\") in node/src/consensus/state.rs",
+              "exposure_method": "heuristic",
+              "exposure_rank": "1",
               "family": "signature",
               "package": "node",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
@@ -319,7 +339,7 @@
             }
           ],
           "message": {
-            "text": "Depends on `x25519-dalek` (X25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration."
+            "text": "Depends on `x25519-dalek` (X25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration. Exposure (heuristic): unclassified, from no function, path or package name points to a use."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:533e60629be6af6f4836ccbb1db753971cb381127e4f313a26deaae606037c68"
@@ -336,6 +356,10 @@
             },
             "facts": {
               "algorithm": "X25519",
+              "exposure": "unclassified",
+              "exposure_basis": "no function, path or package name points to a use",
+              "exposure_method": "heuristic",
+              "exposure_rank": "6",
               "family": "key-exchange",
               "package": "node",
               "replacement": "ML-KEM-768 (FIPS 203), as a hybrid with X25519 during migration",
@@ -371,7 +395,7 @@
             }
           ],
           "message": {
-            "text": "Imports `ed25519_dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `ed25519_dalek` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): consensus or validator key, from path node/src/consensus/state.rs (\"consensus\")."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:8b7b69e7599626fbf02f0d1d0f41b06a882c529788b58c6e53c98de92b2fbbb6"
@@ -388,6 +412,10 @@
             },
             "facts": {
               "algorithm": "Ed25519",
+              "exposure": "consensus-or-validator",
+              "exposure_basis": "path node/src/consensus/state.rs (\"consensus\")",
+              "exposure_method": "heuristic",
+              "exposure_rank": "1",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "ed25519_dalek::VerifyingKey",
@@ -838,7 +866,7 @@
             }
           ],
           "message": {
-            "text": "Imports `cryptography.hazmat.primitives.asymmetric.ed25519` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `cryptography.hazmat.primitives.asymmetric.ed25519` (Ed25519), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): consensus or validator key, from function new_validator_key (\"validator\")."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:eef99cb076232200a3125d04de8b3e5692e9212dc4d70704dc781d3916189a81"
@@ -855,6 +883,10 @@
             },
             "facts": {
               "algorithm": "Ed25519",
+              "exposure": "consensus-or-validator",
+              "exposure_basis": "function new_validator_key (\"validator\")",
+              "exposure_method": "heuristic",
+              "exposure_rank": "1",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "cryptography.hazmat.primitives.asymmetric",
@@ -888,7 +920,7 @@
             }
           ],
           "message": {
-            "text": "Depends on `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Depends on `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): wallet or transaction signing, from Wallet::signing_key (\"wallet\") in wallet/src/keys.rs."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:d5b46ce3350a2d0206692c356ec2f60e37d8e41fa2c9d3fd3ad3a3d7e1b40c8b"
@@ -905,6 +937,10 @@
             },
             "facts": {
               "algorithm": "ECDSA/ECDH on secp256k1",
+              "exposure": "transaction-or-wallet",
+              "exposure_basis": "Wallet::signing_key (\"wallet\") in wallet/src/keys.rs",
+              "exposure_method": "heuristic",
+              "exposure_rank": "2",
               "family": "signature",
               "package": "wallet",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
@@ -940,7 +976,7 @@
             }
           ],
           "message": {
-            "text": "Depends on `rsa` (RSA), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures."
+            "text": "Depends on `rsa` (RSA), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures. Exposure (heuristic): dev or build only, from a dev-dependency."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:9d17a5dd6f7ee91c72b96b2cbc700f1a4b7ed323c6fbc10e8cf523e07ba89390"
@@ -957,6 +993,10 @@
             },
             "facts": {
               "algorithm": "RSA",
+              "exposure": "dev-or-build-only",
+              "exposure_basis": "a dev-dependency",
+              "exposure_method": "heuristic",
+              "exposure_rank": "7",
               "family": "rsa",
               "package": "wallet",
               "replacement": "ML-KEM (FIPS 203) for encryption and ML-DSA (FIPS 204) for signatures",
@@ -992,7 +1032,7 @@
             }
           ],
           "message": {
-            "text": "Imports `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+            "text": "Imports `k256` (ECDSA/ECDH on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): wallet or transaction signing, from Wallet::signing_key (\"wallet\")."
           },
           "partialFingerprints": {
             "pcaraFindingId": "finding:sha256:3977be2e1af4930fbd1a6c6a5ccc35a134dc9a883b124b6ee6a75b7f44beb5d6"
@@ -1009,6 +1049,10 @@
             },
             "facts": {
               "algorithm": "ECDSA/ECDH on secp256k1",
+              "exposure": "transaction-or-wallet",
+              "exposure_basis": "Wallet::signing_key (\"wallet\")",
+              "exposure_method": "heuristic",
+              "exposure_rank": "2",
               "family": "signature",
               "replacement": "ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration",
               "snippet": "k256::ecdsa::SigningKey",
@@ -1128,7 +1172,7 @@
                 "level": "note"
               },
               "fullDescription": {
-                "text": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration."
+                "text": "Imports `@noble/curves/secp256k1` (ECDSA/Schnorr on secp256k1), which a large quantum computer can break; NIST IR 8547 disallows it after 2035 (weaker key sizes are deprecated from 2030). Replacement: ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) for long-lived keys, signed alongside the current algorithm during migration. Exposure (heuristic): unclassified, from no function, path or package name points to a use."
               },
               "help": {
                 "text": "NIST IR 8547 disallows them after 2035 and deprecates the weaker key sizes from 2030. Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for signatures and ML-KEM (FIPS 203) for key exchange, using hybrids with the current algorithm during the transition. Post-quantum signatures are far larger, so check block size, fees and on-chain verification before switching."

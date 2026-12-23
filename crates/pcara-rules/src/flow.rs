@@ -136,7 +136,7 @@ fn is_verify_name(name: &str) -> bool {
 }
 
 /// The simple name a call expression calls: `f`, `x.f`, `a::b::f`.
-fn callee_name<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
+pub(crate) fn callee_name<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
     let function = call.child_by_field_name("function")?;
     match function.kind() {
         "identifier" => Some(text(function, source)),

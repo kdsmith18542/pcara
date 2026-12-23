@@ -71,6 +71,21 @@ ISSUE_FIELDS = {
     "class",
 }
 INVENTORY_FIELDS = {"algorithm", "family", "match", "evidence_file", "evidence_token"}
+# Exposure tiers from ADR-0029, most exposed first, and the coarse group each
+# belongs to (high: consensus, wallet, long-lived; medium: P2P; low: the rest).
+EXPOSURE_TIERS = (
+    "consensus-or-validator",
+    "transaction-or-wallet",
+    "long-lived-published",
+    "p2p-handshake",
+    "session",
+    "unclassified",
+    "dev-or-build-only",
+)
+EXPOSURE_GROUP = {
+    tier: "high" if rank < 3 else "medium" if rank == 3 else "low"
+    for rank, tier in enumerate(EXPOSURE_TIERS)
+}
 # Rules that target each bug class in the corpus. A rule is added here only
 # when it is written to find that class, so class hits measure real detection.
 RULES_BY_CLASS: dict[str, tuple[str, ...]] = {
@@ -146,6 +161,10 @@ def manifest_errors(manifest: dict) -> list[str]:
                 errors.append(f"{name} {item.get('algorithm')}: missing fields {sorted(missing)}")
             if not item.get("match"):
                 errors.append(f"{name} {item.get('algorithm')}: match must not be empty")
+            if "exposure" in item and item["exposure"] not in EXPOSURE_TIERS:
+                errors.append(
+                    f"{name} {item.get('algorithm')}: exposure must be one of {list(EXPOSURE_TIERS)}"
+                )
             evidence = str(item.get("evidence_file", ""))
             if evidence.startswith("/") or ".." in evidence.split("/"):
                 errors.append(f"{name} {item.get('algorithm')}: unsafe path {evidence}")
@@ -220,6 +239,22 @@ def inventory_algorithms(findings: list[dict]) -> list[str]:
     return sorted(algorithms)
 
 
+def reported_exposure(findings: list[dict], tokens: list[str]) -> str | None:
+    """The most exposed tier pcara gave any inventory finding that matches."""
+    best = None
+    for finding in findings:
+        if finding.get("rule_id") != PQC_RULE:
+            continue
+        for evidence in finding.get("evidence", []):
+            facts = evidence.get("facts", {})
+            algorithm = str(facts.get("algorithm", "")).lower()
+            tier = facts.get("exposure")
+            if tier in EXPOSURE_TIERS and any(t.lower() in algorithm for t in tokens):
+                if best is None or EXPOSURE_TIERS.index(tier) < EXPOSURE_TIERS.index(best):
+                    best = tier
+    return best
+
+
 def score(project: dict, findings: list[dict]) -> dict:
     """Score findings against the project's ground truth (pure function)."""
     by_file: dict[str, list[str]] = {}
@@ -260,10 +295,20 @@ def score(project: dict, findings: list[dict]) -> dict:
     inventory = []
     for item in project["crypto_inventory"]:
         found = any(token.lower() in algorithm for token in item["match"] for algorithm in lowered)
-        inventory.append({"algorithm": item["algorithm"], "found": found})
+        entry = {"algorithm": item["algorithm"], "found": found}
+        if "exposure" in item:
+            reported = reported_exposure(findings, item["match"])
+            entry["exposure_expected"] = item["exposure"]
+            entry["exposure_reported"] = reported
+            entry["exposure_exact"] = reported == item["exposure"]
+            entry["exposure_group"] = (
+                reported is not None and EXPOSURE_GROUP[reported] == EXPOSURE_GROUP[item["exposure"]]
+            )
+        inventory.append(entry)
     issues_found = sum(issue["found_in_file"] for issue in issues)
     class_found = sum(issue["found_by_class_rule"] for issue in issues)
     inventory_found = sum(item["found"] for item in inventory)
+    ranked = [item for item in inventory if "exposure_expected" in item]
     rule_counts: dict[str, int] = {}
     for finding in findings:
         rule = finding.get("rule_id", "?")
@@ -286,6 +331,9 @@ def score(project: dict, findings: list[dict]) -> dict:
         "inventory_found": inventory_found,
         "inventory_recall": inventory_found / len(inventory) if inventory else None,
         "inventory": inventory,
+        "exposure_expected": len(ranked),
+        "exposure_exact": sum(item["exposure_exact"] for item in ranked),
+        "exposure_group": sum(item["exposure_group"] for item in ranked),
         "inventory_algorithms_reported": algorithms,
     }
 
@@ -340,6 +388,12 @@ def print_text(results: list[dict]) -> None:
         print(
             f"{result['name']} @ {result['tag']}: findings={result['findings']} {issue_text} "
             f"inventory {result['inventory_found']}/{result['inventory_expected']}"
+            + (
+                f", exposure exact {result['exposure_exact']}/{result['exposure_expected']}"
+                f" group {result['exposure_group']}/{result['exposure_expected']}"
+                if result["exposure_expected"]
+                else ""
+            )
         )
         for issue in result["issues"]:
             mark = (
@@ -350,7 +404,14 @@ def print_text(results: list[dict]) -> None:
             rules = f" ({', '.join(issue['rules'])})" if issue["rules"] else ""
             print(f"  {mark:6} {issue['id']} [{issue['severity']}, {issue['class']}]{rules}")
         for item in result["inventory"]:
-            print(f"  {'found' if item['found'] else 'missed':6} inventory: {item['algorithm']}")
+            exposure = (
+                f" (exposure {item['exposure_reported'] or 'none'}, expected {item['exposure_expected']})"
+                if "exposure_expected" in item
+                else ""
+            )
+            print(
+                f"  {'found' if item['found'] else 'missed':6} inventory: {item['algorithm']}{exposure}"
+            )
         for alarm in result["unmatched"]:
             print(f"  alarm  {alarm['rule_id']} in {', '.join(alarm['files'])}")
 

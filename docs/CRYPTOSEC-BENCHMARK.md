@@ -67,6 +67,13 @@ miss.
   when it is built to find the class.
 - **Inventory hits:** an expected primitive counts when a post-quantum
   inventory finding (`PQC-INV-001`) names a matching algorithm.
+- **Exposure:** an inventory item may also record the exposure tier
+  (ADR-0029) that a reviewer expects for it, judged from what the project uses
+  the primitive for. The item's reported tier is the most exposed tier on any
+  matching inventory finding. Exact counts a match of the tier; group counts a
+  match of high (consensus or validator, transaction or wallet, long-lived
+  published), medium (P2P handshake) or low (session, unclassified, dev or
+  build only).
 - **Unmatched alarms:** findings from a rule in `RULES_BY_CLASS` that are not
   in a file of a known issue of a class the rule targets. Each is a false
   alarm or a bug nobody has published; a person has to tell which.
@@ -364,6 +371,38 @@ On four of the owner's own repositories, none of which mixes the languages,
 Resurgence-Protocol (`c795309`, Solidity), CanvasContracts (`9d1207c`), BaaLS
 (`97cffcf`) and chrononode (`af3c704`) (Rust). Benchmark detection is unchanged
 at 9 of 26 class hits.
+
+### Update 2026-12-23: post-quantum exposure ranking (ADR-0029)
+
+Every `PQC-INV-001` finding now carries an exposure tier, the evidence for it
+and `exposure_method: heuristic`. Ten inventory items record the tier a
+reviewer expects; the ranking gets 5 exactly and 7 in the right group (debug
+build, pinned corpus):
+
+| Project | Item | Expected | Reported |
+|---|---|---|---|
+| zebra | ECDSA on secp256k1 (transparent inputs) | transaction or wallet | transaction or wallet |
+| zebra | RedJubjub and RedPallas | transaction or wallet | transaction or wallet |
+| zebra | BLS12-381 (Sapling Groth16) | transaction or wallet | consensus or validator (group match) |
+| zebra | Halo2 over Pallas and Vesta | transaction or wallet | consensus or validator (group match) |
+| zebra | Ed25519 (JoinSplit signatures) | transaction or wallet | unclassified |
+| lighthouse | BLS on BLS12-381 | consensus or validator | consensus or validator |
+| lighthouse | secp256k1 (node identity in ENRs) | long-lived published | dev or build only |
+| bdk-wallet | secp256k1 through `bitcoin` | transaction or wallet | transaction or wallet |
+| openzeppelin-contracts | ECDSA (`ecrecover`) | transaction or wallet | transaction or wallet |
+| consensus-specs | BLS on BLS12-381 | consensus or validator | dev or build only |
+
+The misses have plain causes. Zebra's Ed25519 is re-exported from
+`zebra-chain/src/primitives.rs` and used under another name, which the name
+index does not follow. Lighthouse's node key reaches `k256` through libp2p
+and discv5 rather than its own code, and its direct `k256` line is a
+dev-dependency. The consensus-specs pyspec lives under `tests/`, which the
+dev-path rule reads as test code. Of 96 inventory findings across the five
+projects, 55 now have a tier above unclassified, 29 are dev or build only and 12 are unclassified; before tuning (word lists for
+shielded and transparent spends, Solidity signatures read as account
+signatures, test functions and common method names not followed as callers),
+the same run left 24 unclassified and put Zcash test vectors under consensus.
+Class hits (9 of 26), findings (593) and inventory hits (12) are unchanged.
 
 ## 5. Limits
 

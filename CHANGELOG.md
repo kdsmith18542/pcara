@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Post-quantum exposure ranking (2026-12-23)
+- Every `PQC-INV-001` finding gains the ADR-0029 properties `exposure`, `exposure_rank`, `exposure_basis` and `exposure_method` (`heuristic`), and its message names the tier and the evidence. Tiers, most exposed first: consensus or validator, transaction or wallet, long-lived published, P2P handshake, session, unclassified, dev or build only. The tier comes from the functions that use the import (Rust callers up to two calls back, skipping test functions and common method names), then the file path, then the package name; Cargo dependency lines take the best tier of that package's uses of the crate, and dev or build dependencies rank last. Severity and finding identity are unchanged.
+- The CryptoSec benchmark can record an expected exposure for an inventory item and reports exact and group matches; ten items have one (5 exact, 7 in the right group).
+
 ### Added — Design note for post-quantum exposure ranking and a CBOM (2026-12-23)
 - ADR-0029 (Proposed): each `PQC-INV-001` finding gets an exposure tier (consensus or validator keys first, then wallet and transaction signing, long-lived published keys, P2P handshakes, session keys, unclassified, dev or build only) from the functions, callers, paths and packages around it; every CryptoSec audit gains a CycloneDX 1.7 crypto inventory (`cbom.json`) covered by bundles and signatures.
 

@@ -235,7 +235,8 @@
             "ed25519"
           ],
           "evidence_file": "Cargo.toml",
-          "evidence_token": "ed25519-zebra"
+          "evidence_token": "ed25519-zebra",
+          "exposure": "transaction-or-wallet"
         },
         {
           "algorithm": "ECDSA on secp256k1 (transparent inputs)",
@@ -244,7 +245,8 @@
             "secp256k1"
           ],
           "evidence_file": "Cargo.toml",
-          "evidence_token": "secp256k1"
+          "evidence_token": "secp256k1",
+          "exposure": "transaction-or-wallet"
         },
         {
           "algorithm": "X25519",
@@ -262,7 +264,8 @@
             "bls12-381"
           ],
           "evidence_file": "Cargo.toml",
-          "evidence_token": "bls12_381"
+          "evidence_token": "bls12_381",
+          "exposure": "transaction-or-wallet"
         },
         {
           "algorithm": "RedJubjub and RedPallas Schnorr signatures",
@@ -273,7 +276,8 @@
             "reddsa"
           ],
           "evidence_file": "Cargo.toml",
-          "evidence_token": "reddsa"
+          "evidence_token": "reddsa",
+          "exposure": "transaction-or-wallet"
         },
         {
           "algorithm": "Halo2 proofs over the Pallas and Vesta curves",
@@ -283,7 +287,8 @@
             "pallas"
           ],
           "evidence_file": "Cargo.toml",
-          "evidence_token": "halo2"
+          "evidence_token": "halo2",
+          "exposure": "transaction-or-wallet"
         }
       ]
     },
@@ -366,7 +371,8 @@
             "bls12-381"
           ],
           "evidence_file": "crypto/bls/Cargo.toml",
-          "evidence_token": "blst"
+          "evidence_token": "blst",
+          "exposure": "consensus-or-validator"
         },
         {
           "algorithm": "ECDSA on secp256k1",
@@ -375,7 +381,8 @@
             "secp256k1"
           ],
           "evidence_file": "beacon_node/network/Cargo.toml",
-          "evidence_token": "k256"
+          "evidence_token": "k256",
+          "exposure": "long-lived-published"
         }
       ]
     },
@@ -415,7 +422,8 @@
           ],
           "evidence_file": "Cargo.toml",
           "evidence_token": "bitcoin",
-          "note": "Post-quantum migration for the wallet is tracked upstream in bitcoindevkit/bdk_wallet issue 668."
+          "note": "Post-quantum migration for the wallet is tracked upstream in bitcoindevkit/bdk_wallet issue 668.",
+          "exposure": "transaction-or-wallet"
         }
       ]
     },
@@ -518,7 +526,8 @@
             "secp256k1"
           ],
           "evidence_file": "contracts/utils/cryptography/ECDSA.sol",
-          "evidence_token": "ecrecover"
+          "evidence_token": "ecrecover",
+          "exposure": "transaction-or-wallet"
         }
       ]
     },
@@ -543,7 +552,8 @@
             "bls12-381"
           ],
           "evidence_file": "tests/core/pyspec/eth_consensus_specs/utils/bls.py",
-          "evidence_token": "py_arkworks_bls12381"
+          "evidence_token": "py_arkworks_bls12381",
+          "exposure": "consensus-or-validator"
         },
         {
           "algorithm": "KZG commitments over BLS12-381",

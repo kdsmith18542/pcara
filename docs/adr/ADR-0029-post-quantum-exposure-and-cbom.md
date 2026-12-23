@@ -50,6 +50,16 @@ signal supports. Signals, in order of strength:
 2. the file's path;
 3. the name of the package that holds the file.
 
+Test functions (`#[test]`, `test_` names, `tests` or `#[cfg(test)]`
+modules) are neither use sites nor callers, and names too common to
+follow by name (`new`, `default`, `from`, `fmt`, `serialize` and the
+like, or any name with more than twelve callers) end the caller walk. In
+Solidity, voting and staking words mean token governance rather than
+chain consensus and are ignored; a Solidity use with no other signal is
+`transaction-or-wallet`, since contract signature checks verify account
+signatures. Files under test, mock, fixture, testing or fuzz directories
+are `dev-or-build-only`.
+
 A Cargo dependency line takes the highest tier among that package's
 import findings for the same crate, else its own path and package name.
 A dependency in `dev-dependencies` or `build-dependencies` only is
