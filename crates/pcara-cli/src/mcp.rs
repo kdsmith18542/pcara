@@ -262,8 +262,19 @@ fn handle_request(method: &str, params: &Value, era: Era) -> Result<Value, RpcEr
             "supportedVersions": [MODERN_PROTOCOL_VERSION],
             "capabilities": {"tools": {}},
             "instructions": SERVER_INSTRUCTIONS,
+            "ttlMs": 3_600_000,
+            "cacheScope": "public",
         })),
-        "tools/list" => Ok(json!({"tools": tools()})),
+        "tools/list" => {
+            let mut result = json!({"tools": tools()});
+            if era == Era::Modern {
+                if let Some(object) = result.as_object_mut() {
+                    object.insert("ttlMs".to_string(), json!(300_000));
+                    object.insert("cacheScope".to_string(), json!("public"));
+                }
+            }
+            Ok(result)
+        }
         "tools/call" => call_tool(params),
         "ping" => Ok(json!({})),
         other => Err(rpc_error(-32601, format!("Method not found: {other}"))),

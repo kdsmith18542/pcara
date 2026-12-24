@@ -210,6 +210,8 @@ fn mcp_modern_discover_lists_tools_and_calls_languages() {
     let discover = &responses[0];
     assert_eq!(discover["id"], "discover-1");
     assert_eq!(discover["result"]["resultType"], "complete");
+    assert_eq!(discover["result"]["ttlMs"], 3_600_000);
+    assert_eq!(discover["result"]["cacheScope"], "public");
     assert_eq!(
         discover["result"]["supportedVersions"],
         json!(["2026-07-28"])
@@ -226,6 +228,8 @@ fn mcp_modern_discover_lists_tools_and_calls_languages() {
     let list = &responses[1];
     assert_eq!(list["id"], 2);
     assert_eq!(list["result"]["resultType"], "complete");
+    assert_eq!(list["result"]["ttlMs"], 300_000);
+    assert_eq!(list["result"]["cacheScope"], "public");
     assert_eq!(
         list["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
         "pcara"
