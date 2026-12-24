@@ -1,7 +1,7 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-24  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027), the opt-in AI review layer (ADR-0028, Proposed), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
@@ -11,7 +11,7 @@
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <INPUT> [--format forge-json|cargo-test] [--from-worker] [--stderr FILE] [--tool-version VERSION] [--output FILE]`
 **Worker CLI:** `pcara cryptosec worker validate-profile PROFILE [--json]`; `pcara cryptosec worker plan PROFILE --command ID --rootfs DIR --repo DIR [--dependency NAME=DIR]...`; `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR] [--json]`; `pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force] [--json]`
-**AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `glm-5.3-flash`; other providers need `--model`)
+**AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `deepseek-v4.1-flash`; other providers need `--model`)
 **Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
 **Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-bundle-legacy/`
@@ -438,7 +438,7 @@ alone would not do: under the `kvm` platform the workload's processes are not
 host tasks at all, and under `systrap` gVisor's own threads would use up most
 of a small limit.
 
-### Opt-in AI review (ADR-0028, Proposed)
+### Opt-in AI review (ADR-0028, Accepted)
 
 `pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE [--provider
 PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N]
@@ -447,7 +447,7 @@ audit with a model. It rescans `--repo` and refuses to run unless the
 snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
 
 - **Providers.** `opencodego` (`OPENCODE_API_KEY`) is the default and starting
-  AI reviewer; for it only, `--model` defaults to `glm-5.3-flash`. Other
+  AI reviewer; for it only, `--model` defaults to `deepseek-v4.1-flash`. Other
   choices are `openrouter` (`OPENROUTER_API_KEY`), `openai`
   (`OPENAI_API_KEY`), `anthropic` (`ANTHROPIC_API_KEY`), `muse`
   (`MODEL_API_KEY`), `mimo` (`MIMO_API_KEY`), `gemini` (`GEMINI_API_KEY`),
@@ -461,8 +461,10 @@ snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
   `zdr` where the gateway policy sets it. Only OpenRouter has per-request
   retention routing; for the other hosted providers the operator must choose a
   zero-retention model and account. The default OpenCode Go model
-  `glm-5.3-flash` was listed with 0-day retention on 2026-12-24; other Go
-  models can retain data for 30 days or more. Secrets are redacted before
+  `deepseek-v4.1-flash` was listed with 0-day retention on 2026-12-24 under
+  DeepSeek's ZDR agreement, which is renewed monthly and was valid through
+  2026-12-31 at that time; other Go models can retain data for 30 days or more.
+  Recheck the current ZDR terms before a live run. Secrets are redacted before
   egress. The output lists the request records, which hold content hashes and
   usage, never prompts or keys.
 - **Areas.** Functions holding audit findings, state-changing Solidity entry
@@ -747,7 +749,7 @@ This slice does **not**:
   for a professional audit or a guarantee of recall;
 - send source code to a hosted AI provider without explicit
   `--allow-source-egress` for that provider and a token or cost cap; the
-  default provider `opencodego` and model `glm-5.3-flash` are starting choices
+  default provider `opencodego` and model `deepseek-v4.1-flash` are starting choices
   only, and live provider quality is not yet measured by the benchmark;
 - prove quantum readiness, key compromise or runtime exposure from the CBOM or
   exposure tiers: exposure is a heuristic from names, calls, paths and
@@ -924,14 +926,15 @@ trust/rotation workflows (ADR-0021), Rust-only and mixed Rust/Solidity project
 audits (ADR-0025/ADR-0026), the opt-in Linux-only gVisor worker for bounded
 builds/tests/fuzzing with executed-worker evidence (ADR-0027), the opt-in AI
 review layer over the `pcara-ai` gateway with line-citation checking, refute
-pass and `ai-review.json` sidecar (ADR-0028, Proposed), post-quantum exposure
+pass and `ai-review.json` sidecar (ADR-0028, Accepted), post-quantum exposure
 ranking and the CycloneDX 1.7 CBOM (ADR-0029), and offline hybrid signing and
 verification of PCARA release checksums (`pcara release sign|verify`, ADR-0030).
 
 Remaining work is **gated/blocked on owner decisions**, not actionable local
-code work: pricing of AI review (ADR-0010) (the starting provider/model is
-`opencodego`/`glm-5.3-flash`; other providers need explicit flags),
-acceptance of ADR-0028, and a measured live AI-review benchmark (ADR-0028 §7);
+code work: pricing of AI review (ADR-0010), deferred until longer testing and
+a measured live benchmark (ADR-0028 is accepted; the starting provider/model is
+`opencodego`/`deepseek-v4.1-flash`, and other providers need explicit flags),
+and a measured live AI-review benchmark (ADR-0028 §7);
 creating, storing and publishing the PCARA release private key and signing
 releases offline (ADR-0030; until then releases carry checksums only and the
 release workflow does not verify signatures); authenticated remote/hosted

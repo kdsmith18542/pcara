@@ -31,7 +31,7 @@ constructs a provider adapter and passes it to `AiGateway`.
   request.
 - `pcara ai status --json` reports environment configuration state, the
   default AI-review provider (`opencodego`) and its default model
-  (`glm-5.3-flash`), without contacting any provider or printing any key.
+  (`deepseek-v4.1-flash`), without contacting any provider or printing any key.
 
 ## 2. Egress policy (`06` §11.1)
 
@@ -63,10 +63,12 @@ reach a provider. Unclassified requests are treated as `sensitive`.
   Anthropic, Meta Muse, Xiaomi MiMo and Gemini adapters record the same
   directives in request records, but their APIs have no per-request
   zero-retention flag; the operator must choose a zero-retention model and
-  account configuration. On OpenCode Go the default `glm-5.3-flash` was listed
-  with 0-day retention on 2026-12-24; other Go models can retain data for 30
-  days or more. Full-source still requires `allow_full_source(provider)` for
-  every hosted adapter.
+  account configuration. On OpenCode Go the default `deepseek-v4.1-flash` was
+  listed with 0-day retention on 2026-12-24 under DeepSeek's ZDR agreement,
+  which is renewed monthly and was valid through 2026-12-31 at that time;
+  other Go models can retain data for 30 days or more. Recheck the current ZDR
+  terms before a live run. Full-source still requires
+  `allow_full_source(provider)` for every hosted adapter.
 
 ## 3. Adapters
 
@@ -126,11 +128,14 @@ and token usage.
   llama.cpp server, vLLM); allows all data classes because traffic stays local.
 - **OpenRouter embeddings are intentionally not implemented** because the
   endpoint/existence remains an unverified OpenRouter item (`02` §8.2, D-10).
-- **Default AI-review provider/model.** `pcara cryptosec ai-review` defaults to
-  `--provider opencodego` and, for that provider only, `--model glm-5.3-flash`
-  (listed by OpenCode Go with 0-day retention and structured output on
-  2026-12-24). Every other provider requires `--model`. Hosted egress still
-  needs `--allow-source-egress <provider>` and `--max-tokens` or `--max-cost`.
+- **Default AI-review provider/model.** `pcara cryptosec ai-review` (ADR-0028,
+  Accepted 2026-12-24) defaults to `--provider opencodego` and, for that
+  provider only, `--model deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214;
+  listed by OpenCode Go with structured output and 0-day retention on
+  2026-12-24 under DeepSeek's ZDR agreement, renewed monthly and valid through
+  2026-12-31 at that time). Every other provider requires `--model`. Hosted
+  egress still needs `--allow-source-egress <provider>` and `--max-tokens` or
+  `--max-cost`. Pricing is deferred until longer testing.
 
 ## 4. Budget caps and structured output
 
@@ -199,9 +204,9 @@ network calls. One unit test covers the OpenAI reasoning-model classifier.
   implemented; MiMo supports JSON-object mode only, with schema validation
   enforced by the gateway.
 - Live provider verification and the measured live AI-review benchmark
-  (ADR-0028 §7) have not been run; pricing (ADR-0010) remains open. The
-  `opencodego`/`glm-5.3-flash` default is a starting choice, not a measured
-  quality claim.
+  (ADR-0028 §7) have not been run; pricing (ADR-0010) is deferred until longer
+  testing and a measured benchmark. The `opencodego`/`deepseek-v4.1-flash`
+  default is a starting choice, not a measured quality claim.
 - This layer provides advisory explanations only; it cannot add graph facts,
   rewrite code, execute tools, mark findings validated, or block deterministic
   scans.

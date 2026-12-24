@@ -1,6 +1,7 @@
 # ADR-0028 — CryptoSec AI review layer
 
-**Status:** Proposed — 2026-12-23 (work started on the owner's request "Start the AI review", 2026-12-23)  
+**Status:** Accepted — 2026-12-24 (owner approval: "0028 is approved for cryptosec", 2026-12-24; proposed 2026-12-23, work started on the owner's request "Start the AI review", 2026-12-23)
+
 **Related:** [ADR-0006](ADR-0006-output-schemas.md), [ADR-0013](ADR-0013-cryptosec-module.md), [ADR-0019](ADR-0019-findings-and-first-rules.md), [ADR-0020](ADR-0020-cryptosec-audit-sidecars.md), [ADR-0024](ADR-0024-crate-data-flow-for-rules.md), `docs/P3-AI.md` (egress policy, `06` §11.1), roadmap Doc "CryptoSec on PCARA: roadmap" ("The audit layer")
 
 ## Context
@@ -24,10 +25,14 @@ Anthropic, Meta Muse, Xiaomi MiMo, Gemini and local OpenAI-compatible
 runtimes), `EgressPolicy`, `BudgetTracker`, JSON-schema validated structured
 output and content-free `RequestRecord`s. On 2026-12-24 the owner chose
 OpenCode Go (`opencodego`) as the starting AI reviewer, with other providers
-available by explicit selection. The starting default model for `opencodego`
-is `glm-5.3-flash` (listed by OpenCode Go with 0-day retention and structured
-output on that date); other providers need `--model`. Pricing (ADR-0010) and
-a live benchmark remain open. This ADR does not decide either.
+available by explicit selection. On 2026-12-24 the owner also chose
+`deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214) as the default model for
+`opencodego`; other providers need `--model`. OpenCode Go lists it with
+structured output and 0-day retention under DeepSeek's ZDR agreement, which
+is renewed monthly and was valid through 2026-12-31 at the time of writing.
+The owner deferred pricing (ADR-0010) until there has been longer testing;
+the measured live benchmark also remains open. This ADR does not decide
+pricing or the benchmark.
 
 ## Decision
 
@@ -51,7 +56,7 @@ stay offline.
 - `--provider` defaults to `opencodego` (OpenCode Go); the other choices are
   `openrouter`, `openai`, `anthropic`, `muse`, `mimo`, `gemini`, `local` and
   `replay:FILE`. For `opencodego` only, `--model` defaults to
-  `glm-5.3-flash`; every other provider needs an explicit `--model` (the
+  `deepseek-v4.1-flash`; every other provider needs an explicit `--model` (the
   engine itself has no default model).
 - Slices contain source text, so every request is classified
   `full-source`. A hosted provider is refused unless the operator also
@@ -59,10 +64,12 @@ stay offline.
   `EgressPolicy::allow_full_source` with data collection denied and `zdr`
   recorded. Only OpenRouter has per-request retention routing; for OpenCode
   Go, OpenAI, Anthropic, Meta Muse, Xiaomi MiMo and Gemini the operator must
-  choose a zero-retention model and account. The default `glm-5.3-flash` was
-  listed as 0-day retention on OpenCode Go on 2026-12-24; other Go models can
-  retain data for 30 days or more. A local runtime needs no extra flag because
-  traffic stays on the machine.
+  choose a zero-retention model and account. The default `deepseek-v4.1-flash`
+  was listed as 0-day retention on OpenCode Go on 2026-12-24 under DeepSeek's
+  ZDR agreement, which is renewed monthly and was valid through 2026-12-31 at
+  that time; other Go models can retain data for 30 days or more. Recheck the
+  current ZDR terms before a live run. A local runtime needs no extra flag
+  because traffic stays on the machine.
 - A hosted run also needs `--max-tokens` or `--max-cost`; the run stops at
   the cap (`BudgetTracker`).
 - Secrets are redacted by the gateway before egress. Request records keep
@@ -130,8 +137,9 @@ in an appendix.
 Precision and recall are measured on the existing CryptoSec benchmark
 corpus with recorded runs. A run against a live hosted model needs a key
 and the owner's approval to spend; the starting provider/model is
-`opencodego`/`glm-5.3-flash`. Until that run is done, results are reported
-only from replayed responses and are not product claims.
+`opencodego`/`deepseek-v4.1-flash`. Pricing (ADR-0010) is deferred until there
+has been longer testing and a measured live benchmark. Until that run is done,
+results are reported only from replayed responses and are not product claims.
 
 ## Consequences
 
@@ -141,10 +149,11 @@ only from replayed responses and are not product claims.
   gains an optional `sidecars.ai_review` summary and one artifact kind.
   Existing audits, bundles and fixtures stay valid.
 - Tests run with `replay:` responses and need no API key or network.
-- Open decisions left to the owner: pricing of AI review (ADR-0010), final
-  ADR acceptance, a live benchmark run, and approval of any other default
-  models (the starting `opencodego`/`glm-5.3-flash` choice is recorded in
-  Decision §2 and `docs/P3-AI.md`).
+- Accepted by the owner on 2026-12-24 for CryptoSec. Still open to the owner:
+  pricing of AI review (ADR-0010), deferred until longer testing; a measured
+  live benchmark run; and approval of any other default models (the
+  `opencodego`/`deepseek-v4.1-flash` choice is recorded in Decision §2 and
+  `docs/P3-AI.md`).
 
 ## Alternatives considered
 

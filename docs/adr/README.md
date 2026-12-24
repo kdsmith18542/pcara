@@ -29,7 +29,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0025](ADR-0025-cryptosec-rust-project-audits.md) | CryptoSec audits Rust node and wallet projects (amends ADR-0013) | Accepted — 2026-12-22 |
 | [ADR-0026](ADR-0026-cryptosec-mixed-solidity-rust-audits.md) | One CryptoSec audit for projects that mix Solidity and Rust (amends ADR-0025) | Accepted — 2026-12-22 |
 | [ADR-0027](ADR-0027-cryptosec-sandboxed-worker-policy.md) | Sandbox and host-execution policy for the CryptoSec worker (gVisor; satisfies ADR-0022's gate) | Accepted — 2026-12-22 |
-| [ADR-0028](ADR-0028-cryptosec-ai-review-layer.md) | CryptoSec AI review layer: opt-in, line-cited, evidence-checked and refuted | Proposed — 2026-12-23 |
+| [ADR-0028](ADR-0028-cryptosec-ai-review-layer.md) | CryptoSec AI review layer: opt-in, line-cited, evidence-checked and refuted | Accepted — 2026-12-24 |
 | [ADR-0029](ADR-0029-post-quantum-exposure-and-cbom.md) | Ranking quantum-vulnerable cryptography by exposure, and a CycloneDX 1.7 CBOM | Accepted — 2026-12-24 |
 | [ADR-0030](ADR-0030-post-quantum-release-signing.md) | Post-quantum signatures for PCARA's own release files | Accepted — 2026-12-24 |
 

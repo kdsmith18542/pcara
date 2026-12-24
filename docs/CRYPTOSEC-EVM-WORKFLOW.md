@@ -118,12 +118,12 @@ or a repository tree that does not match the audited tree is listed under
 unknowns. `scan`, `check`, `audit`, `ai-review` and the passive commands never
 call the worker.
 
-## 1d. Optional: AI review over the audit (ADR-0028, Proposed)
+## 1d. Optional: AI review over the audit (ADR-0028, Accepted)
 
 `pcara cryptosec ai-review` is opt-in; `scan`, `check` and `audit` never call a
 model. It rescans `--repo` and refuses a repository whose snapshot differs from
 the audit's. The default provider is `opencodego` (`OPENCODE_API_KEY`) and,
-for it only, the default model is `glm-5.3-flash`; every other provider
+for it only, the default model is `deepseek-v4.1-flash`; every other provider
 (`openrouter`, `openai`, `anthropic`, `muse`, `mimo`, `gemini`, `local`,
 `replay:FILE`) needs `--model`. `replay:FILE` and `local` stay offline; hosted
 providers are refused, with nothing sent, unless `--allow-source-egress` names
@@ -131,9 +131,12 @@ that provider and `--max-tokens` or `--max-cost` is set. Requests go through
 the `pcara-ai` gateway as `full-source`, with data collection denied and `zdr`
 recorded. Only OpenRouter has per-request zero-retention routing; for the other
 hosted providers choose a zero-retention model and account. The default
-`glm-5.3-flash` was listed with 0-day retention on OpenCode Go on 2026-12-24;
-other Go models can retain data for 30 days or more. Secrets are redacted and
-request records hold no content.
+`deepseek-v4.1-flash` was listed with 0-day retention on OpenCode Go on
+2026-12-24 under DeepSeek's ZDR agreement, which is renewed monthly and was
+valid through 2026-12-31 at that time; other Go models can retain data for 30
+days or more. Recheck the current ZDR terms before a live run. Secrets are
+redacted and request records hold no content. ADR-0028 is accepted; pricing is
+deferred until longer testing.
 
 ```sh
 # Offline replay of recorded answers.
@@ -142,7 +145,7 @@ cargo run --locked -p pcara-cli -- cryptosec ai-review cryptosec-out \
   --provider replay:recorded-answers.json --model replay
 
 # Starting hosted reviewer: default provider opencodego and default model
-# glm-5.3-flash. Source egress and a budget are still explicit.
+# deepseek-v4.1-flash. Source egress and a budget are still explicit.
 cargo run --locked -p pcara-cli -- cryptosec ai-review cryptosec-out \
   --repo . --output ai-review.json \
   --allow-source-egress opencodego --max-tokens 200000
@@ -375,7 +378,8 @@ a `worker-result.json` records what ran and how it was constrained, not that
 the code is safe or that the sandbox is certified for hostile code. AI review
 findings are checked model hypotheses, never validated findings; hosted
 providers require explicit source-egress allowance and a budget. The default
-`opencodego`/`glm-5.3-flash` pair is a starting choice; other providers need
+`opencodego`/`deepseek-v4.1-flash` pair is a starting choice (ADR-0028 is
+accepted; pricing is deferred until longer testing); other providers need
 `--model`, and only OpenRouter has per-request zero-retention routing. The CBOM
 and exposure tiers are heuristics over
 imported, called or declared algorithms, not an inventory of live keys or
