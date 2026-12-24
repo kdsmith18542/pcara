@@ -1,7 +1,10 @@
 use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::thread;
 
+use pcara_polyforge::CacheServerOptions;
 use serde_json::Value;
 
 fn repo_root() -> PathBuf {
@@ -15,12 +18,17 @@ fn fixture() -> PathBuf {
     repo_root().join("fixtures/polyforge-polyglot")
 }
 
+fn run_with_env(args: &[&std::ffi::OsStr], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pcara"));
+    command.arg("polyforge").args(args);
+    for (name, value) in envs {
+        command.env(name, value);
+    }
+    command.output().expect("run pcara polyforge")
+}
+
 fn run(args: &[&std::ffi::OsStr]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_pcara"))
-        .arg("polyforge")
-        .args(args)
-        .output()
-        .expect("run pcara polyforge")
+    run_with_env(args, &[])
 }
 
 fn text(output: &Output) -> String {
@@ -695,4 +703,166 @@ fn cli_cache_stats_explain_clean_analyzers_and_cache_hit_run() {
         temp.path().join("missing-profile.json").as_os_str(),
     ]);
     assert_eq!(bad_profile.status.code(), Some(2));
+}
+
+#[test]
+fn cli_remote_cache_push_pull_and_server_guard() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let token_env = format!("POLYFORGE_CLI_REMOTE_TOKEN_{}", std::process::id());
+    let token = "cli-remote-secret-token";
+    let server_root = temp.path().join("server");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind server");
+    let address = listener.local_addr().expect("server address");
+    let options = CacheServerOptions::new(server_root.clone(), token.to_string());
+    let _server = thread::spawn(move || {
+        let _ = pcara_polyforge::serve_cache_http(listener, options);
+    });
+
+    let root = temp.path().join("ws");
+    fs::create_dir_all(root.join("src")).expect("workspace dirs");
+    fs::write(
+        root.join("Forge.toml"),
+        format!(
+            "[workspace]\nname = \"remote-cli\"\n[cache]\nenabled = true\npath = \".polyforge/cache\"\nmode = \"local\"\n[cache.remote]\nurl = \"http://{address}\"\ntoken_env = \"{token_env}\"\npull = true\npush = true\ntimeout_seconds = 5\n[package]\nname = \"remote-cli-pkg\"\n[tasks.make]\nargv = [\"tool\", \"make\"]\ninputs = [\"src/**\"]\noutputs = [\"dist/result.txt\"]\ncache = true\n"
+        ),
+    )
+    .expect("Forge.toml");
+    fs::write(root.join("src/a.txt"), "one").expect("input");
+
+    let hex_a = "a".repeat(64);
+    let hex_b = "b".repeat(64);
+    let profile_path = temp.path().join("remote-profile.json");
+    let generated = run(&[
+        "worker-profile".as_ref(),
+        "make".as_ref(),
+        root.as_os_str(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--output".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert!(generated.status.success(), "{}", text(&generated));
+    let profile_bytes = fs::read(&profile_path).expect("profile");
+    let validated = pcara_cryptosec::load_worker_profile(&profile_bytes).expect("valid profile");
+    let workspace = pcara_polyforge::load_workspace(&root).expect("workspace");
+    let task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task");
+    let material = pcara_polyforge::cache_key_material(&workspace, task, Some(&validated.digest))
+        .expect("material");
+    let source = temp.path().join("worker-outputs");
+    fs::create_dir_all(source.join("dist")).expect("output dirs");
+    fs::write(source.join("dist/result.txt"), "remote-build").expect("output");
+    let artifact = pcara_polyforge::CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: format!("sha256:{}", pcara_semantic::sha256_hex(b"remote-build")),
+        bytes: 12,
+    };
+    pcara_polyforge::store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&validated.digest),
+        &source,
+        &[artifact],
+    )
+    .expect("store local");
+
+    let out_local = temp.path().join("out-local");
+    let local_hit = run_with_env(
+        &[
+            "run".as_ref(),
+            "make".as_ref(),
+            root.as_os_str(),
+            "--profile".as_ref(),
+            profile_path.as_os_str(),
+            "--image".as_ref(),
+            temp.path().join("unused.tar").as_os_str(),
+            "--output".as_ref(),
+            out_local.as_os_str(),
+            "--json".as_ref(),
+        ],
+        &[(&token_env, token)],
+    );
+    assert!(local_hit.status.success(), "{}", text(&local_hit));
+    let value: Value = serde_json::from_slice(&local_hit.stdout).expect("local hit JSON");
+    assert_eq!(value["runs"][0]["status"], "cache-hit");
+    assert_eq!(value["runs"][0]["cache"]["source"], "local");
+    assert_eq!(value["runs"][0]["cache"]["remote_push"]["state"], "pushed");
+    assert_eq!(value["cache"]["remote"]["configured"], true);
+    assert_eq!(value["cache"]["remote"]["pull"], true);
+    assert_eq!(value["cache"]["remote"]["push"], true);
+    assert_eq!(
+        value["cache"]["remote"]["token_env"],
+        serde_json::json!(token_env)
+    );
+    assert!(!text(&local_hit).contains(token));
+
+    let cleaned = run(&["clean".as_ref(), root.as_os_str()]);
+    assert!(cleaned.status.success(), "{}", text(&cleaned));
+    let out_remote = temp.path().join("out-remote");
+    let remote_hit = run_with_env(
+        &[
+            "run".as_ref(),
+            "make".as_ref(),
+            root.as_os_str(),
+            "--profile".as_ref(),
+            profile_path.as_os_str(),
+            "--image".as_ref(),
+            temp.path().join("unused.tar").as_os_str(),
+            "--output".as_ref(),
+            out_remote.as_os_str(),
+            "--json".as_ref(),
+        ],
+        &[(&token_env, token)],
+    );
+    assert!(remote_hit.status.success(), "{}", text(&remote_hit));
+    let value: Value = serde_json::from_slice(&remote_hit.stdout).expect("remote hit JSON");
+    assert_eq!(value["runs"][0]["status"], "cache-hit");
+    assert_eq!(value["runs"][0]["cache"]["state"], "hit");
+    assert_eq!(value["runs"][0]["cache"]["source"], "remote");
+    let command_id = pcara_polyforge::worker_command_id("//root:make");
+    let restored = out_remote.join(&command_id).join("outputs/dist/result.txt");
+    assert_eq!(
+        fs::read_to_string(&restored).expect("remote restored output"),
+        "remote-build"
+    );
+    let evidence: Value = serde_json::from_slice(
+        &fs::read(out_remote.join(&command_id).join("cache-hit.json")).expect("evidence"),
+    )
+    .expect("evidence JSON");
+    assert_eq!(evidence["source"], "remote");
+
+    let server_guard = Command::new(env!("CARGO_BIN_EXE_pcara"))
+        .arg("polyforge")
+        .args([
+            "cache-server",
+            "--listen",
+            "127.0.0.1:0",
+            "--dir",
+            server_root.to_str().expect("server root"),
+            "--token-env",
+            token_env.as_str(),
+        ])
+        .env_remove(&token_env)
+        .output()
+        .expect("cache-server guard");
+    assert_eq!(server_guard.status.code(), Some(2));
+    let guard_text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&server_guard.stdout),
+        String::from_utf8_lossy(&server_guard.stderr)
+    );
+    assert!(guard_text.contains(&token_env), "{guard_text}");
+    assert!(!guard_text.contains(token));
 }

@@ -50,8 +50,8 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > provides workspace detection, package/task graphs, task planning, affected
 > analysis, context/explain, `Forge.lock`, a CI workflow helper, built-in
 > analyzer task presets, local cache keys/populate/restore/explain/stats/clean,
-> and opt-in task execution only through the ADR-0027/ADR-0031 gVisor worker
-> (no host fallback); see [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External
+> an opt-in bearer-token HTTP remote cache prototype, and opt-in task execution
+> only through the ADR-0027/ADR-0031 gVisor worker (no host fallback); see [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External
 > recorded-file PolyForge
 > integration (Phase 4) waits for a current PolyForge schema/sample; Phase 9
 > hosted/PKI/monetization work, AI-review pricing, the live benchmark and the

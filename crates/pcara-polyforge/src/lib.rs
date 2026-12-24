@@ -9,9 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
@@ -59,6 +61,8 @@ pub enum PolyForgeError {
     NotFound(String),
     #[error("invalid lockfile: {0}")]
     InvalidLockfile(String),
+    #[error("remote cache error: {0}")]
+    Remote(String),
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> PolyForgeError {
@@ -89,6 +93,22 @@ pub struct CacheConfig {
     pub enabled: Option<bool>,
     pub path: Option<String>,
     pub mode: Option<String>,
+    pub remote: Option<RemoteCacheConfig>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RemoteCacheConfig {
+    /// HTTP(S) base URL of a PolyForge cache server (no credentials in URL).
+    pub url: Option<String>,
+    /// Environment variable containing the bearer token (never the token itself).
+    pub token_env: Option<String>,
+    /// Pull remote entries on local miss (default true when a URL is configured).
+    pub pull: Option<bool>,
+    /// Push newly stored local entries (default false).
+    pub push: Option<bool>,
+    /// Network timeout in seconds (default 15, allowed 1..=300).
+    pub timeout_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -229,7 +249,7 @@ pub fn polyforge_limitations() -> Vec<String> {
     vec![
         "Discovery, planning, affected analysis, context, lockfiles, cache keys, cache lookup/restore and analyzer presets execute no task command, package manager, compiler, test or repository code.".to_string(),
         "Task execution happens only through the opt-in ADR-0027/ADR-0031 Linux gVisor worker using a validated worker profile; there is no host or shell fallback.".to_string(),
-        "The local cache stores/restores declared worker scratch outputs and skips matching cached tasks; remote cache is not enabled.".to_string(),
+        "The local cache stores/restores declared worker scratch outputs and skips matching cached tasks; the optional HTTP remote cache is configured explicitly under [cache.remote] and verifies remote blobs before local use.".to_string(),
         "Package dependencies are read from static manifests and manual Forge.toml declarations; dynamic resolution, build scripts, features and registry metadata are not evaluated.".to_string(),
         "Only workspace-local dependency edges are emitted; external/system dependencies are not listed.".to_string(),
         "Toolchain versions reflect Forge.toml and static rust-toolchain files; no compiler or package manager is invoked for metadata.".to_string(),
@@ -2725,7 +2745,80 @@ fn validate_cache_config(cache: &CacheConfig) -> Result<(), PolyForgeError> {
             "cache.path must name a subdirectory of the workspace".to_string(),
         ));
     }
+    if let Some(remote) = &cache.remote {
+        let url = remote.url.as_deref().ok_or_else(|| {
+            PolyForgeError::InvalidConfig(
+                "[cache.remote] requires a url when the table is present".to_string(),
+            )
+        })?;
+        normalize_remote_url(url).map_err(PolyForgeError::InvalidConfig)?;
+        let token_env = remote
+            .token_env
+            .as_deref()
+            .unwrap_or("POLYFORGE_CACHE_TOKEN");
+        let mut chars = token_env.chars();
+        let valid_env = chars
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+        if !valid_env {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "cache.remote.token_env '{token_env}' is not a valid environment variable name"
+            )));
+        }
+        let timeout = remote.timeout_seconds.unwrap_or(15);
+        if !(1..=300).contains(&timeout) {
+            return Err(PolyForgeError::InvalidConfig(
+                "cache.remote.timeout_seconds must be between 1 and 300".to_string(),
+            ));
+        }
+    }
     Ok(())
+}
+
+fn normalize_remote_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .ok_or_else(|| format!("cache.remote.url '{raw}' must start with http:// or https://"))?;
+    if rest.is_empty()
+        || rest.starts_with('/')
+        || rest.contains('@')
+        || rest.contains('?')
+        || rest.contains('#')
+        || rest.chars().any(char::is_whitespace)
+    {
+        return Err(format!(
+            "cache.remote.url '{raw}' must be a plain HTTP(S) base URL without credentials, query or fragment"
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Whether `[cache.remote]` is configured for this workspace.
+pub fn remote_cache_configured(workspace: &LoadedWorkspace) -> bool {
+    workspace.config.cache.remote.is_some()
+}
+
+/// Whether remote pulls are enabled (configured URL and `pull` not false).
+pub fn remote_cache_pull_enabled(workspace: &LoadedWorkspace) -> bool {
+    workspace
+        .config
+        .cache
+        .remote
+        .as_ref()
+        .is_some_and(|remote| remote.pull.unwrap_or(true))
+}
+
+/// Whether remote pushes are enabled (configured URL and `push = true`).
+pub fn remote_cache_push_enabled(workspace: &LoadedWorkspace) -> bool {
+    workspace
+        .config
+        .cache
+        .remote
+        .as_ref()
+        .is_some_and(|remote| remote.push.unwrap_or(false))
 }
 
 /// Local PolyForge cache directory (relative to workspace root; absolute,
@@ -3000,7 +3093,7 @@ pub fn cache_key_document_with_profile(
             "Cache keys are deterministic metadata only; no task executes.",
             "Inputs are files matched by declared task input patterns inside the package root, excluding default/configured ignored directories.",
             "Toolchain versions come from static Forge.toml/rust-toolchain data; installed compiler versions are not probed.",
-            "Only tasks with cache=true and explicit outputs can populate/restore local cache entries; remote cache is not enabled."
+            "Only tasks with cache=true and explicit outputs can populate/restore local cache entries; remote cache is opt-in under [cache.remote]."
         ],
     }))
 }
@@ -3540,7 +3633,7 @@ pub fn explain_cache_document(
     let limitations = json!([
         "Cache explain reads local cache metadata and current input contents; it executes no task.",
         "Pass --profile FILE to include the validated worker profile digest used by `polyforge run`.",
-        "Remote cache is not enabled."
+        "Remote cache is opt-in under [cache.remote]; this command reads only local cache metadata."
     ]);
     if workspace.config.cache.enabled == Some(false) {
         return Ok(json!({
@@ -3692,4 +3785,886 @@ pub fn explain_cache_document(
         "components": material.components,
         "limitations": limitations,
     }))
+}
+
+pub const MAX_CACHE_ENTRY_BYTES: usize = 1024 * 1024;
+pub const MAX_CACHE_OUTPUT_BYTES: u64 = 67_108_864;
+pub const DEFAULT_REMOTE_MAX_ENTRIES: usize = 256;
+pub const DEFAULT_REMOTE_MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+
+struct ResolvedRemoteCache {
+    url: String,
+    token: String,
+    timeout: Duration,
+}
+
+impl ResolvedRemoteCache {
+    fn from_workspace(workspace: &LoadedWorkspace) -> Result<Option<Self>, PolyForgeError> {
+        let Some(remote) = &workspace.config.cache.remote else {
+            return Ok(None);
+        };
+        let url = remote
+            .url
+            .as_deref()
+            .ok_or_else(|| PolyForgeError::Remote("cache.remote.url is missing".to_string()))?;
+        let url = normalize_remote_url(url).map_err(PolyForgeError::Remote)?;
+        let token_env = remote
+            .token_env
+            .as_deref()
+            .unwrap_or("POLYFORGE_CACHE_TOKEN");
+        let token = std::env::var(token_env).map_err(|_| {
+            PolyForgeError::Remote(format!(
+                "remote cache token environment variable '{token_env}' is not set"
+            ))
+        })?;
+        if token.trim().is_empty() {
+            return Err(PolyForgeError::Remote(format!(
+                "remote cache token environment variable '{token_env}' is empty"
+            )));
+        }
+        let timeout = Duration::from_secs(remote.timeout_seconds.unwrap_or(15));
+        Ok(Some(Self {
+            url,
+            token,
+            timeout,
+        }))
+    }
+
+    fn agent(&self) -> ureq::Agent {
+        ureq::AgentBuilder::new()
+            .timeout(self.timeout)
+            .redirects(0)
+            .build()
+    }
+}
+
+fn cache_key_hex(cache_key: &str) -> Result<&str, PolyForgeError> {
+    cache_key
+        .strip_prefix("sha256:")
+        .filter(|value| {
+            value.len() == 64 && value.chars().all(|ch| matches!(ch, '0'..='9' | 'a'..='f'))
+        })
+        .ok_or_else(|| {
+            PolyForgeError::Remote(format!("cache key '{cache_key}' is not a sha256 digest"))
+        })
+}
+
+fn remote_task_url(
+    remote: &ResolvedRemoteCache,
+    cache_key: &str,
+    suffix: &str,
+) -> Result<String, PolyForgeError> {
+    let key = cache_key_hex(cache_key)?;
+    Ok(format!("{}/v1/cache/tasks/{key}{suffix}", remote.url))
+}
+
+fn remote_error(context: &str, error: ureq::Error) -> PolyForgeError {
+    match error {
+        ureq::Error::Status(status, _) => {
+            PolyForgeError::Remote(format!("{context}: HTTP {status}"))
+        }
+        ureq::Error::Transport(transport) => {
+            PolyForgeError::Remote(format!("{context}: {transport}"))
+        }
+    }
+}
+
+fn read_limited(reader: impl Read, limit: usize, context: &str) -> Result<Vec<u8>, PolyForgeError> {
+    let mut bytes = Vec::new();
+    let cap = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
+    reader
+        .take(cap)
+        .read_to_end(&mut bytes)
+        .map_err(|error| PolyForgeError::Remote(format!("{context}: {error}")))?;
+    if bytes.len() > limit {
+        return Err(PolyForgeError::Remote(format!(
+            "{context}: response exceeds {limit} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
+fn remote_get(
+    remote: &ResolvedRemoteCache,
+    url: &str,
+    limit: usize,
+    context: &str,
+) -> Result<Option<Vec<u8>>, PolyForgeError> {
+    let agent = remote.agent();
+    match agent
+        .get(url)
+        .set("Authorization", &format!("Bearer {}", remote.token))
+        .call()
+    {
+        Ok(response) => Ok(Some(read_limited(response.into_reader(), limit, context)?)),
+        Err(ureq::Error::Status(404, _)) => Ok(None),
+        Err(error) => Err(remote_error(context, error)),
+    }
+}
+
+fn remote_put(
+    remote: &ResolvedRemoteCache,
+    url: &str,
+    body: &[u8],
+    content_type: &str,
+    context: &str,
+) -> Result<(), PolyForgeError> {
+    let agent = remote.agent();
+    match agent
+        .put(url)
+        .set("Authorization", &format!("Bearer {}", remote.token))
+        .set("Content-Type", content_type)
+        .send_bytes(body)
+    {
+        Ok(_) => Ok(()),
+        Err(error) => Err(remote_error(context, error)),
+    }
+}
+
+fn validate_remote_entry(
+    entry: &CacheEntry,
+    task: &Task,
+    material: &CacheKeyMaterial,
+    profile_digest: Option<&str>,
+) -> Result<Vec<CacheOutputArtifact>, PolyForgeError> {
+    if entry.schema_version != CACHE_ENTRY_VERSION {
+        return Err(PolyForgeError::Remote(format!(
+            "unsupported remote cache entry version '{}'",
+            entry.schema_version
+        )));
+    }
+    if entry.task_id != task.id
+        || entry.cache_key != material.cache_key
+        || entry.profile_digest.as_deref() != profile_digest
+    {
+        return Err(PolyForgeError::Remote(
+            "remote cache entry identity does not match the requested task/key/profile".to_string(),
+        ));
+    }
+    let declared: BTreeSet<&str> = task.outputs.iter().map(String::as_str).collect();
+    let provided: BTreeSet<&str> = entry
+        .outputs
+        .iter()
+        .map(|item| item.path.as_str())
+        .collect();
+    if declared != provided || entry.outputs.len() != provided.len() {
+        return Err(PolyForgeError::Remote(
+            "remote cache outputs do not match the task's declared outputs".to_string(),
+        ));
+    }
+    let mut normalized = Vec::new();
+    for artifact in &entry.outputs {
+        let sha256 = normalize_sha256(&artifact.sha256).ok_or_else(|| {
+            PolyForgeError::Remote(format!(
+                "remote output '{}' has an invalid sha256",
+                artifact.path
+            ))
+        })?;
+        if artifact.bytes > MAX_CACHE_OUTPUT_BYTES {
+            return Err(PolyForgeError::Remote(format!(
+                "remote output '{}' exceeds {MAX_CACHE_OUTPUT_BYTES} bytes",
+                artifact.path
+            )));
+        }
+        normalized.push(CacheOutputArtifact {
+            path: artifact.path.clone(),
+            sha256,
+            bytes: artifact.bytes,
+        });
+    }
+    Ok(normalized)
+}
+
+/// Download a matching remote entry (if remote pull is enabled and the server
+/// has it), verify every output against the entry's size/SHA-256, and store it
+/// in the local cache atomically. Returns `Ok(None)` for disabled/not-found.
+pub fn pull_remote_cache_entry(
+    workspace: &LoadedWorkspace,
+    task: &Task,
+    material: &CacheKeyMaterial,
+    profile_digest: Option<&str>,
+) -> Result<Option<CacheEntry>, PolyForgeError> {
+    if !remote_cache_pull_enabled(workspace) {
+        return Ok(None);
+    }
+    let Some(remote) = ResolvedRemoteCache::from_workspace(workspace)? else {
+        return Ok(None);
+    };
+    let entry_url = remote_task_url(&remote, &material.cache_key, "/entry.json")?;
+    let Some(entry_bytes) = remote_get(
+        &remote,
+        &entry_url,
+        MAX_CACHE_ENTRY_BYTES,
+        "fetch remote cache entry",
+    )?
+    else {
+        return Ok(None);
+    };
+    let entry: CacheEntry = serde_json::from_slice(&entry_bytes).map_err(|error| {
+        PolyForgeError::Remote(format!("remote cache entry is invalid JSON: {error}"))
+    })?;
+    let artifacts = validate_remote_entry(&entry, task, material, profile_digest)?;
+    let cache_dir = cache_directory(workspace)?;
+    let tasks_dir = cache_dir.join("tasks");
+    let temp = unique_temp_dir(&tasks_dir, ".tmp-remote")?;
+    let result = (|| -> Result<CacheEntry, PolyForgeError> {
+        let outputs_dir = temp.join("outputs");
+        for artifact in &artifacts {
+            let url = remote_task_url(
+                &remote,
+                &material.cache_key,
+                &format!("/outputs/{}", artifact.path),
+            )?;
+            let bytes = remote_get(
+                &remote,
+                &url,
+                usize::try_from(artifact.bytes).unwrap_or(usize::MAX),
+                "fetch remote cache output",
+            )?
+            .ok_or_else(|| {
+                PolyForgeError::Remote(format!(
+                    "remote cache is missing output '{}'",
+                    artifact.path
+                ))
+            })?;
+            if bytes.len() as u64 != artifact.bytes || sha256_digest(&bytes) != artifact.sha256 {
+                return Err(PolyForgeError::Remote(format!(
+                    "remote cache output '{}' failed size or sha256 verification",
+                    artifact.path
+                )));
+            }
+            let target =
+                safe_output_path(&outputs_dir, &artifact.path).map_err(PolyForgeError::Remote)?;
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
+            }
+            fs::write(&target, bytes).map_err(|error| io_error(&target, error))?;
+        }
+        store_cache_entry(
+            workspace,
+            task,
+            material,
+            profile_digest,
+            &outputs_dir,
+            &artifacts,
+        )
+    })();
+    let _ = fs::remove_dir_all(&temp);
+    result.map(Some)
+}
+
+/// Upload a locally stored cache entry: outputs first, then the entry manifest.
+/// Returns `Ok(false)` when remote push is not enabled.
+pub fn push_remote_cache_entry(
+    workspace: &LoadedWorkspace,
+    entry: &CacheEntry,
+) -> Result<bool, PolyForgeError> {
+    if !remote_cache_push_enabled(workspace) {
+        return Ok(false);
+    }
+    let Some(remote) = ResolvedRemoteCache::from_workspace(workspace)? else {
+        return Ok(false);
+    };
+    if entry.schema_version != CACHE_ENTRY_VERSION {
+        return Err(PolyForgeError::Remote(format!(
+            "unsupported local cache entry version '{}'",
+            entry.schema_version
+        )));
+    }
+    let entry_dir = cache_entry_dir(workspace, &entry.cache_key)?;
+    verify_cache_blobs(&entry_dir, &entry.outputs).map_err(PolyForgeError::Remote)?;
+    let blobs = entry_dir.join("outputs");
+    for artifact in &entry.outputs {
+        let source = safe_output_path(&blobs, &artifact.path).map_err(PolyForgeError::Remote)?;
+        let bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+        let url = remote_task_url(
+            &remote,
+            &entry.cache_key,
+            &format!("/outputs/{}", artifact.path),
+        )?;
+        remote_put(
+            &remote,
+            &url,
+            &bytes,
+            "application/octet-stream",
+            "upload remote cache output",
+        )?;
+    }
+    let entry_path = entry_dir.join("entry.json");
+    let entry_bytes = fs::read(&entry_path).map_err(|error| io_error(&entry_path, error))?;
+    if entry_bytes.len() > MAX_CACHE_ENTRY_BYTES {
+        return Err(PolyForgeError::Remote(
+            "local cache entry metadata exceeds 1 MiB".to_string(),
+        ));
+    }
+    let entry_url = remote_task_url(&remote, &entry.cache_key, "/entry.json")?;
+    remote_put(
+        &remote,
+        &entry_url,
+        &entry_bytes,
+        "application/json",
+        "upload remote cache entry",
+    )?;
+    Ok(true)
+}
+
+/// Options for the loopback/shared HTTP cache prototype server.
+#[derive(Clone)]
+pub struct CacheServerOptions {
+    pub root: PathBuf,
+    pub token: String,
+    pub max_output_bytes: u64,
+    pub max_entries: usize,
+    pub max_total_bytes: u64,
+}
+
+impl CacheServerOptions {
+    pub fn new(root: PathBuf, token: String) -> Self {
+        Self {
+            root,
+            token,
+            max_output_bytes: MAX_CACHE_OUTPUT_BYTES,
+            max_entries: DEFAULT_REMOTE_MAX_ENTRIES,
+            max_total_bytes: DEFAULT_REMOTE_MAX_TOTAL_BYTES,
+        }
+    }
+}
+
+struct HttpRequest {
+    method: String,
+    target: String,
+    headers: BTreeMap<String, String>,
+    body: Vec<u8>,
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (a, b) in left.iter().zip(right) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
+fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
+        _ => "Internal Server Error",
+    }
+}
+
+fn send_http_response(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+) -> std::io::Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
+        reason_phrase(status),
+        body.len()
+    )?;
+    if status == 401 {
+        stream.write_all(b"WWW-Authenticate: Bearer\r\n")?;
+    }
+    stream.write_all(b"\r\n")?;
+    stream.write_all(body)?;
+    stream.flush()
+}
+
+fn read_http_request(
+    stream: &mut TcpStream,
+    max_body: usize,
+) -> Result<Option<HttpRequest>, (u16, String)> {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let header_end = loop {
+        if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+            if position > 16 * 1024 {
+                return Err((431, "request headers too large".to_string()));
+            }
+            break position;
+        }
+        if buffer.len() > 16 * 1024 {
+            return Err((431, "request headers too large".to_string()));
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) if buffer.is_empty() => return Ok(None),
+            Ok(0) => return Err((400, "incomplete HTTP request".to_string())),
+            Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+            Err(error) => return Err((400, format!("cannot read request: {error}"))),
+        }
+    };
+    let head = std::str::from_utf8(&buffer[..header_end])
+        .map_err(|_| (400, "request headers are not UTF-8".to_string()))?;
+    let mut lines = head.split("\r\n");
+    let request_line = lines
+        .next()
+        .ok_or_else(|| (400, "missing request line".to_string()))?;
+    let mut parts = request_line.split_whitespace();
+    let method = parts
+        .next()
+        .ok_or_else(|| (400, "missing method".to_string()))?
+        .to_string();
+    let target = parts
+        .next()
+        .ok_or_else(|| (400, "missing target".to_string()))?
+        .to_string();
+    let version = parts
+        .next()
+        .ok_or_else(|| (400, "missing HTTP version".to_string()))?;
+    if parts.next().is_some() || !matches!(version, "HTTP/1.1" | "HTTP/1.0") {
+        return Err((400, "unsupported request line".to_string()));
+    }
+    if !target.starts_with('/')
+        || target.contains('?')
+        || target.contains('#')
+        || target.contains('%')
+        || target.contains("//")
+        || target.ends_with('/')
+    {
+        return Err((400, "invalid request target".to_string()));
+    }
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let (name, value) = line
+            .split_once(':')
+            .ok_or_else(|| (400, "malformed header".to_string()))?;
+        let name = name.trim().to_ascii_lowercase();
+        let value = value.trim().to_string();
+        if name.is_empty() {
+            return Err((400, "empty header name".to_string()));
+        }
+        if headers.insert(name, value).is_some() {
+            return Err((400, "duplicate header".to_string()));
+        }
+    }
+    if headers
+        .get("transfer-encoding")
+        .is_some_and(|value| !value.eq_ignore_ascii_case("identity"))
+    {
+        return Err((400, "transfer-encoding is not supported".to_string()));
+    }
+    let content_length = match headers.get("content-length") {
+        Some(value) => value
+            .parse::<usize>()
+            .map_err(|_| (400, "invalid content-length".to_string()))?,
+        None => 0,
+    };
+    if content_length > max_body {
+        return Err((413, "request body too large".to_string()));
+    }
+    let mut body = buffer[(header_end + 4)..].to_vec();
+    if body.len() > content_length {
+        body.truncate(content_length);
+    }
+    while body.len() < content_length {
+        let remaining = content_length - body.len();
+        let to_read = remaining.min(chunk.len());
+        match stream.read(&mut chunk[..to_read]) {
+            Ok(0) => return Err((400, "incomplete request body".to_string())),
+            Ok(read) => body.extend_from_slice(&chunk[..read]),
+            Err(error) => return Err((400, format!("cannot read body: {error}"))),
+        }
+    }
+    Ok(Some(HttpRequest {
+        method,
+        target,
+        headers,
+        body,
+    }))
+}
+
+fn server_cache_entry_valid(
+    entry: &CacheEntry,
+    key_hex: &str,
+    max_output_bytes: u64,
+) -> Result<(), String> {
+    if entry.schema_version != CACHE_ENTRY_VERSION {
+        return Err("unsupported cache entry version".to_string());
+    }
+    if entry.cache_key != format!("sha256:{key_hex}") {
+        return Err("cache_key does not match the URL key".to_string());
+    }
+    if entry.task_id.is_empty() || entry.task_id.len() > 512 {
+        return Err("task_id is missing or too long".to_string());
+    }
+    if let Some(digest) = &entry.profile_digest {
+        if normalize_sha256(digest).is_none() {
+            return Err("profile_digest is not a sha256 digest".to_string());
+        }
+    }
+    if entry.outputs.is_empty() || entry.outputs.len() > 64 {
+        return Err("entry must list 1 to 64 outputs".to_string());
+    }
+    let mut paths = BTreeSet::new();
+    for artifact in &entry.outputs {
+        if !valid_output_path(&artifact.path) {
+            return Err(format!("invalid output path '{}'", artifact.path));
+        }
+        if !paths.insert(artifact.path.as_str()) {
+            return Err("duplicate output path".to_string());
+        }
+        if normalize_sha256(&artifact.sha256).is_none() {
+            return Err("output sha256 is invalid".to_string());
+        }
+        if artifact.bytes > max_output_bytes {
+            return Err("output bytes outside the server limit".to_string());
+        }
+    }
+    Ok(())
+}
+
+fn evict_remote_cache(
+    root: &Path,
+    max_entries: usize,
+    max_total_bytes: u64,
+    protect: Option<&str>,
+) -> Result<(), PolyForgeError> {
+    let tasks_dir = root.join("tasks");
+    let Ok(read_dir) = fs::read_dir(&tasks_dir) else {
+        return Ok(());
+    };
+    let mut entries = Vec::new();
+    for entry in read_dir.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if cache_key_hex(&format!("sha256:{name}")).is_err()
+            || !entry
+                .file_type()
+                .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+        {
+            continue;
+        }
+        let path = entry.path();
+        let metadata_path = path.join("entry.json");
+        if !metadata_path.is_file() {
+            continue;
+        }
+        let modified = fs::metadata(&metadata_path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(UNIX_EPOCH);
+        entries.push((modified, name, directory_bytes(&path), path));
+    }
+    entries.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    let mut count = entries.len();
+    let mut total: u64 = entries.iter().map(|(_, _, size, _)| *size).sum();
+    for (_, name, size, path) in &entries {
+        if count <= max_entries && total <= max_total_bytes {
+            break;
+        }
+        if protect == Some(name.as_str()) {
+            continue;
+        }
+        if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            continue;
+        }
+        fs::remove_dir_all(path).map_err(|error| io_error(path, error))?;
+        count = count.saturating_sub(1);
+        total = total.saturating_sub(*size);
+    }
+    Ok(())
+}
+
+fn route_cache_request(
+    request: &HttpRequest,
+    options: &CacheServerOptions,
+) -> (u16, &'static str, Vec<u8>) {
+    let unauthorized = (401, "text/plain; charset=utf-8", b"unauthorized\n".to_vec());
+    let expected = format!("Bearer {}", options.token);
+    if !request
+        .headers
+        .get("authorization")
+        .is_some_and(|value| constant_time_eq(value.as_bytes(), expected.as_bytes()))
+    {
+        return unauthorized;
+    }
+    let segments: Vec<&str> = request
+        .target
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if segments.len() < 5 || segments[0] != "v1" || segments[1] != "cache" || segments[2] != "tasks"
+    {
+        return (404, "text/plain; charset=utf-8", b"not found\n".to_vec());
+    }
+    let key_hex = segments[3];
+    if cache_key_hex(&format!("sha256:{key_hex}")).is_err() {
+        return (
+            400,
+            "text/plain; charset=utf-8",
+            b"invalid cache key\n".to_vec(),
+        );
+    }
+    let tasks_dir = options.root.join("tasks");
+    let task_dir = match safe_output_path(&tasks_dir, key_hex) {
+        Ok(path) => path,
+        Err(reason) => return (400, "text/plain; charset=utf-8", reason.into_bytes()),
+    };
+    let rest = &segments[4..];
+    let resource = match (rest.first().copied(), rest.len()) {
+        (Some("entry.json"), 1) => None,
+        (Some("outputs"), len) if len >= 2 => {
+            let relative = rest[1..].join("/");
+            if !valid_output_path(&relative) {
+                return (
+                    400,
+                    "text/plain; charset=utf-8",
+                    b"invalid output path\n".to_vec(),
+                );
+            }
+            Some(relative)
+        }
+        _ => return (404, "text/plain; charset=utf-8", b"not found\n".to_vec()),
+    };
+    match (request.method.as_str(), resource.as_deref()) {
+        ("GET", None) => {
+            let entry_path = task_dir.join("entry.json");
+            match fs::read(&entry_path) {
+                Ok(bytes) => (200, "application/json", bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    (404, "text/plain; charset=utf-8", b"not found\n".to_vec())
+                }
+                Err(error) => (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                ),
+            }
+        }
+        ("GET", Some(relative)) => {
+            let outputs_dir = task_dir.join("outputs");
+            let path = match safe_output_path(&outputs_dir, relative) {
+                Ok(path) => path,
+                Err(reason) => return (400, "text/plain; charset=utf-8", reason.into_bytes()),
+            };
+            match fs::read(&path) {
+                Ok(bytes) if bytes.len() as u64 <= options.max_output_bytes => {
+                    (200, "application/octet-stream", bytes)
+                }
+                Ok(_) => (
+                    413,
+                    "text/plain; charset=utf-8",
+                    b"output too large\n".to_vec(),
+                ),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    (404, "text/plain; charset=utf-8", b"not found\n".to_vec())
+                }
+                Err(error) => (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                ),
+            }
+        }
+        ("PUT", Some(relative)) => {
+            if request.body.len() as u64 > options.max_output_bytes {
+                return (
+                    413,
+                    "text/plain; charset=utf-8",
+                    b"output too large\n".to_vec(),
+                );
+            }
+            if let Err(reason) = safe_output_path(&tasks_dir, key_hex) {
+                return (400, "text/plain; charset=utf-8", reason.into_bytes());
+            }
+            if let Err(error) = fs::create_dir_all(&task_dir) {
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            let outputs_dir = task_dir.join("outputs");
+            if let Err(error) = fs::create_dir_all(&outputs_dir) {
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            let target = match safe_output_path(&outputs_dir, relative) {
+                Ok(path) => path,
+                Err(reason) => return (400, "text/plain; charset=utf-8", reason.into_bytes()),
+            };
+            let Some(parent) = target.parent() else {
+                return (
+                    400,
+                    "text/plain; charset=utf-8",
+                    b"invalid output path\n".to_vec(),
+                );
+            };
+            if let Err(error) = fs::create_dir_all(parent) {
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            let temp = match unique_sibling(parent, ".tmp-upload") {
+                Ok(path) => path,
+                Err(error) => {
+                    return (
+                        500,
+                        "text/plain; charset=utf-8",
+                        format!("{error}\n").into_bytes(),
+                    )
+                }
+            };
+            if let Err(error) = fs::write(&temp, &request.body) {
+                let _ = fs::remove_file(&temp);
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            if let Err(error) = fs::rename(&temp, &target) {
+                let _ = fs::remove_file(&temp);
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            (200, "application/json", b"{\"stored\":true}\n".to_vec())
+        }
+        ("PUT", None) => {
+            if request.body.len() > MAX_CACHE_ENTRY_BYTES {
+                return (
+                    413,
+                    "text/plain; charset=utf-8",
+                    b"entry metadata too large\n".to_vec(),
+                );
+            }
+            let entry: CacheEntry = match serde_json::from_slice(&request.body) {
+                Ok(entry) => entry,
+                Err(error) => {
+                    return (
+                        400,
+                        "text/plain; charset=utf-8",
+                        format!("invalid entry JSON: {error}\n").into_bytes(),
+                    )
+                }
+            };
+            if let Err(reason) = server_cache_entry_valid(&entry, key_hex, options.max_output_bytes)
+            {
+                return (
+                    400,
+                    "text/plain; charset=utf-8",
+                    format!("{reason}\n").into_bytes(),
+                );
+            }
+            if let Err(reason) = verify_cache_blobs(&task_dir, &entry.outputs) {
+                return (
+                    400,
+                    "text/plain; charset=utf-8",
+                    format!("outputs must be uploaded and verified first: {reason}\n").into_bytes(),
+                );
+            }
+            if let Err(error) = fs::create_dir_all(&task_dir) {
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            let temp = match unique_sibling(&task_dir, ".tmp-entry") {
+                Ok(path) => path,
+                Err(error) => {
+                    return (
+                        500,
+                        "text/plain; charset=utf-8",
+                        format!("{error}\n").into_bytes(),
+                    )
+                }
+            };
+            if let Err(error) = fs::write(&temp, &request.body) {
+                let _ = fs::remove_file(&temp);
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            let entry_path = task_dir.join("entry.json");
+            if let Err(error) = fs::rename(&temp, &entry_path) {
+                let _ = fs::remove_file(&temp);
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            if let Err(error) = evict_remote_cache(
+                &options.root,
+                options.max_entries,
+                options.max_total_bytes,
+                Some(key_hex),
+            ) {
+                return (
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{error}\n").into_bytes(),
+                );
+            }
+            (200, "application/json", b"{\"stored\":true}\n".to_vec())
+        }
+        _ => (
+            405,
+            "text/plain; charset=utf-8",
+            b"method not allowed\n".to_vec(),
+        ),
+    }
+}
+
+/// Serve the bearer-token-protected PolyForge remote cache HTTP prototype.
+/// This blocks forever, accepting connections sequentially; pass a listener
+/// bound to a chosen address (for example `127.0.0.1:0` in tests).
+pub fn serve_cache_http(
+    listener: TcpListener,
+    options: CacheServerOptions,
+) -> Result<(), PolyForgeError> {
+    if options.token.trim().is_empty() {
+        return Err(PolyForgeError::InvalidConfig(
+            "cache server token must not be empty".to_string(),
+        ));
+    }
+    fs::create_dir_all(&options.root).map_err(|error| io_error(&options.root, error))?;
+    let max_body = usize::try_from(options.max_output_bytes)
+        .unwrap_or(usize::MAX)
+        .max(MAX_CACHE_ENTRY_BYTES);
+    loop {
+        let (mut stream, _peer) = listener.accept().map_err(|error| {
+            PolyForgeError::Remote(format!("cache server accept failed: {error}"))
+        })?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+        let request = match read_http_request(&mut stream, max_body) {
+            Ok(Some(request)) => request,
+            Ok(None) => continue,
+            Err((status, message)) => {
+                let _ = send_http_response(
+                    &mut stream,
+                    status,
+                    "text/plain; charset=utf-8",
+                    format!("{message}\n").as_bytes(),
+                );
+                continue;
+            }
+        };
+        let (status, content_type, body) = route_cache_request(&request, &options);
+        let _ = send_http_response(&mut stream, status, content_type, &body);
+    }
 }

@@ -7,18 +7,22 @@ workspace package graph, a task graph and task planner, affected-package
 analysis, agent/CI context, explanations, lockfile generation and verification,
 a GitHub Actions workflow generator, worker-profile generation, opt-in
 worker-backed task execution, deterministic cache keys, a local output cache
-with hit/miss explanation, and built-in security analyzer task presets.
+with hit/miss explanation, an opt-in HTTP remote cache prototype with a
+bearer-token server, and built-in security analyzer task presets.
 
 Discovery, planning, affected analysis, context, explain, lock, cache keys,
 cache lookup/restore, cache stats/clean and analyzer presets execute no
 repository code. Task execution is available only through the existing opt-in
 Linux gVisor worker (ADR-0027/ADR-0031) using a validated worker profile; there
 is no host or shell fallback. The local cache can skip matching tasks and
-restore declared worker scratch outputs after verification. Remote cache,
-plugin loading, SBOM/license/policy commands and normalized analyzer-result
-import remain future increments. The module has no dependency on PCARA core
-internals and does not change `scan`, `check`, `audit` or other existing
-commands.
+restore declared worker scratch outputs after verification. The optional remote
+cache is a local/shared HTTP(S) prototype (`cache-server` plus `[cache.remote]`)
+that requires an explicit bearer token from an environment variable and
+re-verifies every remote blob before storing it locally; `run` records remote
+errors without bypassing worker-only execution. Plugin loading,
+SBOM/license/policy commands and normalized analyzer-result import remain future
+increments. The module has no dependency on PCARA core internals and does not
+change `scan`, `check`, `audit` or other existing commands.
 
 ## Commands
 
@@ -79,6 +83,11 @@ pcara polyforge cache-stats [PATH] [--json]
 
 # Remove the local cache directory only
 pcara polyforge clean [PATH] [--json]
+
+# Serve the bearer-token-protected HTTP remote cache prototype (blocks; token from env)
+pcara polyforge cache-server --dir DIR \
+  [--listen 127.0.0.1:8787] [--token-env POLYFORGE_CACHE_TOKEN] \
+  [--max-entries 256] [--max-total-bytes 536870912] [--max-output-bytes 67108864]
 ```
 
 Example against the synthetic fixture:
@@ -110,7 +119,15 @@ node = "22"
 [cache]
 enabled = true              # default true
 path = ".polyforge/cache"   # relative, workspace-confined; default shown
-mode = "local"              # only local is supported
+mode = "local"              # local cache is always used
+
+# Optional HTTP(S) remote cache prototype. Never put the token itself in config.
+[cache.remote]
+url = "http://127.0.0.1:8787"   # http:// or https:// base, no credentials/query
+token_env = "POLYFORGE_CACHE_TOKEN"  # env var holding the bearer token
+pull = true                 # pull on local miss (default true)
+push = false                # push newly stored/local-hit entries (default false)
+timeout_seconds = 15        # 1..=300
 
 [tasks.build]
 description = "Build all packages"
@@ -135,7 +152,11 @@ argument vector used by worker profile generation/execution; a configured
 refused by worker execution). `outputs` are explicit worker-scratch relative
 paths (plain `A-Za-z0-9._-/` segments) used for caching. `[package]` (`name`,
 `kind`) can declare a generic package for task-only workspaces. Unknown config
-fields are ignored for forward compatibility.
+fields are ignored for forward compatibility. `[cache]` is validated at
+workspace load: `path` must be a relative `/`-separated subdirectory inside the
+workspace with no symlinked component, `mode` may only be `local`, and
+`[cache.remote]` requires a plain HTTP(S) URL, a valid `token_env` name and a
+timeout between 1 and 300 seconds.
 
 Built-in `audit` tasks are added for Rust (`cargo audit`), Node
 (`npm audit --json`), Python (`pip-audit`) and Go (`govulncheck ./...`). They
@@ -194,8 +215,10 @@ JSON documents carry explicit schema-version strings:
 | `cache --json` | `polyforge.cache.v1` |
 | `cache stats --json` / `cache-stats --json` | `polyforge.cache-stats.v1` |
 | `clean --json` | `polyforge.cache-clean.v1` |
+| `cache-hit.json` (local/remote hit evidence) | `polyforge.cache-hit.v1` |
 | `analyzers --json` | `polyforge.analyzers.v1` |
 | `run --json` / `polyforge-out/run.json` | `polyforge.run.v1` |
+| HTTP remote cache routes | `/v1/cache/tasks/<sha256>/entry.json` and `/outputs/<path>` |
 | `Forge.lock` | `version = 1` with graph/config/package/task/tool/lockfile hashes |
 
 `Forge.lock` records the workspace graph hash, optional `Forge.toml` hash,
@@ -242,8 +265,35 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   run. `explain cache` reports the key, changed key components and changed
   input files relative to the most recent entry; `cache stats`/`cache-stats`
   reports entry metadata/size; `clean` removes only the validated local cache
-  directory. `--no-cache` bypasses cache lookup/population. Cache entries are
-  local; remote cache is not enabled yet.
+  directory. `--no-cache` bypasses cache lookup/population and remote
+  pull/push.
+- **Remote cache prototype** (`[cache.remote]` + `pcara polyforge
+  cache-server`) is an opt-in HTTP(S) content-addressed store with bearer
+  authentication. The token is read only from the configured environment
+  variable (default `POLYFORGE_CACHE_TOKEN`) and is never stored in config,
+  printed or placed on argv. Client behavior: on an eligible local miss (or
+  corrupt local entry) with `pull = true` (default), `run` fetches
+  `entry.json`, requires matching task id/cache key/profile digest and
+  declared output set, downloads each blob with a size cap, verifies size and
+  SHA-256, then stores it through the local verified path; a remote miss or
+  error is recorded in `cache.remote` and falls through to the worker route
+  (fail-open for availability, never fail-open to host execution). On a newly
+  stored entry (or local cache hit) with `push = true` (default false), the
+  client uploads outputs first and `entry.json` last. Server behavior:
+  `cache-server` binds the requested address (default loopback), requires the
+  bearer token on every route, accepts only
+  `/v1/cache/tasks/<64-hex-key>/entry.json` and
+  `/v1/cache/tasks/<64-hex-key>/outputs/<plain-relative-path>`, validates
+  entry schema/paths/digests/byte caps, requires all referenced output blobs to
+  already exist and verify before accepting `entry.json`, writes atomically,
+  and evicts oldest entries after a new manifest to stay within
+  `--max-entries`/`--max-total-bytes` (defaults 256 entries and 512 MiB;
+  per-output cap 64 MiB). Redirects are disabled on the client. Request headers
+  are capped at 16 KiB, bodies at the configured output cap (or 1 MiB for
+  manifests), and connections have 10 second socket timeouts. This is a
+  local/shared prototype, not a hosted SaaS or S3-compatible backend; it has no
+  TLS termination of its own, so use an HTTPS reverse proxy or a trusted
+  network for anything beyond loopback.
 - Zeros in plans are not build results; `Forge.lock` records metadata hashes,
   not a hermetic build proof. Cargo features, build scripts, procedural macros,
   package-manager resolution and dynamic dependencies are not evaluated.
@@ -257,16 +307,19 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
 
 - `fixtures/polyforge-polyglot/` is a synthetic Rust + Node + Python + Go
   workspace with `Forge.toml`, path/name/manual edges and configured tasks.
-- `crates/pcara-polyforge/tests/polyforge.rs` covers detection, graph formats,
-  planning, cycle/missing-dependency diagnostics, affected propagation,
+- `crates/pcara-polyforge/tests/polyforge.rs` (8 tests) covers detection, graph
+  formats, planning, cycle/missing-dependency diagnostics, affected propagation,
   lockfile round-trip/drift, workspace filters, malformed manifests, error
   paths, analyzer presets, worker-profile generation, deterministic cache keys,
-  local cache store/restore/corruption/repair, cache explain/stats/clean and
-  invalid cache configuration.
-- `crates/pcara-cli/tests/polyforge.rs` exercises all CLI commands, exit codes
-  (including drift `3`), workflow writing, worker-profile validation, cache
-  key/profile commands, analyzer listing, cache stats/explain/clean, a cache-hit
-  `run` that restores outputs without a worker, and fail-closed run guardrails.
+  local cache store/restore/corruption/repair, cache explain/stats/clean,
+  invalid cache configuration, and the HTTP remote cache round trip, bearer
+  auth rejection, tamper rejection and server eviction.
+- `crates/pcara-cli/tests/polyforge.rs` (5 tests) exercises all CLI commands,
+  exit codes (including drift `3`), workflow writing, worker-profile validation,
+  cache key/profile commands, analyzer listing, cache stats/explain/clean, a
+  cache-hit `run` that restores outputs without a worker, local-hit remote push
+  and remote-hit pull/push evidence, cache-server token guardrails, and
+  fail-closed run guardrails.
 - `docs/POLYFORGE-TECHNICAL-SPEC.md` is the saved original PolyForge v0.2
   specification with updated Polyglot.Guru identity; external PolyForge
   product interoperability remains a separate recorded-file integration (see

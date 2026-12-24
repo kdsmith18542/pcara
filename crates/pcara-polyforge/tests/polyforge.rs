@@ -1,13 +1,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::Duration;
+
 use pcara_polyforge::{
     affected_document, analyzer_presets, build_lockfile, cache_clean, cache_key_document,
     cache_key_material, cache_lookup, cache_stats, changed_paths_from_git, context_document,
     explain_cache_document, explain_document, github_actions_workflow, glob_matches,
     graph_document, graph_dot, graph_mermaid, graph_text, load_workspace, plan_document,
-    polyforge_limitations, render_lockfile, restore_cache_entry, store_cache_entry,
-    verify_lockfile, CacheLookup, CacheOutputArtifact, PolyForgeError, CACHE_ENTRY_VERSION,
+    polyforge_limitations, pull_remote_cache_entry, push_remote_cache_entry,
+    remote_cache_configured, remote_cache_pull_enabled, remote_cache_push_enabled, render_lockfile,
+    restore_cache_entry, serve_cache_http, store_cache_entry, verify_lockfile, CacheLookup,
+    CacheOutputArtifact, CacheServerOptions, PolyForgeError, CACHE_ENTRY_VERSION,
     CACHE_EXPLAIN_VERSION, CACHE_STATS_VERSION, GRAPH_SCHEMA_VERSION, PLAN_SCHEMA_VERSION,
 };
 use sha2::{Digest, Sha256};
@@ -921,6 +928,11 @@ fn local_cache_round_trip_explains_corruption_stats_and_clean() {
         "[cache]\npath = \".\"\n",
         "[cache]\npath = \"C:/abs\"\n",
         "[cache]\nmode = \"remote\"\n",
+        "[cache.remote]\nurl = \"ftp://127.0.0.1\"\n",
+        "[cache.remote]\nurl = \"http://user:pass@127.0.0.1\"\n",
+        "[cache.remote]\nurl = \"http://127.0.0.1\"\ntoken_env = \"BAD-NAME\"\n",
+        "[cache.remote]\nurl = \"http://127.0.0.1\"\ntimeout_seconds = 0\n",
+        "[cache.remote]\npull = true\n",
     ] {
         let bad = tempfile::tempdir().expect("bad cache dir");
         write_file(
@@ -960,4 +972,224 @@ fn local_cache_round_trip_explains_corruption_stats_and_clean() {
             .map(Vec::len),
         Some(2)
     );
+}
+
+#[test]
+fn remote_http_cache_round_trip_auth_eviction_and_tamper() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let server_root = temp.path().join("server");
+    let token_env = format!("POLYFORGE_REMOTE_TEST_TOKEN_{}", std::process::id());
+    let token = "remote-test-token";
+    std::env::set_var(&token_env, token);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind server");
+    let address = listener.local_addr().expect("server address");
+    let mut options = CacheServerOptions::new(server_root.clone(), token.to_string());
+    options.max_entries = 2;
+    options.max_total_bytes = 1024 * 1024;
+    let _server = thread::spawn(move || {
+        let _ = serve_cache_http(listener, options);
+    });
+
+    let workspace_root = temp.path().join("ws");
+    fs::create_dir_all(workspace_root.join("src")).expect("workspace dirs");
+    let config = format!(
+        "[workspace]\nname = \"remote-demo\"\n[cache]\nenabled = true\npath = \".polyforge/cache\"\nmode = \"local\"\n[cache.remote]\nurl = \"http://{address}/\"\ntoken_env = \"{token_env}\"\npull = true\npush = true\ntimeout_seconds = 5\n[package]\nname = \"remote-root\"\n[tasks.make]\nargv = [\"tool\", \"make\"]\ninputs = [\"src/**\"]\noutputs = [\"dist/result.txt\"]\ncache = true\n"
+    );
+    write_file(&workspace_root, "Forge.toml", &config);
+    write_file(&workspace_root, "src/a.txt", "one");
+    let workspace = load_workspace(&workspace_root).expect("workspace");
+    assert!(remote_cache_configured(&workspace));
+    assert!(remote_cache_pull_enabled(&workspace));
+    assert!(remote_cache_push_enabled(&workspace));
+    let profile_digest = format!("sha256:{}", "a".repeat(64));
+    let source = temp.path().join("source-one");
+    write_file(&source, "dist/result.txt", "build-one");
+
+    let task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task");
+    let material =
+        cache_key_material(&workspace, task, Some(&profile_digest)).expect("material one");
+    let artifact = CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: prefixed_sha256(b"build-one"),
+        bytes: 9,
+    };
+    let entry = store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&profile_digest),
+        &source,
+        std::slice::from_ref(&artifact),
+    )
+    .expect("store local one");
+    assert!(push_remote_cache_entry(&workspace, &entry).expect("push one"));
+
+    cache_clean(&workspace).expect("clean local");
+    assert_eq!(
+        cache_lookup(
+            &workspace,
+            &task.id,
+            &material.cache_key,
+            Some(&profile_digest)
+        )
+        .expect("local miss"),
+        CacheLookup::Miss
+    );
+    let pulled = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect("pull one")
+        .expect("remote hit");
+    assert_eq!(pulled.cache_key, material.cache_key);
+    assert!(matches!(
+        cache_lookup(
+            &workspace,
+            &task.id,
+            &material.cache_key,
+            Some(&profile_digest)
+        )
+        .expect("local hit after pull"),
+        CacheLookup::Hit(_)
+    ));
+    let restored = temp.path().join("restored-remote");
+    restore_cache_entry(&workspace, &pulled, &restored).expect("restore pulled");
+    assert_eq!(
+        fs::read_to_string(restored.join("dist/result.txt")).expect("restored file"),
+        "build-one"
+    );
+
+    cache_clean(&workspace).expect("clean for auth test");
+    std::env::set_var(&token_env, "wrong-token");
+    let unauthorized = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect_err("wrong token rejected");
+    assert!(unauthorized.to_string().contains("401"), "{unauthorized}");
+    std::env::set_var(&token_env, "another-wrong-token");
+    std::env::remove_var(&token_env);
+    let missing_token = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect_err("missing token rejected");
+    assert!(missing_token.to_string().contains(token_env.as_str()));
+    std::env::set_var(&token_env, token);
+
+    let key_hex = material
+        .cache_key
+        .strip_prefix("sha256:")
+        .expect("sha256 key");
+    let server_blob = server_root
+        .join("tasks")
+        .join(key_hex)
+        .join("outputs/dist/result.txt");
+    fs::write(&server_blob, "tampered!").expect("tamper server blob");
+    let tampered = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect_err("tampered remote output rejected");
+    assert!(tampered.to_string().contains("verification"), "{tampered}");
+    assert_eq!(
+        cache_lookup(
+            &workspace,
+            &task.id,
+            &material.cache_key,
+            Some(&profile_digest)
+        )
+        .expect("local stays miss"),
+        CacheLookup::Miss
+    );
+    fs::write(&server_blob, "build-one").expect("restore server blob");
+
+    write_file(&workspace_root, "src/a.txt", "two");
+    let ws2 = load_workspace(&workspace_root).expect("workspace two");
+    let task2 = ws2
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task two");
+    let material2 = cache_key_material(&ws2, task2, Some(&profile_digest)).expect("material two");
+    let source2 = temp.path().join("source-two");
+    write_file(&source2, "dist/result.txt", "build-two");
+    let artifact2 = CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: prefixed_sha256(b"build-two"),
+        bytes: 9,
+    };
+    let entry2 = store_cache_entry(
+        &ws2,
+        task2,
+        &material2,
+        Some(&profile_digest),
+        &source2,
+        std::slice::from_ref(&artifact2),
+    )
+    .expect("store local two");
+    std::thread::sleep(Duration::from_millis(40));
+    assert!(push_remote_cache_entry(&ws2, &entry2).expect("push two"));
+
+    write_file(&workspace_root, "src/a.txt", "three");
+    let ws3 = load_workspace(&workspace_root).expect("workspace three");
+    let task3 = ws3
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task three");
+    let material3 = cache_key_material(&ws3, task3, Some(&profile_digest)).expect("material three");
+    let source3 = temp.path().join("source-three");
+    write_file(&source3, "dist/result.txt", "build-3!!");
+    let artifact3 = CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: prefixed_sha256(b"build-3!!"),
+        bytes: 9,
+    };
+    let entry3 = store_cache_entry(
+        &ws3,
+        task3,
+        &material3,
+        Some(&profile_digest),
+        &source3,
+        std::slice::from_ref(&artifact3),
+    )
+    .expect("store local three");
+    std::thread::sleep(Duration::from_millis(40));
+    assert!(push_remote_cache_entry(&ws3, &entry3).expect("push three"));
+
+    cache_clean(&ws2).expect("clean for eviction check");
+    let evicted = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect("pull evicted");
+    assert!(evicted.is_none(), "oldest entry should be evicted");
+    let kept = pull_remote_cache_entry(&ws2, task2, &material2, Some(&profile_digest))
+        .expect("pull kept")
+        .expect("second entry remains");
+    assert_eq!(kept.cache_key, material2.cache_key);
+    let latest = pull_remote_cache_entry(&ws3, task3, &material3, Some(&profile_digest))
+        .expect("pull latest")
+        .expect("latest remains");
+    assert_eq!(latest.cache_key, material3.cache_key);
+
+    let raw_request = |request: &str| -> String {
+        let mut stream = TcpStream::connect(address).expect("connect raw");
+        stream.write_all(request.as_bytes()).expect("write raw");
+        let mut response = String::new();
+        stream.read_to_string(&mut response).expect("read raw");
+        response
+    };
+    let unauthorized = raw_request(&format!(
+        "GET /v1/cache/tasks/{key_hex}/entry.json HTTP/1.1\r\nHost: test\r\n\r\n"
+    ));
+    assert!(unauthorized.starts_with("HTTP/1.1 401"), "{unauthorized}");
+    let traversal = raw_request(&format!(
+        "GET /v1/cache/tasks/{key_hex}/outputs/../entry.json HTTP/1.1\r\nHost: test\r\nAuthorization: Bearer {token}\r\n\r\n"
+    ));
+    assert!(traversal.starts_with("HTTP/1.1 400"), "{traversal}");
+    let wrong_method = raw_request(&format!(
+        "DELETE /v1/cache/tasks/{key_hex}/entry.json HTTP/1.1\r\nHost: test\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\n\r\n"
+    ));
+    assert!(wrong_method.starts_with("HTTP/1.1 405"), "{wrong_method}");
+    let oversized_header = raw_request(&format!(
+        "GET / HTTP/1.1\r\nHost: test\r\nX-Pad: {}\r\n\r\n",
+        "a".repeat(17_000)
+    ));
+    assert!(
+        oversized_header.starts_with("HTTP/1.1 431"),
+        "{oversized_header}"
+    );
+
+    std::env::remove_var(&token_env);
 }

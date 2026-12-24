@@ -14,11 +14,14 @@ use pcara_polyforge::{
     cache_clean, cache_directory, cache_key_document_with_profile, cache_key_material,
     cache_lookup, cache_stats, changed_paths_from_git, context_document, explain_cache_document,
     explain_document, github_actions_workflow, graph_document, graph_dot, graph_mermaid,
-    graph_text, load_workspace, plan_document, polyforge_limitations, render_lockfile,
-    restore_cache_entry, store_cache_entry, verify_lockfile, worker_command_id, CacheLookup,
-    CacheOutputArtifact, PolyForgeError, Task, WorkerProfileSpec,
+    graph_text, load_workspace, plan_document, polyforge_limitations, pull_remote_cache_entry,
+    push_remote_cache_entry, remote_cache_configured, remote_cache_pull_enabled,
+    remote_cache_push_enabled, render_lockfile, restore_cache_entry, serve_cache_http,
+    store_cache_entry, verify_lockfile, worker_command_id, CacheEntry, CacheLookup,
+    CacheOutputArtifact, CacheServerOptions, LoadedWorkspace, PolyForgeError, Task,
+    WorkerProfileSpec,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::CliError;
 
@@ -60,6 +63,8 @@ pub(crate) enum PolyForgeCommand {
     CacheStats(CacheStatsArgs),
     /// Remove the local PolyForge cache directory only.
     Clean(CleanArgs),
+    /// Serve the bearer-token-protected PolyForge HTTP remote cache prototype.
+    CacheServer(CacheServerArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -303,6 +308,28 @@ pub(crate) struct CleanArgs {
 }
 
 #[derive(Debug, Args)]
+pub(crate) struct CacheServerArgs {
+    /// Listen address (default loopback; bearer token is always required).
+    #[arg(long, default_value = "127.0.0.1:8787")]
+    listen: String,
+    /// Directory holding server-side cache tasks/outputs.
+    #[arg(long, value_name = "DIR")]
+    dir: PathBuf,
+    /// Environment variable containing the bearer token (never passed on argv).
+    #[arg(long, default_value = "POLYFORGE_CACHE_TOKEN")]
+    token_env: String,
+    /// Maximum number of task entries retained (oldest evicted first).
+    #[arg(long, default_value_t = 256)]
+    max_entries: usize,
+    /// Maximum total bytes retained (oldest entries evicted first).
+    #[arg(long, default_value_t = 536_870_912)]
+    max_total_bytes: u64,
+    /// Maximum bytes accepted/returned for one cached output file.
+    #[arg(long, default_value_t = 67_108_864)]
+    max_output_bytes: u64,
+}
+
+#[derive(Debug, Args)]
 pub(crate) struct CiArgs {
     /// CI provider to generate (only `github` is supported).
     provider: String,
@@ -346,6 +373,7 @@ pub(crate) fn run(args: PolyForgeArgs) -> Result<i32, CliError> {
         PolyForgeCommand::Cache(args) => run_cache(args),
         PolyForgeCommand::CacheStats(args) => run_cache_stats(args),
         PolyForgeCommand::Clean(args) => run_clean(args),
+        PolyForgeCommand::CacheServer(args) => run_cache_server(args),
     }
 }
 
@@ -851,6 +879,39 @@ fn worker_cache_artifacts(
     Some(artifacts)
 }
 
+fn cache_hit_run_entry(
+    workspace: &LoadedWorkspace,
+    entry: &CacheEntry,
+    command_id: &str,
+    output: &Path,
+    cache_info: Value,
+) -> Result<Value, CliError> {
+    reset_command_output_dir(output)?;
+    restore_cache_entry(workspace, entry, &output.join("outputs")).map_err(usage)?;
+    let outputs_value = json!(&entry.outputs);
+    let hit_evidence = json!({
+        "schema_version": "polyforge.cache-hit.v1",
+        "task_id": entry.task_id,
+        "cache_key": entry.cache_key,
+        "profile_digest": entry.profile_digest,
+        "outputs": outputs_value,
+        "source": cache_info["source"],
+    });
+    let hit_path = output.join("cache-hit.json");
+    fs::write(&hit_path, serde_json::to_vec_pretty(&hit_evidence)?).map_err(|error| {
+        CliError::Usage(format!("cannot write {}: {error}", hit_path.display()))
+    })?;
+    Ok(json!({
+        "task_id": entry.task_id,
+        "command_id": command_id,
+        "output": output.display().to_string(),
+        "status": "cache-hit",
+        "exit_code": 0,
+        "cache": cache_info,
+        "restored_outputs": outputs_value,
+    }))
+}
+
 fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
     let workspace = load_workspace(&args.path).map_err(usage)?;
     let profile_bytes = fs::read(&args.profile).map_err(|error| {
@@ -957,6 +1018,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         } else {
             json!({"state": "pending"})
         };
+        let mut local_hit: Option<CacheEntry> = None;
         if let Some(material) = &cache_material {
             match cache_lookup(
                 &workspace,
@@ -966,40 +1028,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             )
             .map_err(usage)?
             {
-                CacheLookup::Hit(entry) => {
-                    reset_command_output_dir(&output)?;
-                    restore_cache_entry(&workspace, &entry, &output.join("outputs"))
-                        .map_err(usage)?;
-                    let outputs_value = json!(&entry.outputs);
-                    let hit_evidence = json!({
-                        "schema_version": "polyforge.cache-hit.v1",
-                        "task_id": task.id,
-                        "cache_key": material.cache_key,
-                        "profile_digest": validated.digest,
-                        "outputs": outputs_value,
-                    });
-                    let hit_path = output.join("cache-hit.json");
-                    fs::write(&hit_path, serde_json::to_vec_pretty(&hit_evidence)?).map_err(
-                        |error| {
-                            CliError::Usage(format!("cannot write {}: {error}", hit_path.display()))
-                        },
-                    )?;
-                    results.push(json!({
-                        "task_id": task.id,
-                        "command_id": command_id,
-                        "output": output.display().to_string(),
-                        "status": "cache-hit",
-                        "exit_code": 0,
-                        "cache": {
-                            "state": "hit",
-                            "key": material.cache_key,
-                            "profile_digest": validated.digest,
-                            "outputs": outputs_value,
-                        },
-                        "restored_outputs": outputs_value,
-                    }));
-                    continue;
-                }
+                CacheLookup::Hit(entry) => local_hit = Some(entry),
                 CacheLookup::Miss => {
                     cache_info = json!({"state": "miss", "key": material.cache_key});
                 }
@@ -1009,6 +1038,58 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
                         "key": material.cache_key,
                         "reason": reason,
                     });
+                }
+            }
+        }
+        if let Some(entry) = local_hit {
+            let mut hit_info = json!({
+                "state": "hit",
+                "source": "local",
+                "key": entry.cache_key,
+                "profile_digest": entry.profile_digest,
+                "outputs": &entry.outputs,
+            });
+            if remote_cache_push_enabled(&workspace) {
+                hit_info["remote_push"] = match push_remote_cache_entry(&workspace, &entry) {
+                    Ok(true) => json!({"state": "pushed"}),
+                    Ok(false) => json!({"state": "disabled"}),
+                    Err(error) => json!({"state": "error", "reason": error.to_string()}),
+                };
+            }
+            results.push(cache_hit_run_entry(
+                &workspace, &entry, command_id, &output, hit_info,
+            )?);
+            continue;
+        }
+        if let Some(material) = &cache_material {
+            if remote_cache_pull_enabled(&workspace) {
+                match pull_remote_cache_entry(&workspace, task, material, Some(&validated.digest)) {
+                    Ok(Some(entry)) => {
+                        let hit_info = json!({
+                            "state": "hit",
+                            "source": "remote",
+                            "key": material.cache_key,
+                            "profile_digest": validated.digest,
+                            "outputs": &entry.outputs,
+                        });
+                        results.push(cache_hit_run_entry(
+                            &workspace, &entry, command_id, &output, hit_info,
+                        )?);
+                        continue;
+                    }
+                    Ok(None) => {
+                        if let Some(object) = cache_info.as_object_mut() {
+                            object.insert("remote".to_string(), json!({"state": "miss"}));
+                        }
+                    }
+                    Err(error) => {
+                        if let Some(object) = cache_info.as_object_mut() {
+                            object.insert(
+                                "remote".to_string(),
+                                json!({"state": "error", "reason": error.to_string()}),
+                            );
+                        }
+                    }
                 }
             }
         }
@@ -1052,12 +1133,26 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
                         &artifacts,
                     ) {
                         Ok(entry) => {
-                            run_entry["cache"] = json!({
+                            let mut info = json!({
                                 "state": "stored",
                                 "key": material.cache_key,
                                 "profile_digest": validated.digest,
                                 "outputs": &entry.outputs,
                             });
+                            if let Some(remote) = cache_info.get("remote") {
+                                info["remote"] = remote.clone();
+                            }
+                            if remote_cache_push_enabled(&workspace) {
+                                info["remote_push"] =
+                                    match push_remote_cache_entry(&workspace, &entry) {
+                                        Ok(true) => json!({"state": "pushed"}),
+                                        Ok(false) => json!({"state": "disabled"}),
+                                        Err(error) => {
+                                            json!({"state": "error", "reason": error.to_string()})
+                                        }
+                                    };
+                            }
+                            run_entry["cache"] = info;
                         }
                         Err(error) => {
                             run_entry["cache"] = json!({
@@ -1083,6 +1178,16 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             break;
         }
     }
+    let remote_summary = workspace.config.cache.remote.as_ref().map(|remote| {
+        json!({
+            "configured": remote_cache_configured(&workspace),
+            "url": remote.url,
+            "token_env": remote.token_env.clone().unwrap_or_else(|| "POLYFORGE_CACHE_TOKEN".to_string()),
+            "pull": remote_cache_pull_enabled(&workspace),
+            "push": remote_cache_push_enabled(&workspace),
+            "timeout_seconds": remote.timeout_seconds.unwrap_or(15),
+        })
+    });
     let summary = json!({
         "schema_version": "polyforge.run.v1",
         "workspace": workspace.workspace_name,
@@ -1093,13 +1198,14 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             "enabled": cache_enabled,
             "mode": "local",
             "path": workspace.config.cache.path.clone().unwrap_or_else(|| ".polyforge/cache".to_string()),
+            "remote": remote_summary,
         },
         "runs": results,
         "limitations": [
             "Tasks run only through the opt-in ADR-0027/ADR-0031 gVisor worker; no host fallback exists.",
             "PolyForge stops at the first failed, killed or timed-out task; worker outputs are recorded in per-task directories.",
             "Local cache hits skip execution and restore only declared output blobs after size/sha256 verification; cache population requires explicit task outputs and all declared outputs collected by the worker.",
-            "Remote cache is not enabled."
+            "Remote cache is an explicit opt-in HTTP(S) bearer-token prototype configured under [cache.remote]; remote entries/outputs are re-verified before local storage and remote failures are recorded without bypassing worker-only execution."
         ],
     });
     let summary_path = args.output.join("run.json");
@@ -1200,6 +1306,46 @@ fn run_cache_stats(args: CacheStatsArgs) -> Result<i32, CliError> {
             }
         }
     }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_cache_server(args: CacheServerArgs) -> Result<i32, CliError> {
+    let token = std::env::var(&args.token_env).map_err(|_| {
+        CliError::Usage(format!(
+            "cache server token environment variable '{}' is not set",
+            args.token_env
+        ))
+    })?;
+    if token.trim().is_empty() {
+        return Err(CliError::Usage(format!(
+            "cache server token environment variable '{}' is empty",
+            args.token_env
+        )));
+    }
+    if args.max_output_bytes == 0 || args.max_total_bytes == 0 {
+        return Err(CliError::Usage(
+            "--max-output-bytes and --max-total-bytes must be greater than zero".to_string(),
+        ));
+    }
+    let listener = std::net::TcpListener::bind(&args.listen).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot bind cache server on {}: {error}",
+            args.listen
+        ))
+    })?;
+    let address = listener
+        .local_addr()
+        .map_err(|error| CliError::Usage(format!("cannot read cache server address: {error}")))?;
+    let mut options = CacheServerOptions::new(args.dir.clone(), token);
+    options.max_entries = args.max_entries;
+    options.max_total_bytes = args.max_total_bytes;
+    options.max_output_bytes = args.max_output_bytes;
+    println!(
+        "polyforge cache server listening on http://{address} (root {}, token env {})",
+        args.dir.display(),
+        args.token_env
+    );
+    serve_cache_http(listener, options).map_err(|error| CliError::Usage(error.to_string()))?;
     Ok(crate::EXIT_OK)
 }
 
