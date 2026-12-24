@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Release keys files and signing runbook (2026-12-24)
+- `release-keys/trusted.txt` and `release-keys/revoked.txt` (comments only for now) hold the public keys trusted to sign releases and revoked ones, in the existing trusted-keys and revoked-keys formats; a test checks they hold only hybrid keys and valid entries.
+- `docs/RELEASE-SIGNING.md` explains how to verify a download with `pcara release verify`, and how the owner creates, stores, publishes, uses, rotates and revokes the release key. The README links it. Releases are unchanged until a key is published.
+
 ### Added — `pcara release sign` and `pcara release verify` (2026-12-24)
 - `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output SHA256SUMS.sig.json` signs a release's checksum file with a hybrid Ed25519 + ML-DSA-65 key from `pcara cryptosec keygen` (ADR-0030). The payload binds the tag, file name, digest and both public keys under its own domain (`pcara-release-v1-hybrid`, ML-DSA-65 context `pcara-release-v1`), so a report-bundle signature cannot stand in for it. Ed25519-only keys are refused.
 - `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...]` accepts the signature only from a trusted, unrevoked key with both halves verifying, then checks each archive against its line in `SHA256SUMS`.

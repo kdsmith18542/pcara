@@ -1,0 +1,7 @@
+# Release keys that must no longer be trusted (ADR-0030, ADR-0021).
+#
+# One entry per line: a key ID (key:sha256:...) or a public key. Revocation
+# wins over trust, and revoking a hybrid key's Ed25519 half revokes the hybrid
+# key too. Add a key here at once if its private key may have been exposed.
+#
+# No release key has been revoked.

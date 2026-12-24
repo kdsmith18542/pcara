@@ -1,0 +1,11 @@
+# Public keys trusted to sign PCARA releases (ADR-0030).
+#
+# One hybrid public key per line, exactly as `pcara cryptosec keygen` writes it:
+#   ed25519+ml-dsa-65:<ed25519 hex>:<ml-dsa-65 hex>
+# Ed25519-only keys are not accepted for releases.
+#
+# Only the release key's owner adds a key here, by a reviewed pull request,
+# and publishes the same key ID on polyglot.guru and in the release notes.
+# Never put a private key in this repository.
+#
+# No release key has been published yet, so releases carry checksums only.
