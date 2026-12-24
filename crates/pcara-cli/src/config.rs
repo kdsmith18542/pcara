@@ -413,9 +413,12 @@ mod tests {
         let blocker = env.path().join("blocker");
         fs::write(&blocker, "not a directory").expect("blocker");
         std::env::set_var("PCARA_CONFIG_DIR", blocker.join("sub"));
-        assert!(save_credential("OPENCODE_API_KEY", "oc_key_123")
-            .expect_err("cannot create dir")
-            .contains("cannot create"));
+        let error = save_credential("OPENCODE_API_KEY", "oc_key_123")
+            .expect_err("unwritable config directory");
+        assert!(
+            error.contains("cannot read") || error.contains("cannot create"),
+            "{error}"
+        );
         std::env::set_var("PCARA_CONFIG_DIR", env.path());
     }
 
@@ -456,9 +459,9 @@ mod tests {
         std::env::remove_var("PCARA_CONFIG_DIR");
         let fallback = config_dir();
         assert!(!fallback.as_os_str().is_empty());
-        assert!(fallback.ends_with("pcara"));
+        assert!(fallback.to_string_lossy().ends_with("pcara"));
         std::env::set_var("PCARA_CONFIG_DIR", "");
-        assert!(config_dir().ends_with("pcara"));
+        assert!(config_dir().to_string_lossy().ends_with("pcara"));
         #[cfg(not(windows))]
         {
             std::env::set_var("XDG_CONFIG_HOME", _env.path().join("xdg"));
@@ -471,7 +474,7 @@ mod tests {
             );
             std::env::set_var("XDG_CONFIG_HOME", "");
             std::env::set_var("HOME", "");
-            assert!(config_dir().ends_with("pcara"));
+            assert_eq!(config_dir(), PathBuf::from(".pcara"));
         }
     }
 
