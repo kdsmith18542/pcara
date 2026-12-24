@@ -400,6 +400,8 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
 - [docs/PHASE-4-AND-6-8-SCOPE.md](docs/PHASE-4-AND-6-8-SCOPE.md) — gated Phase 4 PolyForge and CryptoSec Phases 6–8 scope notes
 - [docs/PHASE-4-AND-6-8-DECISIONS.md](docs/PHASE-4-AND-6-8-DECISIONS.md) — delegated choices and first design deliverables for Phases 4 and 6–8
+- [docs/POLYFORGE-TECHNICAL-SPEC.md](docs/POLYFORGE-TECHNICAL-SPEC.md) — saved original PolyForge Technical Specification v0.2 with updated Polyglot.Guru identity (technical content may be stale)
+- [docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md](docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) — accepted Phase 6 laboratory policy, gVisor sandbox controls, corpus and budget
 
 ## License
 

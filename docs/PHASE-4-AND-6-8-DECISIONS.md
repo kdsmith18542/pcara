@@ -48,7 +48,9 @@ code for the integration. No shared internals.
 ### What the supplied PolyForge v0.2 specification implies
 
 The owner supplied the original PolyForge Technical Specification (v0.2,
-"Updated Gap-Checked Specification") and noted it may be stale. It describes
+"Updated Gap-Checked Specification") and noted it may be stale; it is saved in
+this repository at [`POLYFORGE-TECHNICAL-SPEC.md`](POLYFORGE-TECHNICAL-SPEC.md)
+with the known identity corrections below and a revision note. It describes
 `polyforge` (Rust CLI), `Forge.toml`/`PolyForge.toml`, workspace detection for
 Rust/Node/Python/Go, `polyforge graph --json` (`schema_version:
 "polyforge.graph.v1"`), `polyforge context --json`, diagnostics with
@@ -59,8 +61,10 @@ results file. Until a current PolyForge repository/schema is available, these
 details are design input only and must not be hard-coded as a dependency.
 The owner also confirmed on 2026-12-24 that the live domain is
 `polyglot.guru` (already up), so the v0.2 spec's `polyrepo.solutions` domain
-(and its PolyRepo Solutions branding) is stale; keep brand/domain details out
-of any adapter contract until updated by PolyForge.
+(and its PolyRepo Solutions branding) is stale; the saved copy updates those
+identity fields to Polyglot.Guru / `polyglot.guru` and flags the technical
+content as unverified against current PolyForge. Keep brand/domain details out
+of any adapter contract until verified by PolyForge.
 
 ### PCARA outputs consumed read-only by PolyForge
 
