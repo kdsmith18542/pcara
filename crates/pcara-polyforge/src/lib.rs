@@ -2722,7 +2722,7 @@ fn validate_cache_config(cache: &CacheConfig) -> Result<(), PolyForgeError> {
         }
     }
     let configured = cache.path.as_deref().unwrap_or(".polyforge/cache");
-    if configured.trim().is_empty() || configured.contains('\\') {
+    if configured.trim().is_empty() || configured.contains('\\') || configured.contains(':') {
         return Err(PolyForgeError::InvalidConfig(format!(
             "cache.path '{configured}' must be a relative '/' -separated path inside the workspace"
         )));
