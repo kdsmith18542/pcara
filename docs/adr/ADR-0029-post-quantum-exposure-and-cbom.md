@@ -1,6 +1,6 @@
 # ADR-0029 — Ranking quantum-vulnerable cryptography by exposure, and a CycloneDX crypto inventory (CBOM)
 
-**Status:** Proposed — 2026-12-23 (work started on the owner's request to move on to the next roadmap item, 2026-12-23)  
+**Status:** Accepted — 2026-12-24 (owner approval: "accept it", 2026-12-24, after PRs #29 to #31 were merged; proposed 2026-12-23)  
 **Related:** [ADR-0019](ADR-0019-findings-and-first-rules.md) (`PQC-INV-001`), [ADR-0024](ADR-0024-crate-data-flow-for-rules.md), [ADR-0014](ADR-0014-cryptosec-signed-bundles.md), [ADR-0020](ADR-0020-cryptosec-audit-sidecars.md), roadmap Doc "CryptoSec on PCARA: roadmap" ("Post-quantum readiness", phase C and "Output")
 
 ## Context

@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Changed — ADR-0029 accepted (2026-12-24)
+- ADR-0029 (post-quantum exposure ranking and the CycloneDX 1.7 CBOM) is Accepted on the owner's approval, after the work it describes was merged.
+
 ### Added — CycloneDX crypto inventory (CBOM) in CryptoSec audits (2026-12-23)
 - Every `cryptosec audit` writes `cbom.json`, a CycloneDX 1.7 crypto inventory built from the audit's `PQC-INV-001` findings (ADR-0029): one `cryptographic-asset` per algorithm with `nistQuantumSecurityLevel: 0` and only the algorithm properties pcara can state unambiguously, every use as an occurrence with its exposure, `pcara:` properties for the best exposure, rank, family, replacement and use count, and Cargo or npm libraries with package URLs linked to the algorithms they provide. No timestamp; the serial number is derived from `audit_id`.
 - `cryptosec-audit` gains the `cbom-json` artifact kind (still `1.0.0`/`1.1.0`/`1.2.0`; additive). Reloads, triage, bundles and `verify-bundle` rebuild the CBOM from the findings and refuse a `cbom.json` that differs; bundles list it after `audit.json`. Audits written before this change have no `cbom-json` artifact and stay valid, but verifiers older than this change will refuse new bundles, which contain `cbom.json`.
