@@ -21,13 +21,15 @@ without root on cgroup v2), the opt-in AI review layer (ADR-0028, Accepted
 2026-12-24), post-quantum
 exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), and
 `pcara release sign|verify` offline release-signing tooling (ADR-0030, accepted;
-no release key is published yet). Phase 4, hosted product work and the
-remaining CryptoSec laboratory phases (6–9) remain gated or exploratory, with
-minimal Phase 4 and Phases 6–8 scope notes in
-[`PHASE-4-AND-6-8-SCOPE.md`](PHASE-4-AND-6-8-SCOPE.md); pricing is deferred
-until longer testing, the measured live AI benchmark remains an owner decision,
-as does creating the release key. No locally actionable backlog item remains.
-See §0d–§0l.
+no release key is published yet). Phase 4/6–8 delegated decisions are
+approved: Phase 6 laboratory/sandbox policy is accepted in ADR-0031, Phase 7
+economic rules/schema and audit sidecar attachment are implemented, Phase 4
+recorded-file integration waits only for a current PolyForge sample, and
+Phase 8's first chosen ecosystem is Solana/Anchor (Rust). Hosted product work
+(Phase 9) and the remaining CryptoSec laboratory/hosted scope notes remain
+excluded or exploratory; pricing is deferred until longer testing, the
+measured live AI benchmark remains an owner decision, as does creating the
+release key. No locally actionable backlog item remains. See §0d–§0o.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -267,6 +269,14 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Economic-inputs audit sidecar | Done | `pcara cryptosec audit --economic-inputs FILE` validates a `cryptosec-economic-inputs` 1.0.0 document (16 MiB cap, optional snapshot_id must match), writes `economic-inputs.json`, records `sidecars.economic_inputs` (canonical file, SHA-256, counts, normalized assumptions and limitations) and an `economic-inputs-json` artifact. Markdown/HTML reports render assumptions/limitations with non-advice wording; load/triage copy/bundle/verify include the file in canonical order after `dependencies.json`; tampered or mismatched sidecars are rejected. Tests: `crates/pcara-cryptosec/tests/economic_sidecar.rs` (2), `crates/pcara-cli/tests/economic.rs` (1), fixture example `fixtures/cryptosec-economic-basic/economic-inputs.json`; schema `cryptosec-audit.schema.json` extended additively without a version change. |
 | Verification (2026-12-24, Windows) | Pass | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` pass; `cargo test --workspace --locked --no-fail-fast` pass after the implementation and sidecar attachment changes (hosted CI verified separately). |
 
+## 0o. Progress update — 2026-12-24 (Phase 6 sandbox/lab policy approved)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Phase 6 laboratory/sandbox policy | Accepted (delegated owner approval) | [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) accepted 2026-12-24 on the owner's delegated direction ("approve the decisions for me in a way that's best for the project including sandbox"). It fixes gVisor `runsc` as the only execution backend (ADR-0027 controls: no network, read-only inputs, pinned image/SBOM/license review, uid 65534/no caps, cgroup limits, hard wall-clock kill, bounded output, symlink-safe collection, cleanup, rootless only with cgroup v2, fail closed), approves existing test evidence plus pinned fuzzing/invariant profiles after conformance, rejects fork RPC/exploit reproduction in the local sandbox, approves the corpus and resource/cost ceilings (4 CPUs, 4,096 MB memory, 512 PIDs, 4,096 MB scratch, 4 MiB stdout/stderr, 900 s wall-clock, 60 s default fuzz smoke, no new hosted spend). No sandbox code change needed: the existing worker and `worker-sandbox` CI job implement these controls. |
+| Other Phase 4/6–8 approvals | Approved/recorded | `docs/PHASE-4-AND-6-8-DECISIONS.md` updated: no owner decision remains open for Phase 4/6/7/8; Phase 4 recorded-file design approved and waits only on a current PolyForge schema/sample; Phase 7 implemented (rules, schema, sidecar, reports/bundles/tests); Phase 8 Solana/Anchor chosen as the first ecosystem increment, not yet started. Hosted Phase 9, pricing, release key and fips204 audit remain outside this delegation. |
+| Verification (2026-12-24) | Pass | Policy/decision docs and ADR-0031 only; existing gVisor conformance implementation and CI job unchanged. Hosted CI verified separately on the docs commit. |
+
 ## 1. Verdict
 | Area | State |
 |---|---|
@@ -276,8 +286,8 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
 | CryptoSec EVM module | Optional modular add-on (`pcara-cryptosec`; schemas `cryptosec-audit` 1.0.0/1.1.0/1.2.0, `cryptosec-bundle` 1.1.0 with `1.0.0` still verifying, `cryptosec-dependencies` 1.0.0, `cryptosec-test-results` 1.0.0/1.1.0, `cryptosec-worker-profile` 1.0.0, `cryptosec-worker-result` 1.0.0, `cryptosec-ai-review` 1.0.0; SARIF/Slither import, graph-linked candidates, Rust-only and mixed Rust/Solidity audits, threat model input, human triage manual-review workflow, loopback-only local interactive review server, offline HTML/Markdown report export, signed/unsigned report bundles with Ed25519 or hybrid Ed25519 + ML-DSA-65 signatures, derived key IDs, trusted-key sets, offline revocation lists and offline verification, gate/compare/decisions, audit sidecars, static dependency metadata, recorded Forge/cargo test-result normalization, opt-in Linux-only gVisor worker with executed-worker evidence, opt-in AI review with `ai-review.json` sidecar (ADR-0028 accepted 2026-12-24; default provider `opencodego`, default model `deepseek-v4.1-flash`; other hosted providers selectable), post-quantum exposure ranking and CycloneDX 1.7 CBOM, honest reports); hosted/remote auth and lab depth open, the measured live AI-review benchmark remains to be run, and pricing is deferred until longer testing |
 | Release signing (ADR-0030) | `pcara release sign` and `pcara release verify` with the `pcara-release-signature` `1.0.0` schema implemented; offline hybrid signing by the owner; no release key exists yet, so releases carry checksums only and the release workflow does not verify signatures |
-| Phase 4 / Phases 6–9 | Gated or exploratory by design; minimal design/scope notes for Phase 4 and Phases 6–8 are in `docs/PHASE-4-AND-6-8-SCOPE.md`, with delegated choices and first deliverables in `docs/PHASE-4-AND-6-8-DECISIONS.md`. Phase 7 is implemented (three deterministic Solidity economic rules, synthetic fixture/labels, `cryptosec-economic-inputs` 1.0.0 schema, and optional audit/report/bundle sidecar attachment). Phase 4 waits on a PolyForge format sample, Phase 6 stays deferred under a future lab-policy ADR, and Phase 8 keeps Solana/Anchor as its first candidate; no PolyForge execution, exploit lab, additional-chain or hosted implementation started |
-| Remaining backlog | Gated/blocked only: pricing of AI review (ADR-0010), deferred until longer testing, the measured live AI-review benchmark (ADR-0028 §7), creating/publishing the PCARA release key and signing releases offline (ADR-0030), authenticated remote/hosted multi-user review (Phase 9), external key distribution/PKI service, monetization/licensing packaging (ADR-0010 business decisions), Phase 4 PolyForge integration (waiting for a PolyForge format sample), Phase 6 laboratory depth and Phase 8 additional-chain coverage (scope/choice notes done; implementation gated), and a third-party audit of `fips204`. Phase 7 economic rules, schema and audit/report sidecar attachment are implemented; all other locally actionable items are complete. |
+| Phase 4 / Phases 6–9 | Phase 4/6–8 decisions approved by owner delegation (`docs/PHASE-4-AND-6-8-SCOPE.md`, `docs/PHASE-4-AND-6-8-DECISIONS.md`). Phase 7 is implemented (rules, fixture/labels, `cryptosec-economic-inputs` 1.0.0 schema, audit/report/bundle sidecar attachment). Phase 6 laboratory/sandbox policy is accepted in ADR-0031 (gVisor-only sandbox, approved corpus/budget; no fork RPC/exploit; existing ADR-0027 worker implements controls). Phase 4 recorded-file integration waits only for a current PolyForge format sample; Phase 8's chosen first ecosystem is Solana/Anchor (Rust), not started; Phase 9 hosted/PKI/monetization remains excluded |
+| Remaining backlog | Gated/blocked only: pricing of AI review (ADR-0010), deferred until longer testing, the measured live AI-review benchmark (ADR-0028 §7), creating/publishing the PCARA release key and signing releases offline (ADR-0030), authenticated remote/hosted multi-user review (Phase 9), external key distribution/PKI service, monetization/licensing packaging (ADR-0010 business decisions), Phase 4 PolyForge integration (approved recorded-file design; waiting only for a current PolyForge format sample), Phase 8 Solana/Anchor ecosystem increment (chosen, not yet started), Phase 6 profile-specific fuzzing images needing SBOM/license review and gVisor conformance (policy accepted in ADR-0031), and a third-party audit of `fips204`. Phase 6 sandbox/lab policy and Phase 7 economic rules/schema/sidecar attachment are approved and implemented/covered by the existing worker; all other locally actionable items are complete. |
 
 Earlier sections below preserve the original audit baseline for history; the
 current execution status is recorded in §0a–§0l.

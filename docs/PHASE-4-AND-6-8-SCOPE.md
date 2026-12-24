@@ -3,10 +3,12 @@
 **Date:** 2026-12-24  
 **Status:** Scope notes only. These phases remain gated/exploratory: nothing below
 authorizes implementation, execution or new dependencies without a separate
-owner decision and an accepted design. The owner delegated the choices on
-2026-12-24; recorded decisions and first deliverables (Phase 4 mapping,
-Phase 6 conformance plan, Phase 7 rule/schema inventory, Phase 8 capability
-matrix) are in [`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md).
+owner decision and an accepted design. The owner delegated and approved the
+choices on 2026-12-24; recorded decisions and first deliverables (Phase 4
+mapping, Phase 6 sandbox policy in
+[ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md), Phase 7
+rules/schema/sidecar, Phase 8 capability matrix) are in
+[`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md).
 
 **Authorization:** The owner authorized actionable design and scope work for
 Phase 4 PolyForge and CryptoSec Phases 6–8 on 2026-12-24.

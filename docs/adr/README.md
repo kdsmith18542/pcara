@@ -32,6 +32,7 @@ These ADRs record Phase 0 implementation decisions for the PCARA repository. The
 | [ADR-0028](ADR-0028-cryptosec-ai-review-layer.md) | CryptoSec AI review layer: opt-in, line-cited, evidence-checked and refuted | Accepted — 2026-12-24 |
 | [ADR-0029](ADR-0029-post-quantum-exposure-and-cbom.md) | Ranking quantum-vulnerable cryptography by exposure, and a CycloneDX 1.7 CBOM | Accepted — 2026-12-24 |
 | [ADR-0030](ADR-0030-post-quantum-release-signing.md) | Post-quantum signatures for PCARA's own release files | Accepted — 2026-12-24 |
+| [ADR-0031](ADR-0031-cryptosec-laboratory-sandbox-policy.md) | CryptoSec Phase 6 laboratory policy and gVisor sandbox decisions, approved corpus and budget | Accepted — 2026-12-24 |
 
 Status vocabulary: **Proposed** (under review), **Accepted** (binding for implementation), **Superseded** (replaced by a later ADR), **Rejected**.
 

@@ -2,23 +2,28 @@
 
 **Date:** 2026-12-24  
 **Decision owner:** engineering agent, delegated by the product owner on
-2026-12-24 ("make all the choices for me that optimal for this project").  
-**Status:** Choices made; first design deliverables written. Phase 7 is
+2026-12-24 ("make all the choices for me that optimal for this project";
+reaffirmed for sandbox: "approve the decisions for me in a way that's best for
+the project including sandbox").  
+**Status:** Decisions approved by delegated owner authority. Phase 7 is
 implemented and verified (2026-12-24): three Solidity economic/value-flow
 rules, synthetic fixture and `cryptosec-economic-inputs` 1.0.0 schema, plus
 optional attachment of the sidecar to CryptoSec audits/reports, bundles and
-verification. Phase 4, Phase 6 and Phase 8 remain gated on the prerequisites
-below. Nothing here authorizes running repository or chain code outside the
-ADR-0027 worker.
+verification. Phase 6 laboratory policy and sandbox rules are accepted in
+[ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md). No owner
+decision remains open for Phase 4/6/7/8; Phase 4 only waits for a current
+PolyForge schema/sample as an external artifact, and Phase 8 implementation
+is a scheduled increment. Nothing here authorizes running repository or chain
+code outside the ADR-0027 worker.
 
 ## Decision summary
 
 | Phase | Choice | Status | Next prerequisite before code |
 |---|---|---|---|
-| 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. Owner correction: the live domain is `polyglot.guru` (already up), not the spec's `polyrepo.solutions`. | Deferred: no PolyForge source, current output sample or pinned schema exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) and confirmation that the stale-risk v0.2 spec is still authoritative. |
-| 6 — CryptoSec laboratory depth | Conservative: no symbolic execution, fork RPC or exploit reproduction. Any future dynamic work reuses the ADR-0027 gVisor worker only. Existing Foundry/Cargo test evidence stays the supported path. | Deferred; design note and conformance plan below. | Accepted lab-policy ADR, extended escape/limit conformance tests, pinned toolchain/SBOM, approved corpus and cost budget. |
+| 4 — PolyForge integration | **Approved (2026-12-24):** recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. Owner correction: the live domain is `polyglot.guru` (already up), not the spec's `polyrepo.solutions`. | Approved; implementation waits only on an external current PolyForge schema/sample (none exists in this repository or in the owner's GitHub repositories, and no local checkout was found). | Current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) when available; no owner approval pending. |
+| 6 — CryptoSec laboratory depth | **Approved (2026-12-24, ADR-0031 Accepted):** gVisor-only sandbox, pinned images with SBOM/license review, approved corpus and resource budget; allow-listed test and pinned fuzzing profiles are approved; symbolic execution is not added initially; fork RPC and exploit reproduction are rejected for the local sandbox. | Policy accepted; existing ADR-0027 worker implements the sandbox. A specific new fuzzing profile still needs its pinned image digest, SBOM, license review and conformance run. | No owner approval pending; technical prerequisites per profile only. |
 | 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0, unit/integration tests, and optional `cryptosec audit --economic-inputs` attachment with report rendering, bundle inclusion and verification. | Next increments only if requested: more economic rules or sidecar tooling; no hosted/network dependency. |
-| 8 — Ecosystem and additional-chain coverage | **Solana/Anchor (Rust) is the first candidate** if the phase is authorized, because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Deferred; capability matrix and fixture plan below. | Owner scheduling plus ADR for additive Solana/Anchor classification and fixture. |
+| 8 — Ecosystem and additional-chain coverage | **Approved (2026-12-24): Solana/Anchor (Rust) is the first ecosystem increment** because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Decision approved; implementation not started (capability matrix and fixture plan below). | No owner approval pending; schedule the additive Solana/Anchor fixture and ADR when implementing. |
 
 ### Why Phase 7 is first
 
@@ -120,33 +125,36 @@ PolyForge schema before publishing a PCARA sidecar schema.
 - License review is required only if PolyForge code or fixtures are ever
   imported; the recorded-file design intentionally avoids that.
 
-## Phase 6 — laboratory depth design note and conformance plan
+## Phase 6 — laboratory depth design note and sandbox policy
 
-**Choice:** keep Phase 6 deferred and conservative. No symbolic execution, no
-fork/RPC simulation, no exploit reproduction, and no second execution path.
-The existing ADR-0027 gVisor worker remains the only place any repository or
-toolchain code can run; its current allow-listed test evidence path is enough
-for now.
+**Approved:** Phase 6 laboratory policy is accepted in
+[ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) (2026-12-24,
+delegated owner approval). The existing ADR-0027 gVisor worker is the only
+sandbox execution path; there is no host, Docker or second-backend fallback.
 
-If a future owner decision authorizes fuzz/property testing, the candidate order
-is:
-
-1. pinned Foundry/Forge or `cargo test` test evidence through the existing
-   worker boundary (lowest new surface);
-2. a pinned fuzzing image only after an accepted lab-policy ADR;
-3. symbolic execution and fork/exploit reproduction are rejected for now on
-   cost, reproducibility and CI-network risk.
-
-**Design requirements:** no network or DNS; read-only repository/images; tmpfs
-scratch; cgroup CPU/memory/PID limits; wall-clock kill; output caps; rootless
-cgroup v2 path; reproducible canonical image digest; anything not enforced makes
-the run fail closed.
-
-**Conformance plan before any lab implementation:** extend escape/limit tests
-for symlinks, `..` output paths, host file reads, fork/memory bombs, timeout and
-scratch limits; prove network/DNS denial; verify image digest reproducibility
-and SBOM/license review; require an immutable corpus and cost budget; record
-hypotheses and reproduction artifacts without promoting findings.
+- **Approved scope:** existing pinned Forge/Cargo test evidence; opt-in pinned
+  fuzzing/invariant profiles after image digest, SBOM, license review and
+  conformance; passive import of recorded external lab output. Symbolic
+  execution is not added to initial profiles; fork/RPC simulation and exploit
+  reproduction are rejected for the local sandbox. CI has no fork RPC or
+  network dependency and continues to use only the `worker-sandbox` job.
+- **Approved corpus:** repository fixtures plus the already-pinned ADR-0027
+  benchmark projects when present locally at their pinned revisions; new
+  fuzzing corpora need checksums and license review; no network fetch in a
+  worker run.
+- **Approved budget ceiling per profile:** 4 CPUs, 4,096 MB memory, 512 PIDs,
+  4,096 MB scratch, 4 MiB stdout/stderr each, 900 seconds wall-clock per
+  command; 60-second default fuzzing smoke run; no new hosted/paid spend.
+- **Sandbox controls:** no network/DNS; read-only rootfs/repository/deps;
+  bounded tmpfs scratch; uid/gid 65534, no capabilities and
+  `no_new_privileges`; cgroup CPU/memory/PID limits; hard wall-clock kill;
+  bounded output and symlink/`..`-safe collection; cleanup on every exit;
+  rootless only with cgroup v2 delegation; fail closed when any control is
+  unavailable. Evidence is `worker-result.json` only and never promotes a
+  finding.
+- **Profile acceptance:** each new fuzzing profile/image must pass the existing
+  ADR-0027 negative escape/limit conformance suite plus digest
+  reproducibility and SBOM/license checks.
 
 ## Phase 7 — rule/input inventory and sidecar schema sketch
 
@@ -250,12 +258,21 @@ that keeps `ecosystem: rust` and records an additive `anchor`/`solana`
 framework label, audit/check/report round trip and no repository execution.
 Changing EVM/Rust audit contracts incompatibly is out of scope.
 
-## Deferred decisions
+## Decision status and remaining prerequisites
 
-- Phase 4 adapter code waits for a PolyForge output sample/format.
-- Phase 6 waits for a lab-policy ADR and approved corpus/budget; fork RPC and
-  exploit reproduction remain rejected for now.
-- Phase 8 implementation waits for scheduling of the Solana/Anchor fixture and
-  its ADR; no speculative chain work.
-- Hosted multi-user review, external PKI/key distribution and
-  monetization/licensing packaging remain excluded and gated.
+- **No owner decision remains open** for Phase 4, Phase 6, Phase 7 or Phase 8.
+  The choices above are approved under the owner's delegation, including the
+  Phase 6 sandbox/lab policy in
+  [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md).
+- Phase 4 adapter code waits only for a current PolyForge schema/sample as an
+  external artifact; no owner sign-off is pending.
+- Phase 6 is policy-approved and implemented by the existing ADR-0027 gVisor
+  worker; a specific new fuzzing profile requires its pinned image digest,
+  SBOM, license review and gVisor conformance run before use. Fork/RPC
+  simulation and exploit reproduction remain rejected for the local sandbox.
+- Phase 8's chosen first ecosystem is Solana/Anchor (Rust); implementation
+  starts with its additive fixture/ADR increment when scheduled, with no
+  speculative chain work.
+- Hosted multi-user review (Phase 9), external PKI/key distribution,
+  monetization/licensing packaging, AI-review pricing and the release key
+  remain product/owner-excluded from this delegation.
