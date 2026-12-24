@@ -46,11 +46,13 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > [ADR-0031](docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md), Phase 7
 > economic/value-flow rules, schema and audit sidecar are implemented, and
 > Phase 8's Solana/Anchor Rust classification and fixture are implemented.
-> An optional local PolyForge module (`pcara polyforge`, crate
-> `pcara-polyforge`) now provides passive workspace detection, package/task
-> graphs, task planning, affected analysis, context/explain, `Forge.lock` and a
-> CI workflow helper with no task execution; see
-> [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External recorded-file PolyForge
+> An optional PolyForge module (`pcara polyforge`, crate `pcara-polyforge`)
+> provides workspace detection, package/task graphs, task planning, affected
+> analysis, context/explain, `Forge.lock`, a CI workflow helper, built-in
+> analyzer task presets, local cache keys/populate/restore/explain/stats/clean,
+> and opt-in task execution only through the ADR-0027/ADR-0031 gVisor worker
+> (no host fallback); see [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External
+> recorded-file PolyForge
 > integration (Phase 4) waits for a current PolyForge schema/sample; Phase 9
 > hosted/PKI/monetization work, AI-review pricing, the live benchmark and the
 > release key remain owner-gated or deferred. See
@@ -410,7 +412,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) — end-to-end audit, review, gate, signed-bundle and retest-comparison workflow
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
-- [docs/POLYFORGE.md](docs/POLYFORGE.md) — optional `pcara polyforge` module: passive workspace/graph/plan/affected/lockfile commands, formats, fixture and non-claims
+- [docs/POLYFORGE.md](docs/POLYFORGE.md) - optional `pcara polyforge` module: workspace/graph/plan/affected/lockfile/cache/analyzer commands, worker-only execution, formats, fixture and non-claims
 - [docs/PHASE-4-AND-6-8-SCOPE.md](docs/PHASE-4-AND-6-8-SCOPE.md) — Phase 4 PolyForge and CryptoSec Phases 6–8 scope notes (superseded in status by the approved decisions below)
 - [docs/PHASE-4-AND-6-8-DECISIONS.md](docs/PHASE-4-AND-6-8-DECISIONS.md) — approved delegated choices and first deliverables for Phases 4 and 6–8
 - [docs/POLYFORGE-TECHNICAL-SPEC.md](docs/POLYFORGE-TECHNICAL-SPEC.md) — saved original PolyForge Technical Specification v0.2 with updated Polyglot.Guru identity (technical content may be stale)

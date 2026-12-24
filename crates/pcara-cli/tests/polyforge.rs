@@ -417,3 +417,282 @@ fn cli_worker_profile_cache_and_run_guardrails() {
     assert_eq!(missing_dependency.status.code(), Some(2));
     assert!(text(&missing_dependency).contains("--dependency deps=FILE"));
 }
+
+#[test]
+fn cli_cache_stats_explain_clean_analyzers_and_cache_hit_run() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path().join("cache-cli");
+    fs::create_dir_all(root.join("src")).expect("workspace dirs");
+    fs::write(
+        root.join("Forge.toml"),
+        "[workspace]\nname = \"cache-cli\"\n[cache]\nenabled = true\npath = \".polyforge/cache\"\nmode = \"local\"\n[package]\nname = \"cache-cli-pkg\"\n[tasks.make]\nargv = [\"tool\", \"make\"]\ninputs = [\"src/**\"]\noutputs = [\"dist/result.txt\"]\ncache = true\n",
+    )
+    .expect("Forge.toml");
+    fs::write(root.join("src/a.txt"), "one").expect("input file");
+
+    let analyzers = run(&["analyzers".as_ref(), "--json".as_ref()]);
+    assert!(analyzers.status.success(), "{}", text(&analyzers));
+    let value: Value = serde_json::from_slice(&analyzers.stdout).expect("analyzers JSON");
+    assert_eq!(value["schema_version"], "polyforge.analyzers.v1");
+    assert_eq!(value["analyzers"].as_array().map(Vec::len), Some(4));
+    assert_eq!(value["analyzers"][0]["id"], "rust-cargo-audit");
+    let analyzers_text = run(&["analyzers".as_ref()]);
+    assert!(text(&analyzers_text).contains("built-in analyzer task presets"));
+
+    let hex_a = "a".repeat(64);
+    let hex_b = "b".repeat(64);
+    let profile_path = temp.path().join("cache-profile.json");
+    let generated = run(&[
+        "worker-profile".as_ref(),
+        "make".as_ref(),
+        root.as_os_str(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--output".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert!(generated.status.success(), "{}", text(&generated));
+    let profile_bytes = fs::read(&profile_path).expect("profile");
+    let profile_json: Value = serde_json::from_slice(&profile_bytes).expect("profile JSON");
+    assert_eq!(
+        profile_json["outputs"],
+        serde_json::json!([{"path": "dist/result.txt", "max_bytes": 67_108_864u64}])
+    );
+    let validated = pcara_cryptosec::load_worker_profile(&profile_bytes).expect("valid profile");
+
+    let workspace = pcara_polyforge::load_workspace(&root).expect("workspace");
+    let task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task");
+    let material = pcara_polyforge::cache_key_material(&workspace, task, Some(&validated.digest))
+        .expect("material");
+    let cache_keys = run(&[
+        "cache".as_ref(),
+        "make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(cache_keys.status.success(), "{}", text(&cache_keys));
+    let value: Value = serde_json::from_slice(&cache_keys.stdout).expect("cache JSON");
+    assert_eq!(
+        value["entries"][0]["cache_key"],
+        serde_json::json!(material.cache_key)
+    );
+    assert_eq!(value["profile_digest"], serde_json::json!(validated.digest));
+
+    let uncacheable = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "build".as_ref(),
+        fixture().as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert!(uncacheable.status.success(), "{}", text(&uncacheable));
+    let value: Value = serde_json::from_slice(&uncacheable.stdout).expect("explain JSON");
+    assert_eq!(value["status"], "uncacheable");
+    let ambiguous = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "build".as_ref(),
+        fixture().as_os_str(),
+    ]);
+    assert_eq!(ambiguous.status.code(), Some(2));
+    let missing_task = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "missing".as_ref(),
+        fixture().as_os_str(),
+    ]);
+    assert_eq!(missing_task.status.code(), Some(2));
+    let explain_arg = run(&[
+        "explain".as_ref(),
+        "crates/core".as_ref(),
+        fixture().as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert_eq!(explain_arg.status.code(), Some(2));
+
+    let miss = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "//root:make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(miss.status.success(), "{}", text(&miss));
+    let value: Value = serde_json::from_slice(&miss.stdout).expect("miss JSON");
+    assert_eq!(value["status"], "miss");
+    let miss_text = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "//root:make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert!(text(&miss_text).contains("cache miss for //root:make"));
+
+    let source = temp.path().join("worker-outputs");
+    fs::create_dir_all(source.join("dist")).expect("output dirs");
+    fs::write(source.join("dist/result.txt"), "built").expect("output file");
+    let artifact = pcara_polyforge::CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: format!("sha256:{}", pcara_semantic::sha256_hex(b"built")),
+        bytes: 5,
+    };
+    pcara_polyforge::store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&validated.digest),
+        &source,
+        &[artifact],
+    )
+    .expect("store cache");
+
+    let stats = run(&[
+        "cache".as_ref(),
+        "stats".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(stats.status.success(), "{}", text(&stats));
+    let value: Value = serde_json::from_slice(&stats.stdout).expect("stats JSON");
+    assert_eq!(value["schema_version"], "polyforge.cache-stats.v1");
+    assert_eq!(value["entry_count"], 1);
+    assert!(value["total_bytes"].as_u64().unwrap_or(0) > 0);
+    let stats_alias = run(&["cache-stats".as_ref(), root.as_os_str(), "--json".as_ref()]);
+    assert!(stats_alias.status.success(), "{}", text(&stats_alias));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&stats_alias.stdout).expect("stats alias")["entry_count"],
+        1
+    );
+    let stats_text = run(&["cache".as_ref(), "stats".as_ref(), root.as_os_str()]);
+    assert!(text(&stats_text).contains("polyforge cache: workspace=cache-cli"));
+    let bad_stats = run(&[
+        "cache".as_ref(),
+        "stats".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert_eq!(bad_stats.status.code(), Some(2));
+
+    let hit = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "//root:make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(hit.status.success(), "{}", text(&hit));
+    let value: Value = serde_json::from_slice(&hit.stdout).expect("hit JSON");
+    assert_eq!(value["schema_version"], "polyforge.cache-explain.v1");
+    assert_eq!(value["status"], "hit");
+    let hit_text = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "//root:make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+    ]);
+    assert!(text(&hit_text).contains("cache hit for //root:make"));
+
+    let out_dir = temp.path().join("polyforge-out");
+    let cached_run = run(&[
+        "run".as_ref(),
+        "make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("not-needed-on-cache-hit.tar").as_os_str(),
+        "--output".as_ref(),
+        out_dir.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(cached_run.status.success(), "{}", text(&cached_run));
+    let value: Value = serde_json::from_slice(&cached_run.stdout).expect("run JSON");
+    assert_eq!(value["schema_version"], "polyforge.run.v1");
+    assert_eq!(value["status"], "succeeded");
+    assert_eq!(value["cache"]["enabled"], true);
+    assert_eq!(value["runs"][0]["task_id"], "//root:make");
+    assert_eq!(value["runs"][0]["status"], "cache-hit");
+    assert_eq!(value["runs"][0]["cache"]["state"], "hit");
+    let command_id = pcara_polyforge::worker_command_id("//root:make");
+    let restored = out_dir.join(&command_id).join("outputs/dist/result.txt");
+    assert_eq!(
+        fs::read_to_string(&restored).expect("restored output"),
+        "built"
+    );
+    assert!(out_dir.join(&command_id).join("cache-hit.json").is_file());
+    assert!(out_dir.join("run.json").is_file());
+    let cached_run_text = run(&[
+        "run".as_ref(),
+        "make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        profile_path.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--output".as_ref(),
+        out_dir.as_os_str(),
+    ]);
+    assert!(
+        cached_run_text.status.success(),
+        "{}",
+        text(&cached_run_text)
+    );
+    assert!(text(&cached_run_text).contains("cache-hit"));
+
+    let cleaned = run(&["clean".as_ref(), root.as_os_str(), "--json".as_ref()]);
+    assert!(cleaned.status.success(), "{}", text(&cleaned));
+    let value: Value = serde_json::from_slice(&cleaned.stdout).expect("clean JSON");
+    assert_eq!(value["schema_version"], "polyforge.cache-clean.v1");
+    assert_eq!(value["removed"], true);
+    assert!(value["freed_bytes"].as_u64().unwrap_or(0) > 0);
+    let cleaned_again = run(&["clean".as_ref(), root.as_os_str()]);
+    assert!(cleaned_again.status.success(), "{}", text(&cleaned_again));
+    assert!(text(&cleaned_again).contains("already absent"));
+    let empty_stats = run(&[
+        "cache".as_ref(),
+        "stats".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(empty_stats.status.success(), "{}", text(&empty_stats));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&empty_stats.stdout).expect("empty stats")["entry_count"],
+        0
+    );
+
+    let bad_profile = run(&[
+        "explain".as_ref(),
+        "cache".as_ref(),
+        "//root:make".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        temp.path().join("missing-profile.json").as_os_str(),
+    ]);
+    assert_eq!(bad_profile.status.code(), Some(2));
+}

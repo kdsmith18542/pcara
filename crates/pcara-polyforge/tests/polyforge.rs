@@ -2,11 +2,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use pcara_polyforge::{
-    affected_document, build_lockfile, changed_paths_from_git, context_document, explain_document,
-    github_actions_workflow, glob_matches, graph_document, graph_dot, graph_mermaid, graph_text,
-    load_workspace, plan_document, polyforge_limitations, render_lockfile, verify_lockfile,
-    PolyForgeError, GRAPH_SCHEMA_VERSION, PLAN_SCHEMA_VERSION,
+    affected_document, analyzer_presets, build_lockfile, cache_clean, cache_key_document,
+    cache_key_material, cache_lookup, cache_stats, changed_paths_from_git, context_document,
+    explain_cache_document, explain_document, github_actions_workflow, glob_matches,
+    graph_document, graph_dot, graph_mermaid, graph_text, load_workspace, plan_document,
+    polyforge_limitations, render_lockfile, restore_cache_entry, store_cache_entry,
+    verify_lockfile, CacheLookup, CacheOutputArtifact, PolyForgeError, CACHE_ENTRY_VERSION,
+    CACHE_EXPLAIN_VERSION, CACHE_STATS_VERSION, GRAPH_SCHEMA_VERSION, PLAN_SCHEMA_VERSION,
 };
+use sha2::{Digest, Sha256};
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
@@ -394,7 +398,16 @@ fn parses_other_manifests_workspace_filters_and_reports_bad_inputs() {
         .filter(|task| task.package_id == "root")
         .map(|task| task.name.as_str())
         .collect();
-    assert_eq!(node_tasks, vec!["build", "test"]);
+    assert_eq!(node_tasks, vec!["audit", "build", "test"]);
+    let node_audit = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:audit")
+        .expect("node audit preset");
+    assert_eq!(node_audit.argv, vec!["npm", "audit", "--json"]);
+    assert!(!node_audit.cache);
+    assert!(node_audit.sandbox);
+    assert_eq!(node_audit.network, "none");
 
     let single = tempfile::tempdir().expect("temp dir");
     write_file(
@@ -562,4 +575,389 @@ fn worker_profile_generation_and_cache_keys_are_deterministic() {
     );
     assert!(glob_matches("*.py", "c.py"));
     assert!(!glob_matches("*.py", "c.txt"));
+}
+
+fn prefixed_sha256(bytes: &[u8]) -> String {
+    format!("sha256:{}", hex::encode(Sha256::digest(bytes)))
+}
+
+#[test]
+fn analyzer_presets_are_passive_explicit_argv_tasks() {
+    let presets = analyzer_presets();
+    assert_eq!(presets.len(), 4);
+    let ids: Vec<&str> = presets.iter().map(|preset| preset.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "rust-cargo-audit",
+            "node-npm-audit",
+            "python-pip-audit",
+            "go-govulncheck"
+        ]
+    );
+    assert_eq!(presets[0].command(), "cargo audit");
+    assert_eq!(presets[1].argv, vec!["npm", "audit", "--json"]);
+    assert!(presets.iter().all(|preset| preset.task_name == "audit"));
+    assert!(presets.iter().all(|preset| !preset.cache));
+    assert!(presets.iter().all(|preset| preset.network == "none"));
+
+    let root = fixture_path("polyforge-polyglot");
+    let workspace = load_workspace(&root).expect("workspace loads");
+    for (task_id, expected) in [
+        ("//crates/core:audit", vec!["cargo", "audit"]),
+        ("//apps/web:audit", vec!["npm", "audit", "--json"]),
+        ("//services/worker:audit", vec!["pip-audit"]),
+        ("//tools/cli:audit", vec!["govulncheck", "./..."]),
+    ] {
+        let task = workspace
+            .tasks
+            .iter()
+            .find(|task| task.id == task_id)
+            .unwrap_or_else(|| panic!("missing {task_id}"));
+        assert_eq!(task.argv, expected);
+        assert_eq!(task.command, expected.join(" "));
+        assert!(task.sandbox);
+        assert_eq!(task.network, "none");
+        assert!(!task.cache);
+        assert!(task.outputs.is_empty());
+    }
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    write_file(
+        temp.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"audit-override\"\n[package]\nname = \"pkg\"\n[tasks.audit]\ncmd = \"custom-audit --json\"\n",
+    );
+    write_file(
+        temp.path(),
+        "Cargo.toml",
+        "[package]\nname = \"audit-core\"\nversion = \"0.1.0\"\n",
+    );
+    let ws = load_workspace(temp.path()).expect("override workspace");
+    let audit = ws
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:audit")
+        .expect("audit override");
+    assert_eq!(audit.command, "custom-audit --json");
+    assert!(audit.argv.is_empty());
+    let spec = pcara_polyforge::WorkerProfileSpec {
+        name: None,
+        runtime_version: "release-20261222.0".to_string(),
+        runtime_sha256: None,
+        rootfs_sha256: "a".repeat(64),
+        archive_format: "tar".to_string(),
+        sbom_sha256: "b".repeat(64),
+        reviewer: "owner".to_string(),
+        review_date: "2026-12-24".to_string(),
+        toolchain: Vec::new(),
+        env: std::collections::BTreeMap::new(),
+    };
+    assert!(matches!(
+        pcara_polyforge::build_worker_profile_document(&ws, "audit", None, &spec),
+        Err(PolyForgeError::Workspace(_))
+    ));
+}
+
+#[test]
+fn local_cache_round_trip_explains_corruption_stats_and_clean() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = temp.path();
+    write_file(
+        root,
+        "Forge.toml",
+        "[workspace]\nname = \"cache-root\"\n[cache]\nenabled = true\npath = \".polyforge/cache\"\nmode = \"local\"\n[package]\nname = \"cache-root\"\n[tasks.check]\ndescription = \"Produce a report\"\nargv = [\"tool\", \"check\"]\ninputs = [\"src/**\"]\noutputs = [\"dist/report.json\", \"dist/log.txt\"]\ncache = true\n",
+    );
+    write_file(root, "src/a.txt", "one");
+    let workspace = load_workspace(root).expect("workspace");
+    let task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:check")
+        .expect("check task");
+    assert!(task.cache);
+    assert_eq!(task.outputs, vec!["dist/report.json", "dist/log.txt"]);
+
+    let spec = pcara_polyforge::WorkerProfileSpec {
+        name: None,
+        runtime_version: "release-20261222.0".to_string(),
+        runtime_sha256: None,
+        rootfs_sha256: "a".repeat(64),
+        archive_format: "tar".to_string(),
+        sbom_sha256: "b".repeat(64),
+        reviewer: "owner".to_string(),
+        review_date: "2026-12-24".to_string(),
+        toolchain: Vec::new(),
+        env: std::collections::BTreeMap::new(),
+    };
+    let profile = pcara_polyforge::build_worker_profile_document(&workspace, "check", None, &spec)
+        .expect("profile");
+    let outputs = profile["outputs"].as_array().expect("profile outputs");
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(outputs[0]["path"], "dist/log.txt");
+    assert_eq!(outputs[1]["path"], "dist/report.json");
+    let profile_digest = format!("sha256:{}", "a".repeat(64));
+    let material =
+        cache_key_material(&workspace, task, Some(&profile_digest)).expect("cache material");
+    assert_eq!(
+        material.components["profile_digest"],
+        serde_json::json!(profile_digest)
+    );
+    let plain = cache_key_material(&workspace, task, None).expect("plain material");
+    assert_ne!(material.cache_key, plain.cache_key);
+    assert_eq!(material.inputs.len(), 1);
+    assert_eq!(material.inputs[0].path, "src/a.txt");
+    assert_eq!(
+        cache_lookup(
+            &workspace,
+            &task.id,
+            &material.cache_key,
+            Some(&profile_digest)
+        )
+        .expect("lookup"),
+        CacheLookup::Miss
+    );
+
+    let source = root.join("worker-outputs");
+    write_file(&source, "dist/report.json", "{\"ok\":true}");
+    write_file(&source, "dist/log.txt", "log line");
+    let artifacts = vec![
+        CacheOutputArtifact {
+            path: "dist/report.json".to_string(),
+            sha256: prefixed_sha256(b"{\"ok\":true}"),
+            bytes: 11,
+        },
+        CacheOutputArtifact {
+            path: "dist/log.txt".to_string(),
+            sha256: prefixed_sha256(b"log line"),
+            bytes: 8,
+        },
+    ];
+    assert!(matches!(
+        store_cache_entry(
+            &workspace,
+            task,
+            &material,
+            Some(&profile_digest),
+            &source,
+            &artifacts[..1],
+        ),
+        Err(PolyForgeError::Workspace(_))
+    ));
+    let entry = store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&profile_digest),
+        &source,
+        &artifacts,
+    )
+    .expect("store cache");
+    assert_eq!(entry.schema_version, CACHE_ENTRY_VERSION);
+    assert_eq!(entry.outputs.len(), 2);
+    assert_eq!(entry.outputs[0].path, "dist/log.txt");
+    let lookup = cache_lookup(
+        &workspace,
+        &task.id,
+        &material.cache_key,
+        Some(&profile_digest),
+    )
+    .expect("lookup hit");
+    assert!(matches!(lookup, CacheLookup::Hit(_)));
+
+    let stats = cache_stats(&workspace).expect("stats");
+    assert_eq!(stats["schema_version"], CACHE_STATS_VERSION);
+    assert_eq!(stats["entry_count"], 1);
+    assert!(stats["total_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(stats["entries"][0]["task_id"], "//root:check");
+
+    let destination = root.join("restored");
+    restore_cache_entry(&workspace, &entry, &destination).expect("restore");
+    assert_eq!(
+        fs::read_to_string(destination.join("dist/report.json")).expect("restored report"),
+        "{\"ok\":true}"
+    );
+    write_file(&destination, "dist/report.json", "stale");
+    restore_cache_entry(&workspace, &entry, &destination).expect("restore replace");
+    assert_eq!(
+        fs::read_to_string(destination.join("dist/report.json")).expect("restored report"),
+        "{\"ok\":true}"
+    );
+
+    let hit = explain_cache_document(&workspace, "//root:check", None, Some(&profile_digest))
+        .expect("explain hit");
+    assert_eq!(hit["schema_version"], CACHE_EXPLAIN_VERSION);
+    assert_eq!(hit["status"], "hit");
+    assert!(hit["unchanged_components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .any(|item| item == "inputs"));
+
+    let cache_blob = root
+        .join(".polyforge/cache/tasks")
+        .join(material.cache_key.strip_prefix("sha256:").expect("hex key"))
+        .join("outputs/dist/report.json");
+    fs::write(&cache_blob, "tampered").expect("corrupt blob");
+    let corrupt = cache_lookup(
+        &workspace,
+        &task.id,
+        &material.cache_key,
+        Some(&profile_digest),
+    )
+    .expect("lookup corrupt");
+    assert!(matches!(corrupt, CacheLookup::Corrupt(_)));
+    let corrupt_explain =
+        explain_cache_document(&workspace, "//root:check", None, Some(&profile_digest))
+            .expect("explain corrupt");
+    assert_eq!(corrupt_explain["status"], "miss");
+    assert!(corrupt_explain["reason"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("corrupt"));
+    assert!(restore_cache_entry(&workspace, &entry, &destination).is_err());
+    let repaired = store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&profile_digest),
+        &source,
+        &artifacts,
+    )
+    .expect("repair cache");
+    assert_eq!(repaired.cache_key, material.cache_key);
+
+    write_file(root, "src/a.txt", "two");
+    let changed_ws = load_workspace(root).expect("changed workspace");
+    let changed_task = changed_ws
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:check")
+        .expect("changed task");
+    let changed_material =
+        cache_key_material(&changed_ws, changed_task, Some(&profile_digest)).expect("changed key");
+    assert_ne!(changed_material.cache_key, material.cache_key);
+    let miss = explain_cache_document(&changed_ws, "//root:check", None, Some(&profile_digest))
+        .expect("explain miss");
+    assert_eq!(miss["status"], "miss");
+    assert!(miss["changed_components"]
+        .as_array()
+        .expect("changed components")
+        .iter()
+        .any(|item| item == "inputs"));
+    assert!(miss["unchanged_components"]
+        .as_array()
+        .expect("unchanged components")
+        .iter()
+        .any(|item| item == "tools"));
+    assert!(miss["changed_inputs"]
+        .as_array()
+        .expect("changed inputs")
+        .iter()
+        .any(|item| item["path"] == "src/a.txt" && item["kind"] == "modified"));
+    store_cache_entry(
+        &changed_ws,
+        changed_task,
+        &changed_material,
+        Some(&profile_digest),
+        &source,
+        &artifacts,
+    )
+    .expect("store second");
+    let second_stats = cache_stats(&changed_ws).expect("second stats");
+    assert_eq!(second_stats["entry_count"], 2);
+    let ambiguous = explain_cache_document(&changed_ws, "check", None, Some(&profile_digest))
+        .expect("unique name resolves");
+    assert_eq!(ambiguous["status"], "hit");
+    assert!(matches!(
+        explain_cache_document(&changed_ws, "missing", None, None),
+        Err(PolyForgeError::NotFound(_))
+    ));
+
+    let cleaned = cache_clean(&changed_ws).expect("clean");
+    assert_eq!(cleaned["removed"], true);
+    assert!(cleaned["freed_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(
+        cache_stats(&changed_ws).expect("stats empty")["entry_count"],
+        0
+    );
+    assert_eq!(
+        cache_lookup(
+            &changed_ws,
+            &task.id,
+            &material.cache_key,
+            Some(&profile_digest)
+        )
+        .expect("lookup after clean"),
+        CacheLookup::Miss
+    );
+    assert_eq!(
+        cache_clean(&changed_ws).expect("clean twice")["removed"],
+        false
+    );
+
+    let disabled = tempfile::tempdir().expect("disabled dir");
+    write_file(
+        disabled.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"disabled\"\n[cache]\nenabled = false\n[package]\nname = \"pkg\"\n[tasks.check]\nargv = [\"tool\"]\noutputs = [\"out.txt\"]\n",
+    );
+    let disabled_ws = load_workspace(disabled.path()).expect("disabled workspace");
+    let disabled_explain =
+        explain_cache_document(&disabled_ws, "//root:check", None, None).expect("disabled explain");
+    assert_eq!(disabled_explain["status"], "disabled");
+    write_file(
+        disabled.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"no-outputs\"\n[package]\nname = \"pkg\"\n[tasks.check]\nargv = [\"tool\"]\n",
+    );
+    let no_outputs_ws = load_workspace(disabled.path()).expect("no-outputs workspace");
+    let no_outputs =
+        explain_cache_document(&no_outputs_ws, "//root:check", None, None).expect("uncacheable");
+    assert_eq!(no_outputs["status"], "uncacheable");
+
+    for bad_cache in [
+        "[cache]\npath = \"../escape\"\n",
+        "[cache]\npath = \".\"\n",
+        "[cache]\npath = \"C:/abs\"\n",
+        "[cache]\nmode = \"remote\"\n",
+    ] {
+        let bad = tempfile::tempdir().expect("bad cache dir");
+        write_file(
+            bad.path(),
+            "Forge.toml",
+            &format!("[workspace]\nname = \"bad-cache\"\n{bad_cache}"),
+        );
+        assert!(matches!(
+            load_workspace(bad.path()),
+            Err(PolyForgeError::InvalidConfig(_))
+        ));
+    }
+    let fixture_ws = load_workspace(&fixture_path("polyforge-polyglot")).expect("fixture");
+    let fixture_build = fixture_ws
+        .tasks
+        .iter()
+        .find(|task| task.id == "//crates/api:build")
+        .expect("fixture build");
+    assert!(store_cache_entry(
+        &fixture_ws,
+        fixture_build,
+        &cache_key_material(&fixture_ws, fixture_build, None).expect("fixture material"),
+        None,
+        &source,
+        &[],
+    )
+    .is_err());
+    assert!(explain_cache_document(&fixture_ws, "build", None, None).is_err());
+    assert!(
+        explain_cache_document(&fixture_ws, "build", Some("crates/api"), None)
+            .expect("package filter")["status"]
+            == "uncacheable"
+    );
+    assert_eq!(
+        cache_key_document(&fixture_ws, "build", Some("crates/api")).expect("keys")["entries"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
 }

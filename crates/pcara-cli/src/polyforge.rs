@@ -3,16 +3,20 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand, ValueEnum};
-use pcara_cryptosec::{load_worker_profile, run_worker, WorkerRunRequest, WorkerRunStatus};
+use pcara_cryptosec::{
+    load_worker_profile, run_worker, OutputRecord, WorkerRunRequest, WorkerRunStatus,
+};
 use pcara_polyforge::{
-    affected_document, build_lockfile, build_worker_profile_document, cache_key_document,
-    changed_paths_from_git, context_document, explain_document, github_actions_workflow,
-    graph_document, graph_dot, graph_mermaid, graph_text, load_workspace, plan_document,
-    polyforge_limitations, render_lockfile, verify_lockfile, worker_command_id, PolyForgeError,
-    WorkerProfileSpec,
+    affected_document, analyzer_presets, build_lockfile, build_worker_profile_document,
+    cache_clean, cache_directory, cache_key_document_with_profile, cache_key_material,
+    cache_lookup, cache_stats, changed_paths_from_git, context_document, explain_cache_document,
+    explain_document, github_actions_workflow, graph_document, graph_dot, graph_mermaid,
+    graph_text, load_workspace, plan_document, polyforge_limitations, render_lockfile,
+    restore_cache_entry, store_cache_entry, verify_lockfile, worker_command_id, CacheLookup,
+    CacheOutputArtifact, PolyForgeError, Task, WorkerProfileSpec,
 };
 use serde_json::json;
 
@@ -36,8 +40,10 @@ pub(crate) enum PolyForgeCommand {
     Affected(AffectedArgs),
     /// Emit stable agent/CI repo context as JSON.
     Context(ContextArgs),
-    /// Explain a package or task and its graph relationships.
+    /// Explain a package/task, or `explain cache <TASK>` for cache hit/miss details.
     Explain(ExplainArgs),
+    /// List built-in security analyzer task presets (no tool runs).
+    Analyzers(AnalyzersArgs),
     /// Write Forge.lock reproducibility metadata (no tasks are run).
     Lock(LockArgs),
     /// Verify Forge.lock against the current workspace state.
@@ -48,8 +54,12 @@ pub(crate) enum PolyForgeCommand {
     WorkerProfile(WorkerProfileArgs),
     /// Run planned tasks in order through the existing opt-in gVisor worker (Linux only, fail closed).
     Run(RunArgs),
-    /// Compute deterministic cache-key components for a task plan (no execution).
+    /// Compute deterministic cache-key components for a task plan (no execution; `cache stats` shows stats).
     Cache(CacheArgs),
+    /// Show local PolyForge cache entry metadata and size (no execution).
+    CacheStats(CacheStatsArgs),
+    /// Remove the local PolyForge cache directory only.
+    Clean(CleanArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -129,11 +139,25 @@ pub(crate) struct ContextArgs {
 
 #[derive(Debug, Args)]
 pub(crate) struct ExplainArgs {
-    /// Package id/name or task id/name (for example //crates/api:build).
+    /// Package/task target, or `cache` for `explain cache <TASK>`.
     target: String,
-    /// Repository/workspace directory to inspect.
-    #[arg(default_value = ".")]
-    path: PathBuf,
+    /// Workspace path for `explain <target> [PATH]`, or task id/name for `explain cache <TASK> [PATH]`.
+    second: Option<String>,
+    /// Workspace path for `explain cache <TASK> [PATH]`.
+    third: Option<PathBuf>,
+    /// Restrict a task name to one package (cache explain).
+    #[arg(long)]
+    package: Option<String>,
+    /// Validated worker profile JSON whose digest is part of the cache key (cache explain).
+    #[arg(long, value_name = "FILE")]
+    profile: Option<PathBuf>,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AnalyzersArgs {
     /// Print JSON.
     #[arg(long)]
     json: bool,
@@ -232,6 +256,9 @@ pub(crate) struct RunArgs {
     /// Dependency archive NAME=FILE (repeatable).
     #[arg(long = "dependency", value_name = "NAME=FILE")]
     dependencies: Vec<String>,
+    /// Ignore local cache entries and always execute through the worker.
+    #[arg(long)]
+    no_cache: bool,
     /// Print the run summary as JSON.
     #[arg(long)]
     json: bool,
@@ -239,7 +266,7 @@ pub(crate) struct RunArgs {
 
 #[derive(Debug, Args)]
 pub(crate) struct CacheArgs {
-    /// Task name to compute cache keys for.
+    /// Task name to compute cache keys for, or `stats` for local cache stats.
     task: String,
     /// Repository/workspace directory to inspect.
     #[arg(default_value = ".")]
@@ -247,6 +274,29 @@ pub(crate) struct CacheArgs {
     /// Restrict tasks to one package id or name.
     #[arg(long)]
     package: Option<String>,
+    /// Validated worker profile JSON whose digest is included in the cache key.
+    #[arg(long, value_name = "FILE")]
+    profile: Option<PathBuf>,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct CacheStatsArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct CleanArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
     /// Print JSON.
     #[arg(long)]
     json: bool,
@@ -287,12 +337,15 @@ pub(crate) fn run(args: PolyForgeArgs) -> Result<i32, CliError> {
         PolyForgeCommand::Affected(args) => run_affected(args),
         PolyForgeCommand::Context(args) => run_context(args),
         PolyForgeCommand::Explain(args) => run_explain(args),
+        PolyForgeCommand::Analyzers(args) => run_analyzers(args),
         PolyForgeCommand::Lock(args) => run_lock(args),
         PolyForgeCommand::VerifyLock(args) => run_verify_lock(args),
         PolyForgeCommand::Ci(args) => run_ci(args),
         PolyForgeCommand::WorkerProfile(args) => run_worker_profile(args),
         PolyForgeCommand::Run(args) => run_tasks(args),
         PolyForgeCommand::Cache(args) => run_cache(args),
+        PolyForgeCommand::CacheStats(args) => run_cache_stats(args),
+        PolyForgeCommand::Clean(args) => run_clean(args),
     }
 }
 
@@ -417,8 +470,96 @@ fn run_context(args: ContextArgs) -> Result<i32, CliError> {
     Ok(crate::EXIT_OK)
 }
 
+fn load_profile_digest(path: Option<&PathBuf>) -> Result<Option<String>, CliError> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let bytes = fs::read(path).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot read worker profile {}: {error}",
+            path.display()
+        ))
+    })?;
+    let validated = load_worker_profile(&bytes)
+        .map_err(|error| CliError::Usage(format!("invalid worker profile: {error}")))?;
+    Ok(Some(validated.digest))
+}
+
+fn print_cache_explain_text(document: &serde_json::Value) {
+    println!(
+        "cache {} for {}: {}",
+        document["status"].as_str().unwrap_or("?"),
+        document["task_id"].as_str().unwrap_or("?"),
+        document["reason"].as_str().unwrap_or("")
+    );
+    if let Some(key) = document["cache_key"].as_str() {
+        println!("  key: {key}");
+    }
+    if let Some(previous) = document["previous_cache_key"].as_str() {
+        println!("  previous key: {previous}");
+    }
+    for field in ["changed_components", "unchanged_components"] {
+        if let Some(items) = document[field].as_array() {
+            if !items.is_empty() {
+                let label = field.replace('_', " ");
+                println!("  {label}:");
+                for item in items {
+                    println!("    {}", item.as_str().unwrap_or("?"));
+                }
+            }
+        }
+    }
+    if let Some(items) = document["changed_inputs"].as_array() {
+        if !items.is_empty() {
+            println!("  changed inputs:");
+            for item in items {
+                println!(
+                    "    {} ({})",
+                    item["path"].as_str().unwrap_or("?"),
+                    item["kind"].as_str().unwrap_or("?")
+                );
+            }
+        }
+    }
+}
+
 fn run_explain(args: ExplainArgs) -> Result<i32, CliError> {
-    let workspace = load_workspace(&args.path).map_err(usage)?;
+    if args.target == "cache" {
+        let Some(task_spec) = args.second.as_deref() else {
+            return Err(CliError::Usage(
+                "usage: pcara polyforge explain cache <TASK> [PATH] [--package ID_OR_NAME] [--profile FILE] [--json]"
+                    .to_string(),
+            ));
+        };
+        let path = args.third.clone().unwrap_or_else(|| PathBuf::from("."));
+        let workspace = load_workspace(&path).map_err(usage)?;
+        let profile_digest = load_profile_digest(args.profile.as_ref())?;
+        let document = explain_cache_document(
+            &workspace,
+            task_spec,
+            args.package.as_deref(),
+            profile_digest.as_deref(),
+        )
+        .map_err(usage)?;
+        if args.json {
+            print_json(&document)?;
+        } else {
+            print_cache_explain_text(&document);
+        }
+        return Ok(crate::EXIT_OK);
+    }
+    if args.package.is_some() || args.profile.is_some() || args.third.is_some() {
+        return Err(CliError::Usage(
+            "--package, --profile and a third positional argument are only valid with `explain cache <TASK>`"
+                .to_string(),
+        ));
+    }
+    let path = args
+        .second
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let workspace = load_workspace(&path).map_err(usage)?;
     let document = explain_document(&workspace, &args.target).map_err(usage)?;
     if args.json {
         print_json(&document)?;
@@ -475,6 +616,38 @@ fn run_explain(args: ExplainArgs) -> Result<i32, CliError> {
                 }
             }
         }
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_analyzers(args: AnalyzersArgs) -> Result<i32, CliError> {
+    let presets = analyzer_presets();
+    if args.json {
+        print_json(&json!({
+            "schema_version": "polyforge.analyzers.v1",
+            "analyzers": presets,
+            "limitations": [
+                "Presets are passive task definitions; listing them runs no analyzer.",
+                "Generated profiles allow only the explicit argv and network none; vulnerability databases must be baked into the pinned toolchain image or supplied as verified dependency archives."
+            ],
+        }))?;
+    } else {
+        println!("built-in analyzer task presets:");
+        for preset in &presets {
+            println!(
+                "  {} [{}] task={} argv={} network={} cache={}",
+                preset.id,
+                preset.language,
+                preset.task_name,
+                preset.command(),
+                preset.network,
+                preset.cache
+            );
+            println!("    {}", preset.description);
+        }
+        println!(
+            "use `pcara polyforge plan audit`, `pcara polyforge worker-profile audit ...` and `pcara polyforge run audit ...` (Linux gVisor worker)"
+        );
     }
     Ok(crate::EXIT_OK)
 }
@@ -631,6 +804,53 @@ fn run_worker_profile(args: WorkerProfileArgs) -> Result<i32, CliError> {
     Ok(crate::EXIT_OK)
 }
 
+fn reset_command_output_dir(output: &Path) -> Result<(), CliError> {
+    if let Ok(metadata) = fs::symlink_metadata(output) {
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(CliError::Usage(format!(
+                "output path {} is not a regular directory",
+                output.display()
+            )));
+        }
+        fs::remove_dir_all(output).map_err(|error| {
+            CliError::Usage(format!(
+                "cannot clear output directory {}: {error}",
+                output.display()
+            ))
+        })?;
+    }
+    fs::create_dir_all(output).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot create output directory {}: {error}",
+            output.display()
+        ))
+    })
+}
+
+fn worker_cache_artifacts(
+    records: &[OutputRecord],
+    task: &Task,
+) -> Option<Vec<CacheOutputArtifact>> {
+    let mut artifacts = Vec::new();
+    for declared in &task.outputs {
+        let record = records.iter().find(|record| &record.path == declared)?;
+        if record.state != "collected" {
+            return None;
+        }
+        let bytes = record.bytes?;
+        let sha256 = record.sha256.as_deref()?;
+        if sha256.len() != 64 || !sha256.chars().all(|ch| ch.is_ascii_hexdigit()) {
+            return None;
+        }
+        artifacts.push(CacheOutputArtifact {
+            path: declared.clone(),
+            sha256: format!("sha256:{sha256}"),
+            bytes,
+        });
+    }
+    Some(artifacts)
+}
+
 fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
     let workspace = load_workspace(&args.path).map_err(usage)?;
     let profile_bytes = fs::read(&args.profile).map_err(|error| {
@@ -659,6 +879,16 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         }
     }
     let plan = plan_document(&workspace, &args.task, args.package.as_deref()).map_err(usage)?;
+    if plan["diagnostics"].as_array().is_some_and(|diagnostics| {
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic["severity"] == "error")
+    }) {
+        return Err(CliError::Usage(format!(
+            "plan for '{}' has error diagnostics; refusing to execute it",
+            args.task
+        )));
+    }
     let nodes = plan["nodes"].as_array().cloned().unwrap_or_default();
     if nodes.is_empty() {
         return Err(CliError::Usage(format!(
@@ -666,15 +896,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             args.task
         )));
     }
-    fs::create_dir_all(&args.output).map_err(|error| {
-        CliError::Usage(format!(
-            "cannot create output directory {}: {error}",
-            args.output.display()
-        ))
-    })?;
-    let runsc = args.runsc.clone().unwrap_or_else(|| PathBuf::from("runsc"));
-    let mut results = Vec::new();
-    let mut succeeded = true;
+    let mut planned = Vec::new();
     for node in &nodes {
         let task_id = node["task_id"].as_str().unwrap_or("?");
         let command_id = worker_command_id(task_id);
@@ -689,7 +911,108 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
                 args.task
             )));
         }
-        let output = args.output.join(&command_id);
+        let Some(task) = workspace.tasks.iter().find(|task| task.id == task_id) else {
+            return Err(CliError::Usage(format!(
+                "plan references unknown task '{task_id}'"
+            )));
+        };
+        planned.push((task, command_id));
+    }
+    let cache_enabled = !args.no_cache && workspace.config.cache.enabled.unwrap_or(true);
+    if cache_enabled {
+        let _ = cache_directory(&workspace).map_err(usage)?;
+    }
+    fs::create_dir_all(&args.output).map_err(|error| {
+        CliError::Usage(format!(
+            "cannot create output directory {}: {error}",
+            args.output.display()
+        ))
+    })?;
+    let runsc = args.runsc.clone().unwrap_or_else(|| PathBuf::from("runsc"));
+    let mut results = Vec::new();
+    let mut succeeded = true;
+    for (task, command_id) in &planned {
+        let output = args.output.join(command_id);
+        let cache_material = if cache_enabled && task.cache && !task.outputs.is_empty() {
+            Some(cache_key_material(&workspace, task, Some(&validated.digest)).map_err(usage)?)
+        } else {
+            None
+        };
+        let mut cache_info = if !cache_enabled {
+            json!({
+                "state": "disabled",
+                "reason": if args.no_cache {
+                    "--no-cache was passed"
+                } else {
+                    "[cache] enabled = false in Forge.toml"
+                }
+            })
+        } else if !task.cache {
+            json!({"state": "uncacheable", "reason": "task.cache is false"})
+        } else if task.outputs.is_empty() {
+            json!({
+                "state": "uncacheable",
+                "reason": "task declares no outputs; cache restore requires explicit outputs"
+            })
+        } else {
+            json!({"state": "pending"})
+        };
+        if let Some(material) = &cache_material {
+            match cache_lookup(
+                &workspace,
+                &task.id,
+                &material.cache_key,
+                Some(&validated.digest),
+            )
+            .map_err(usage)?
+            {
+                CacheLookup::Hit(entry) => {
+                    reset_command_output_dir(&output)?;
+                    restore_cache_entry(&workspace, &entry, &output.join("outputs"))
+                        .map_err(usage)?;
+                    let outputs_value = json!(&entry.outputs);
+                    let hit_evidence = json!({
+                        "schema_version": "polyforge.cache-hit.v1",
+                        "task_id": task.id,
+                        "cache_key": material.cache_key,
+                        "profile_digest": validated.digest,
+                        "outputs": outputs_value,
+                    });
+                    let hit_path = output.join("cache-hit.json");
+                    fs::write(&hit_path, serde_json::to_vec_pretty(&hit_evidence)?).map_err(
+                        |error| {
+                            CliError::Usage(format!("cannot write {}: {error}", hit_path.display()))
+                        },
+                    )?;
+                    results.push(json!({
+                        "task_id": task.id,
+                        "command_id": command_id,
+                        "output": output.display().to_string(),
+                        "status": "cache-hit",
+                        "exit_code": 0,
+                        "cache": {
+                            "state": "hit",
+                            "key": material.cache_key,
+                            "profile_digest": validated.digest,
+                            "outputs": outputs_value,
+                        },
+                        "restored_outputs": outputs_value,
+                    }));
+                    continue;
+                }
+                CacheLookup::Miss => {
+                    cache_info = json!({"state": "miss", "key": material.cache_key});
+                }
+                CacheLookup::Corrupt(reason) => {
+                    cache_info = json!({
+                        "state": "corrupt",
+                        "key": material.cache_key,
+                        "reason": reason,
+                    });
+                }
+            }
+        }
+        reset_command_output_dir(&output)?;
         let request = WorkerRunRequest {
             profile: validated.clone(),
             command_id: command_id.clone(),
@@ -708,14 +1031,53 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             WorkerRunStatus::TimedOut => "timed-out",
         };
         let result_value = serde_json::to_value(&result)?;
-        results.push(json!({
-            "task_id": task_id,
+        let mut run_entry = json!({
+            "task_id": task.id,
             "command_id": command_id,
             "output": output.display().to_string(),
             "status": status,
             "exit_code": result.exit_code,
+            "cache": cache_info,
             "worker_result": result_value,
-        }));
+        });
+        if result.status == WorkerRunStatus::Succeeded {
+            if let Some(material) = &cache_material {
+                match worker_cache_artifacts(&result.outputs, task) {
+                    Some(artifacts) => match store_cache_entry(
+                        &workspace,
+                        task,
+                        material,
+                        Some(&validated.digest),
+                        &output.join("outputs"),
+                        &artifacts,
+                    ) {
+                        Ok(entry) => {
+                            run_entry["cache"] = json!({
+                                "state": "stored",
+                                "key": material.cache_key,
+                                "profile_digest": validated.digest,
+                                "outputs": &entry.outputs,
+                            });
+                        }
+                        Err(error) => {
+                            run_entry["cache"] = json!({
+                                "state": "miss-not-stored",
+                                "key": material.cache_key,
+                                "reason": error.to_string(),
+                            });
+                        }
+                    },
+                    None => {
+                        run_entry["cache"] = json!({
+                            "state": "miss-not-stored",
+                            "key": material.cache_key,
+                            "reason": "one or more declared outputs were missing, too-large or refused by the worker",
+                        });
+                    }
+                }
+            }
+        }
+        results.push(run_entry);
         if result.status != WorkerRunStatus::Succeeded {
             succeeded = false;
             break;
@@ -727,11 +1089,17 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         "task": args.task,
         "package_filter": args.package,
         "status": if succeeded { "succeeded" } else { "failed" },
+        "cache": {
+            "enabled": cache_enabled,
+            "mode": "local",
+            "path": workspace.config.cache.path.clone().unwrap_or_else(|| ".polyforge/cache".to_string()),
+        },
         "runs": results,
         "limitations": [
             "Tasks run only through the opt-in ADR-0027/ADR-0031 gVisor worker; no host fallback exists.",
             "PolyForge stops at the first failed, killed or timed-out task; worker outputs are recorded in per-task directories.",
-            "Cache restore and remote cache are not enabled; cache keys are metadata only."
+            "Local cache hits skip execution and restore only declared output blobs after size/sha256 verification; cache population requires explicit task outputs and all declared outputs collected by the worker.",
+            "Remote cache is not enabled."
         ],
     });
     let summary_path = args.output.join("run.json");
@@ -749,9 +1117,10 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         );
         for run in &results {
             println!(
-                "  {} -> {}",
+                "  {} -> {} (cache={})",
                 run["task_id"].as_str().unwrap_or("?"),
-                run["status"].as_str().unwrap_or("?")
+                run["status"].as_str().unwrap_or("?"),
+                run["cache"]["state"].as_str().unwrap_or("?")
             );
         }
         println!("  summary: {}", summary_path.display());
@@ -764,9 +1133,26 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
 }
 
 fn run_cache(args: CacheArgs) -> Result<i32, CliError> {
+    if args.task == "stats" {
+        if args.package.is_some() || args.profile.is_some() {
+            return Err(CliError::Usage(
+                "`cache stats` does not accept --package or --profile".to_string(),
+            ));
+        }
+        return run_cache_stats(CacheStatsArgs {
+            path: args.path,
+            json: args.json,
+        });
+    }
     let workspace = load_workspace(&args.path).map_err(usage)?;
-    let document =
-        cache_key_document(&workspace, &args.task, args.package.as_deref()).map_err(usage)?;
+    let profile_digest = load_profile_digest(args.profile.as_ref())?;
+    let document = cache_key_document_with_profile(
+        &workspace,
+        &args.task,
+        args.package.as_deref(),
+        profile_digest.as_deref(),
+    )
+    .map_err(usage)?;
     if args.json {
         print_json(&document)?;
     } else if let Some(entries) = document["entries"].as_array() {
@@ -783,6 +1169,60 @@ fn run_cache(args: CacheArgs) -> Result<i32, CliError> {
                 entry["cache_key"].as_str().unwrap_or("?")
             );
         }
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_cache_stats(args: CacheStatsArgs) -> Result<i32, CliError> {
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let document = cache_stats(&workspace).map_err(usage)?;
+    if args.json {
+        print_json(&document)?;
+    } else {
+        println!(
+            "polyforge cache: workspace={} entries={} bytes={} enabled={} mode={} path={}",
+            document["workspace"].as_str().unwrap_or("?"),
+            document["entry_count"].as_u64().unwrap_or(0),
+            document["total_bytes"].as_u64().unwrap_or(0),
+            document["cache_enabled"].as_bool().unwrap_or(true),
+            document["cache_mode"].as_str().unwrap_or("local"),
+            document["cache_path"]
+                .as_str()
+                .unwrap_or(".polyforge/cache")
+        );
+        if let Some(entries) = document["entries"].as_array() {
+            for entry in entries {
+                println!(
+                    "  {} -> {}",
+                    entry["task_id"].as_str().unwrap_or("?"),
+                    entry["cache_key"].as_str().unwrap_or("?")
+                );
+            }
+        }
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_clean(args: CleanArgs) -> Result<i32, CliError> {
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let document = cache_clean(&workspace).map_err(usage)?;
+    if args.json {
+        print_json(&document)?;
+    } else if document["removed"].as_bool().unwrap_or(false) {
+        println!(
+            "removed local cache {} ({} bytes)",
+            document["cache_path"]
+                .as_str()
+                .unwrap_or(".polyforge/cache"),
+            document["freed_bytes"].as_u64().unwrap_or(0)
+        );
+    } else {
+        println!(
+            "local cache {} was already absent",
+            document["cache_path"]
+                .as_str()
+                .unwrap_or(".polyforge/cache")
+        );
     }
     Ok(crate::EXIT_OK)
 }

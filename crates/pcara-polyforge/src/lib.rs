@@ -1,14 +1,17 @@
-//! Optional PolyForge module for PCARA (first passive vertical slice).
+//! Optional PolyForge module for PCARA: workspace discovery, package/task
+//! graphs, planning, affected packages, context, lockfiles, worker-profile
+//! generation, local cache metadata/restore helpers and analyzer presets.
 //!
-//! Passive workspace discovery, package/task graphs, task planning, affected
-//! packages, context and lockfile verification for polyglot repositories.
-//! Nothing here executes repository code, package managers, compilers or task
-//! commands; task execution and output caching remain behind the future
-//! opt-in worker policy (ADR-0027/ADR-0031).
+//! Discovery, planning, cache lookup/restore and analyzer presets execute no
+//! repository code. Task execution happens only in the CLI through the
+//! existing opt-in Linux gVisor worker (ADR-0027/ADR-0031); this crate never
+//! starts a process.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
@@ -77,6 +80,15 @@ pub struct ForgeConfig {
     pub tasks: BTreeMap<String, TaskConfig>,
     pub dependencies: BTreeMap<String, Vec<String>>,
     pub package: Option<PackageConfig>,
+    pub cache: CacheConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CacheConfig {
+    pub enabled: Option<bool>,
+    pub path: Option<String>,
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -215,11 +227,12 @@ pub struct LoadedWorkspace {
 
 pub fn polyforge_limitations() -> Vec<String> {
     vec![
-        "Passive analysis only: no task command, package manager, compiler, test or repository code is executed.".to_string(),
-        "Task execution, output caching/restore and CI runs are not enabled in this slice; any future execution must route through the opt-in ADR-0027 gVisor worker policy (ADR-0031).".to_string(),
+        "Discovery, planning, affected analysis, context, lockfiles, cache keys, cache lookup/restore and analyzer presets execute no task command, package manager, compiler, test or repository code.".to_string(),
+        "Task execution happens only through the opt-in ADR-0027/ADR-0031 Linux gVisor worker using a validated worker profile; there is no host or shell fallback.".to_string(),
+        "The local cache stores/restores declared worker scratch outputs and skips matching cached tasks; remote cache is not enabled.".to_string(),
         "Package dependencies are read from static manifests and manual Forge.toml declarations; dynamic resolution, build scripts, features and registry metadata are not evaluated.".to_string(),
         "Only workspace-local dependency edges are emitted; external/system dependencies are not listed.".to_string(),
-        "Toolchain versions reflect Forge.toml and static rust-toolchain files; no compiler or package manager is invoked.".to_string(),
+        "Toolchain versions reflect Forge.toml and static rust-toolchain files; no compiler or package manager is invoked for metadata.".to_string(),
     ]
 }
 
@@ -893,10 +906,97 @@ struct DefaultTask {
     depends_on: Vec<String>,
     cache: bool,
     inputs: Vec<&'static str>,
+    outputs: Vec<&'static str>,
+    sandbox: bool,
+    network: &'static str,
 }
 
 fn argv(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_string()).collect()
+}
+
+/// Built-in security analyzer wrappers. They are ordinary explicit-argv tasks
+/// (`argv` is required for worker execution); no tool is invoked by planning,
+/// profile generation or cache commands. Since the worker network is `none`,
+/// the analyzer and its vulnerability database must be baked into the pinned
+/// toolchain image or supplied as a verified dependency archive.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AnalyzerPreset {
+    pub id: &'static str,
+    pub language: &'static str,
+    pub task_name: &'static str,
+    pub description: &'static str,
+    pub argv: Vec<&'static str>,
+    pub network: &'static str,
+    pub cache: bool,
+}
+
+impl AnalyzerPreset {
+    pub fn command(&self) -> String {
+        self.argv.join(" ")
+    }
+}
+
+pub fn analyzer_presets() -> Vec<AnalyzerPreset> {
+    vec![
+        AnalyzerPreset {
+            id: "rust-cargo-audit",
+            language: "rust",
+            task_name: "audit",
+            description: "Rust dependency vulnerability audit (cargo-audit)",
+            argv: vec!["cargo", "audit"],
+            network: "none",
+            cache: false,
+        },
+        AnalyzerPreset {
+            id: "node-npm-audit",
+            language: "node",
+            task_name: "audit",
+            description: "Node dependency vulnerability audit (npm audit)",
+            argv: vec!["npm", "audit", "--json"],
+            network: "none",
+            cache: false,
+        },
+        AnalyzerPreset {
+            id: "python-pip-audit",
+            language: "python",
+            task_name: "audit",
+            description: "Python dependency vulnerability audit (pip-audit)",
+            argv: vec!["pip-audit"],
+            network: "none",
+            cache: false,
+        },
+        AnalyzerPreset {
+            id: "go-govulncheck",
+            language: "go",
+            task_name: "audit",
+            description: "Go vulnerability audit (govulncheck)",
+            argv: vec!["govulncheck", "./..."],
+            network: "none",
+            cache: false,
+        },
+    ]
+}
+
+fn default_task(
+    description: &'static str,
+    command: impl Into<String>,
+    argv: Vec<String>,
+    depends_on: Vec<String>,
+    cache: bool,
+    inputs: Vec<&'static str>,
+) -> DefaultTask {
+    DefaultTask {
+        description,
+        command: command.into(),
+        argv,
+        depends_on,
+        cache,
+        inputs,
+        outputs: Vec::new(),
+        sandbox: false,
+        network: "allowed",
+    }
 }
 
 fn default_tasks_for(
@@ -908,63 +1008,63 @@ fn default_tasks_for(
         "rust" => {
             tasks.insert(
                 "build".to_string(),
-                DefaultTask {
-                    description: "Build the Rust package",
-                    command: format!("cargo build -p {}", package.name),
-                    argv: vec![
+                default_task(
+                    "Build the Rust package",
+                    format!("cargo build -p {}", package.name),
+                    vec![
                         "cargo".to_string(),
                         "build".to_string(),
                         "-p".to_string(),
                         package.name.clone(),
                     ],
-                    depends_on: vec!["^build".to_string()],
-                    cache: true,
-                    inputs: vec!["src/**", "Cargo.toml"],
-                },
+                    vec!["^build".to_string()],
+                    true,
+                    vec!["src/**", "Cargo.toml"],
+                ),
             );
             tasks.insert(
                 "test".to_string(),
-                DefaultTask {
-                    description: "Run cargo tests for the Rust package",
-                    command: format!("cargo test -p {}", package.name),
-                    argv: vec![
+                default_task(
+                    "Run cargo tests for the Rust package",
+                    format!("cargo test -p {}", package.name),
+                    vec![
                         "cargo".to_string(),
                         "test".to_string(),
                         "-p".to_string(),
                         package.name.clone(),
                     ],
-                    depends_on: vec!["build".to_string()],
-                    cache: true,
-                    inputs: vec!["src/**", "tests/**", "Cargo.toml"],
-                },
+                    vec!["build".to_string()],
+                    true,
+                    vec!["src/**", "tests/**", "Cargo.toml"],
+                ),
             );
             tasks.insert(
                 "lint".to_string(),
-                DefaultTask {
-                    description: "Run clippy for the Rust package",
-                    command: format!("cargo clippy -p {} --all-targets", package.name),
-                    argv: vec![
+                default_task(
+                    "Run clippy for the Rust package",
+                    format!("cargo clippy -p {} --all-targets", package.name),
+                    vec![
                         "cargo".to_string(),
                         "clippy".to_string(),
                         "-p".to_string(),
                         package.name.clone(),
                         "--all-targets".to_string(),
                     ],
-                    depends_on: vec!["build".to_string()],
-                    cache: true,
-                    inputs: vec!["src/**", "Cargo.toml"],
-                },
+                    vec!["build".to_string()],
+                    true,
+                    vec!["src/**", "Cargo.toml"],
+                ),
             );
             tasks.insert(
                 "fmt".to_string(),
-                DefaultTask {
-                    description: "Check Rust formatting",
-                    command: "cargo fmt --check".to_string(),
-                    argv: argv(&["cargo", "fmt", "--check"]),
-                    depends_on: Vec::new(),
-                    cache: false,
-                    inputs: vec!["src/**", "Cargo.toml"],
-                },
+                default_task(
+                    "Check Rust formatting",
+                    "cargo fmt --check",
+                    argv(&["cargo", "fmt", "--check"]),
+                    Vec::new(),
+                    false,
+                    vec!["src/**", "Cargo.toml"],
+                ),
             );
         }
         "node" => {
@@ -981,14 +1081,14 @@ fn default_tasks_for(
                 if scripts.contains(name) {
                     tasks.insert(
                         name.to_string(),
-                        DefaultTask {
+                        default_task(
                             description,
-                            command: format!("npm run {name}"),
-                            argv: vec!["npm".to_string(), "run".to_string(), name.to_string()],
-                            depends_on: depends_on.into_iter().map(str::to_string).collect(),
+                            format!("npm run {name}"),
+                            vec!["npm".to_string(), "run".to_string(), name.to_string()],
+                            depends_on.into_iter().map(str::to_string).collect(),
                             cache,
-                            inputs: vec!["src/**", "package.json"],
-                        },
+                            vec!["src/**", "package.json"],
+                        ),
                     );
                 }
             }
@@ -1016,57 +1116,79 @@ fn default_tasks_for(
             ] {
                 tasks.insert(
                     name.to_string(),
-                    DefaultTask {
+                    default_task(
                         description,
-                        command: command.to_string(),
-                        argv: argv(&command_argv),
-                        depends_on: Vec::new(),
-                        cache: true,
-                        inputs: vec!["**/*.py", "pyproject.toml"],
-                    },
+                        command,
+                        argv(&command_argv),
+                        Vec::new(),
+                        true,
+                        vec!["**/*.py", "pyproject.toml"],
+                    ),
                 );
             }
         }
         "go" => {
             tasks.insert(
                 "build".to_string(),
-                DefaultTask {
-                    description: "Build the Go module",
-                    command: "go build ./...".to_string(),
-                    argv: argv(&["go", "build", "./..."]),
-                    depends_on: vec!["^build".to_string()],
-                    cache: true,
-                    inputs: vec!["**/*.go", "go.mod", "go.sum"],
-                },
+                default_task(
+                    "Build the Go module",
+                    "go build ./...",
+                    argv(&["go", "build", "./..."]),
+                    vec!["^build".to_string()],
+                    true,
+                    vec!["**/*.go", "go.mod", "go.sum"],
+                ),
             );
             tasks.insert(
                 "test".to_string(),
-                DefaultTask {
-                    description: "Run Go tests",
-                    command: "go test ./...".to_string(),
-                    argv: argv(&["go", "test", "./..."]),
-                    depends_on: vec!["build".to_string()],
-                    cache: true,
-                    inputs: vec!["**/*.go", "go.mod", "go.sum"],
-                },
+                default_task(
+                    "Run Go tests",
+                    "go test ./...",
+                    argv(&["go", "test", "./..."]),
+                    vec!["build".to_string()],
+                    true,
+                    vec!["**/*.go", "go.mod", "go.sum"],
+                ),
             );
             tasks.insert(
                 "lint".to_string(),
-                DefaultTask {
-                    description: "Run go vet",
-                    command: "go vet ./...".to_string(),
-                    argv: argv(&["go", "vet", "./..."]),
-                    depends_on: vec!["build".to_string()],
-                    cache: true,
-                    inputs: vec!["**/*.go", "go.mod", "go.sum"],
-                },
+                default_task(
+                    "Run go vet",
+                    "go vet ./...",
+                    argv(&["go", "vet", "./..."]),
+                    vec!["build".to_string()],
+                    true,
+                    vec!["**/*.go", "go.mod", "go.sum"],
+                ),
             );
         }
         _ => {}
     }
+    for preset in analyzer_presets()
+        .into_iter()
+        .filter(|preset| preset.language == package.kind)
+    {
+        tasks.insert(
+            preset.task_name.to_string(),
+            DefaultTask {
+                description: preset.description,
+                command: preset.command(),
+                argv: preset
+                    .argv
+                    .iter()
+                    .map(|value| (*value).to_string())
+                    .collect(),
+                depends_on: Vec::new(),
+                cache: preset.cache,
+                inputs: Vec::new(),
+                outputs: Vec::new(),
+                sandbox: true,
+                network: preset.network,
+            },
+        );
+    }
     tasks
 }
-
 fn build_tasks(
     package: &Package,
     scripts: &BTreeSet<String>,
@@ -1080,14 +1202,31 @@ fn build_tasks(
     for name in names {
         let base = defaults.remove(&name);
         let configured = config.tasks.get(&name);
-        let task_argv = configured
+        let configured_argv = configured
             .map(|task| task.argv.clone())
-            .filter(|argv| !argv.is_empty())
-            .or_else(|| base.as_ref().map(|task| task.argv.clone()))
-            .unwrap_or_default();
-        let command = configured
-            .and_then(|task| task.cmd.clone())
-            .or_else(|| base.as_ref().map(|task| task.command.clone()))
+            .filter(|argv| !argv.is_empty());
+        let has_configured_argv = configured_argv.is_some();
+        let configured_cmd = configured.and_then(|task| task.cmd.clone());
+        let task_argv = if let Some(argv) = configured_argv {
+            argv
+        } else if configured_cmd.is_some() {
+            // A configured shell-style override must not inherit a built-in
+            // argv: the two would describe different commands, and worker
+            // execution refuses shell-only tasks instead of guessing.
+            Vec::new()
+        } else {
+            base.as_ref()
+                .map(|task| task.argv.clone())
+                .unwrap_or_default()
+        };
+        let command = configured_cmd
+            .or_else(|| {
+                if !has_configured_argv {
+                    base.as_ref().map(|task| task.command.clone())
+                } else {
+                    None
+                }
+            })
             .or_else(|| (!task_argv.is_empty()).then(|| task_argv.join(" ")));
         let Some(command) = command else {
             diagnostics.push(diagnostic(
@@ -1130,13 +1269,26 @@ fn build_tasks(
         };
         let outputs = configured
             .map(|task| task.outputs.clone())
-            .unwrap_or_default();
+            .unwrap_or_else(|| {
+                base.as_ref()
+                    .map(|task| {
+                        task.outputs
+                            .iter()
+                            .map(|output| (*output).to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
         let env_passthrough = configured
             .map(|task| task.env_passthrough.clone())
             .unwrap_or_default();
-        let sandbox = configured.and_then(|task| task.sandbox).unwrap_or(false);
+        let sandbox = configured
+            .and_then(|task| task.sandbox)
+            .or_else(|| base.as_ref().map(|task| task.sandbox))
+            .unwrap_or(false);
         let network = configured
             .and_then(|task| task.network.clone())
+            .or_else(|| base.as_ref().map(|task| task.network.to_string()))
             .unwrap_or_else(|| "allowed".to_string());
         tasks.push(Task {
             id: format!("//{}:{name}", package.id),
@@ -1193,6 +1345,7 @@ pub fn load_workspace(root: &Path) -> Result<LoadedWorkspace, PolyForgeError> {
         )));
     }
     let (config, config_path) = load_config(&canonical_root)?;
+    validate_cache_config(&config.cache)?;
     let workspace_name = config
         .workspace
         .name
@@ -2416,6 +2569,28 @@ pub fn build_worker_profile_document(
             })
         })
         .collect();
+    let mut outputs: BTreeMap<String, Value> = BTreeMap::new();
+    for task in &tasks {
+        for output in &task.outputs {
+            if !valid_output_path(output) {
+                return Err(PolyForgeError::Workspace(format!(
+                    "task '{}' output '{}' is not a plain relative path allowed by the worker profile",
+                    task.id, output
+                )));
+            }
+            outputs.insert(
+                output.clone(),
+                json!({"path": output, "max_bytes": 67_108_864u64}),
+            );
+        }
+    }
+    if outputs.len() > 64 {
+        return Err(PolyForgeError::Workspace(format!(
+            "plan declares {} outputs; a worker profile accepts at most 64",
+            outputs.len()
+        )));
+    }
+    let outputs: Vec<Value> = outputs.into_values().collect();
     let mut env = spec.env.clone();
     if env.is_empty() {
         env.insert(
@@ -2455,7 +2630,7 @@ pub fn build_worker_profile_document(
         "inputs": {"repository_mount": "/work/repo", "dependencies": []},
         "scratch": {"mount": "/work/scratch", "size_mb": 3072},
         "commands": commands,
-        "outputs": [],
+        "outputs": outputs,
         "limits": {
             "cpus": 4,
             "memory_mb": 4096,
@@ -2469,13 +2644,202 @@ pub fn build_worker_profile_document(
     }))
 }
 
+pub const CACHE_ENTRY_VERSION: &str = "polyforge.cache-entry.v1";
+pub const CACHE_STATS_VERSION: &str = "polyforge.cache-stats.v1";
+pub const CACHE_EXPLAIN_VERSION: &str = "polyforge.cache-explain.v1";
+pub const CACHE_CLEAN_VERSION: &str = "polyforge.cache-clean.v1";
+static CACHE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CacheInput {
+    pub path: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CacheOutputArtifact {
+    pub path: String,
+    /// `sha256:<hex>` digest of the cached output file.
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CacheEntry {
+    pub schema_version: String,
+    pub workspace: String,
+    pub task_id: String,
+    pub cache_key: String,
+    pub profile_digest: Option<String>,
+    #[serde(default)]
+    pub components: Value,
+    #[serde(default)]
+    pub inputs: Vec<CacheInput>,
+    pub outputs: Vec<CacheOutputArtifact>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CacheLookup {
+    Hit(CacheEntry),
+    Miss,
+    Corrupt(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheKeyMaterial {
+    pub task_id: String,
+    pub cache_key: String,
+    pub components: Value,
+    pub inputs: Vec<CacheInput>,
+}
+
+fn validate_cache_config(cache: &CacheConfig) -> Result<(), PolyForgeError> {
+    if let Some(mode) = &cache.mode {
+        if mode != "local" {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "unsupported cache.mode '{mode}'; only 'local' is supported"
+            )));
+        }
+    }
+    let configured = cache.path.as_deref().unwrap_or(".polyforge/cache");
+    if configured.trim().is_empty() || configured.contains('\\') {
+        return Err(PolyForgeError::InvalidConfig(format!(
+            "cache.path '{configured}' must be a relative '/' -separated path inside the workspace"
+        )));
+    }
+    let path = Path::new(configured);
+    let mut has_normal = false;
+    for component in path.components() {
+        match component {
+            Component::Normal(_) => has_normal = true,
+            Component::CurDir => {}
+            _ => {
+                return Err(PolyForgeError::InvalidConfig(format!(
+                    "cache.path '{configured}' must stay inside the workspace"
+                )))
+            }
+        }
+    }
+    if !has_normal {
+        return Err(PolyForgeError::InvalidConfig(
+            "cache.path must name a subdirectory of the workspace".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Local PolyForge cache directory (relative to workspace root; absolute,
+/// parent-escaping or symlinked cache roots are refused by callers that use it).
+pub fn cache_directory(workspace: &LoadedWorkspace) -> Result<PathBuf, PolyForgeError> {
+    validate_cache_config(&workspace.config.cache)?;
+    let configured = workspace
+        .config
+        .cache
+        .path
+        .as_deref()
+        .unwrap_or(".polyforge/cache");
+    let mut current = workspace.root.clone();
+    for component in configured.split('/') {
+        if component == "." || component.is_empty() {
+            continue;
+        }
+        current.push(component);
+        if let Ok(metadata) = fs::symlink_metadata(&current) {
+            if metadata.file_type().is_symlink() {
+                return Err(PolyForgeError::Workspace(format!(
+                    "cache path contains a symlink at {}",
+                    current.display()
+                )));
+            }
+        }
+    }
+    Ok(current)
+}
+
+fn valid_output_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 512
+        && path.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+        })
+}
+
+fn normalize_sha256(value: &str) -> Option<String> {
+    let hex = value.strip_prefix("sha256:").unwrap_or(value);
+    if hex.len() == 64 && hex.chars().all(|ch| matches!(ch, '0'..='9' | 'a'..='f')) {
+        Some(format!("sha256:{hex}"))
+    } else {
+        None
+    }
+}
+
+fn safe_output_path(base: &Path, relative: &str) -> Result<PathBuf, String> {
+    if !valid_output_path(relative) {
+        return Err(format!("invalid relative output path '{relative}'"));
+    }
+    if let Ok(meta) = fs::symlink_metadata(base) {
+        if meta.file_type().is_symlink() {
+            return Err(format!("output base '{}' is a symlink", base.display()));
+        }
+    }
+    let mut current = base.to_path_buf();
+    for component in relative.split('/') {
+        current.push(component);
+        if let Ok(meta) = fs::symlink_metadata(&current) {
+            if meta.file_type().is_symlink() {
+                return Err(format!("output '{relative}' traverses a symlink"));
+            }
+        }
+    }
+    Ok(current)
+}
+
+fn unique_sibling(parent: &Path, prefix: &str) -> Result<PathBuf, PolyForgeError> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    for _ in 0..128 {
+        let counter = CACHE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!("{prefix}-{}-{nanos}-{counter}", std::process::id()));
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(PolyForgeError::Workspace(format!(
+        "could not allocate a temporary path under {}",
+        parent.display()
+    )))
+}
+
+fn unique_temp_dir(parent: &Path, prefix: &str) -> Result<PathBuf, PolyForgeError> {
+    fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
+    for _ in 0..128 {
+        let candidate = unique_sibling(parent, prefix)?;
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(io_error(&candidate, error)),
+        }
+    }
+    Err(PolyForgeError::Workspace(format!(
+        "could not create a temporary directory under {}",
+        parent.display()
+    )))
+}
+
 fn hash_task_inputs(
     workspace: &LoadedWorkspace,
     package: &Package,
     task: &Task,
-) -> Result<(String, u64), PolyForgeError> {
+) -> Result<(String, Vec<CacheInput>), PolyForgeError> {
     if task.inputs.is_empty() {
-        return Ok((sha256_digest(b"[]"), 0));
+        return Ok((sha256_digest(b"[]"), Vec::new()));
     }
     let mut excluded: BTreeSet<String> = DEFAULT_EXCLUDED_DIRS
         .iter()
@@ -2534,12 +2898,58 @@ fn hash_task_inputs(
             continue;
         }
         let bytes = fs::read(entry.path()).map_err(|error| io_error(entry.path(), error))?;
-        inputs.push(json!({"path": local, "sha256": sha256_digest(&bytes)}));
+        inputs.push(CacheInput {
+            path: local.to_string(),
+            sha256: sha256_digest(&bytes),
+        });
     }
-    inputs.sort_by(|left, right| left["path"].as_str().cmp(&right["path"].as_str()));
-    let count = inputs.len() as u64;
-    let value = Value::Array(inputs);
-    Ok((sha256_digest(value.to_string().as_bytes()), count))
+    inputs.sort_by(|left, right| left.path.cmp(&right.path));
+    let value = serde_json::to_value(&inputs)
+        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+    Ok((sha256_digest(value.to_string().as_bytes()), inputs))
+}
+
+/// Compute the canonical components and cache key for one task. When a
+/// validated worker profile digest is supplied it becomes part of the key, so
+/// image/toolchain/profile changes invalidate local cache entries.
+pub fn cache_key_material(
+    workspace: &LoadedWorkspace,
+    task: &Task,
+    profile_digest: Option<&str>,
+) -> Result<CacheKeyMaterial, PolyForgeError> {
+    let package = workspace
+        .packages
+        .iter()
+        .find(|package| package.id == task.package_id)
+        .ok_or_else(|| PolyForgeError::NotFound(format!("package '{}'", task.package_id)))?;
+    let lock = build_lockfile(workspace);
+    let tools_value = serde_json::to_value(&workspace.tools)
+        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+    let lockfiles_value = serde_json::to_value(&workspace.lockfiles)
+        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+    let (input_hash, inputs) = hash_task_inputs(workspace, package, task)?;
+    let definition_hash = task_definition_hash(task);
+    let mut components = json!({
+        "task_definition": definition_hash,
+        "inputs": input_hash,
+        "input_file_count": inputs.len(),
+        "config": workspace.config_sha256,
+        "tools": tools_value,
+        "lockfiles": lockfiles_value,
+        "workspace_graph": lock.workspace_graph_hash,
+    });
+    if let Some(digest) = profile_digest {
+        if let Some(object) = components.as_object_mut() {
+            object.insert("profile_digest".to_string(), json!(digest));
+        }
+    }
+    let cache_key = sha256_digest(components.to_string().as_bytes());
+    Ok(CacheKeyMaterial {
+        task_id: task.id.clone(),
+        cache_key,
+        components,
+        inputs,
+    })
 }
 
 /// Compute deterministic cache-key components for every task in a plan. No
@@ -2549,15 +2959,21 @@ pub fn cache_key_document(
     task_name: &str,
     package_filter: Option<&str>,
 ) -> Result<Value, PolyForgeError> {
+    cache_key_document_with_profile(workspace, task_name, package_filter, None)
+}
+
+/// Same as [`cache_key_document`] with an optional validated worker profile
+/// digest, matching the key used by `pcara polyforge run`.
+pub fn cache_key_document_with_profile(
+    workspace: &LoadedWorkspace,
+    task_name: &str,
+    package_filter: Option<&str>,
+    profile_digest: Option<&str>,
+) -> Result<Value, PolyForgeError> {
     let plan = plan_document(workspace, task_name, package_filter)?;
-    let lock = build_lockfile(workspace);
     let nodes = plan["nodes"]
         .as_array()
         .ok_or_else(|| PolyForgeError::Workspace("plan has no nodes".to_string()))?;
-    let tools_value = serde_json::to_value(&workspace.tools)
-        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
-    let lockfiles_value = serde_json::to_value(&workspace.lockfiles)
-        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
     let mut entries = Vec::new();
     for node in nodes {
         let Some(task_id) = node["task_id"].as_str() else {
@@ -2566,29 +2982,11 @@ pub fn cache_key_document(
         let Some(task) = task_by_id(workspace, task_id) else {
             continue;
         };
-        let Some(package) = workspace
-            .packages
-            .iter()
-            .find(|package| package.id == task.package_id)
-        else {
-            continue;
-        };
-        let (input_hash, input_count) = hash_task_inputs(workspace, package, task)?;
-        let definition_hash = task_definition_hash(task);
-        let components = json!({
-            "task_definition": definition_hash,
-            "inputs": input_hash,
-            "input_file_count": input_count,
-            "config": workspace.config_sha256,
-            "tools": tools_value,
-            "lockfiles": lockfiles_value,
-            "workspace_graph": lock.workspace_graph_hash,
-        });
-        let cache_key = sha256_digest(components.to_string().as_bytes());
+        let material = cache_key_material(workspace, task, profile_digest)?;
         entries.push(json!({
-            "task_id": task.id,
-            "cache_key": cache_key,
-            "components": components,
+            "task_id": material.task_id,
+            "cache_key": material.cache_key,
+            "components": material.components,
         }));
     }
     Ok(json!({
@@ -2596,11 +2994,702 @@ pub fn cache_key_document(
         "workspace": workspace.workspace_name,
         "task": task_name,
         "package_filter": package_filter,
+        "profile_digest": profile_digest,
         "entries": entries,
         "limitations": [
-            "Cache keys are deterministic metadata only; no task executes and no cache restore or remote cache is enabled.",
+            "Cache keys are deterministic metadata only; no task executes.",
             "Inputs are files matched by declared task input patterns inside the package root, excluding default/configured ignored directories.",
-            "Toolchain versions come from static Forge.toml/rust-toolchain data; installed compiler versions are not probed."
+            "Toolchain versions come from static Forge.toml/rust-toolchain data; installed compiler versions are not probed.",
+            "Only tasks with cache=true and explicit outputs can populate/restore local cache entries; remote cache is not enabled."
         ],
+    }))
+}
+
+/// Add the worker profile digest to cache-key components and hash them.
+pub fn cache_key_with_profile(components: &Value, profile_digest: &str) -> String {
+    let mut combined = components.clone();
+    if let Some(object) = combined.as_object_mut() {
+        object.insert("profile_digest".to_string(), json!(profile_digest));
+    }
+    sha256_digest(combined.to_string().as_bytes())
+}
+
+fn cache_entry_dir(
+    workspace: &LoadedWorkspace,
+    cache_key: &str,
+) -> Result<PathBuf, PolyForgeError> {
+    let hex = cache_key
+        .strip_prefix("sha256:")
+        .filter(|value| value.len() == 64 && value.chars().all(|ch| ch.is_ascii_hexdigit()))
+        .ok_or_else(|| {
+            PolyForgeError::Workspace(format!("cache key '{cache_key}' is not a sha256 digest"))
+        })?;
+    Ok(cache_directory(workspace)?.join("tasks").join(hex))
+}
+
+fn verify_cache_blobs(entry_dir: &Path, outputs: &[CacheOutputArtifact]) -> Result<(), String> {
+    if outputs.is_empty() {
+        return Err("cache entry lists no outputs".to_string());
+    }
+    let blobs = entry_dir.join("outputs");
+    for output in outputs {
+        let normalized = normalize_sha256(&output.sha256)
+            .ok_or_else(|| format!("output '{}' has an invalid sha256", output.path))?;
+        let path = safe_output_path(&blobs, &output.path)?;
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|error| format!("output '{}' is missing: {error}", output.path))?;
+        if !metadata.file_type().is_file() {
+            return Err(format!("output '{}' is not a regular file", output.path));
+        }
+        if metadata.len() != output.bytes {
+            return Err(format!(
+                "output '{}' has {} bytes, expected {}",
+                output.path,
+                metadata.len(),
+                output.bytes
+            ));
+        }
+        let bytes = fs::read(&path)
+            .map_err(|error| format!("cannot read output '{}': {error}", output.path))?;
+        if sha256_digest(&bytes) != normalized {
+            return Err(format!(
+                "output '{}' failed sha256 verification",
+                output.path
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Check whether a valid local cache entry exists for a task/key/profile.
+/// Corrupt or missing blobs are reported rather than treated as hits.
+pub fn cache_lookup(
+    workspace: &LoadedWorkspace,
+    task_id: &str,
+    cache_key: &str,
+    profile_digest: Option<&str>,
+) -> Result<CacheLookup, PolyForgeError> {
+    let entry_dir = cache_entry_dir(workspace, cache_key)?;
+    if let Ok(metadata) = fs::symlink_metadata(&entry_dir) {
+        if metadata.file_type().is_symlink() {
+            return Ok(CacheLookup::Corrupt(
+                "cache entry directory is a symlink".to_string(),
+            ));
+        }
+    }
+    let entry_path = entry_dir.join("entry.json");
+    let metadata = match fs::symlink_metadata(&entry_path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(CacheLookup::Miss),
+        Err(error) => return Err(io_error(&entry_path, error)),
+    };
+    if metadata.file_type().is_symlink() {
+        return Ok(CacheLookup::Corrupt(
+            "cache entry metadata is a symlink".to_string(),
+        ));
+    }
+    if metadata.len() > 1024 * 1024 {
+        return Ok(CacheLookup::Corrupt(
+            "cache entry metadata exceeds 1 MiB".to_string(),
+        ));
+    }
+    let bytes = fs::read(&entry_path).map_err(|error| io_error(&entry_path, error))?;
+    let entry: CacheEntry = match serde_json::from_slice(&bytes) {
+        Ok(entry) => entry,
+        Err(error) => {
+            return Ok(CacheLookup::Corrupt(format!(
+                "cache entry metadata is invalid JSON: {error}"
+            )))
+        }
+    };
+    if entry.schema_version != CACHE_ENTRY_VERSION {
+        return Ok(CacheLookup::Corrupt(format!(
+            "unsupported cache entry version '{}'",
+            entry.schema_version
+        )));
+    }
+    if entry.task_id != task_id
+        || entry.cache_key != cache_key
+        || entry.profile_digest.as_deref() != profile_digest
+    {
+        return Ok(CacheLookup::Corrupt(
+            "cache entry identity does not match the requested task/key/profile".to_string(),
+        ));
+    }
+    if let Err(reason) = verify_cache_blobs(&entry_dir, &entry.outputs) {
+        return Ok(CacheLookup::Corrupt(reason));
+    }
+    Ok(CacheLookup::Hit(entry))
+}
+
+/// Copy a worker's declared outputs into the local content-addressed cache.
+/// The caller must pass artifacts whose paths exactly match `task.outputs`.
+pub fn store_cache_entry(
+    workspace: &LoadedWorkspace,
+    task: &Task,
+    material: &CacheKeyMaterial,
+    profile_digest: Option<&str>,
+    source_outputs_dir: &Path,
+    artifacts: &[CacheOutputArtifact],
+) -> Result<CacheEntry, PolyForgeError> {
+    if !task.cache {
+        return Err(PolyForgeError::Workspace(format!(
+            "task '{}' has cache=false",
+            task.id
+        )));
+    }
+    if task.outputs.is_empty() {
+        return Err(PolyForgeError::Workspace(format!(
+            "task '{}' declares no outputs; refusing to cache it",
+            task.id
+        )));
+    }
+    if material.task_id != task.id {
+        return Err(PolyForgeError::Workspace(
+            "cache key material belongs to a different task".to_string(),
+        ));
+    }
+    if let Some(digest) = profile_digest {
+        if material
+            .components
+            .get("profile_digest")
+            .and_then(Value::as_str)
+            != Some(digest)
+        {
+            return Err(PolyForgeError::Workspace(
+                "cache key material was not computed with this profile digest".to_string(),
+            ));
+        }
+    }
+    let declared: BTreeSet<&str> = task.outputs.iter().map(String::as_str).collect();
+    let provided: BTreeSet<&str> = artifacts.iter().map(|item| item.path.as_str()).collect();
+    if declared != provided || artifacts.len() != provided.len() {
+        return Err(PolyForgeError::Workspace(format!(
+            "cache artifacts for '{}' must match the declared outputs exactly",
+            task.id
+        )));
+    }
+    let mut outputs = Vec::new();
+    for artifact in artifacts {
+        let sha256 = normalize_sha256(&artifact.sha256).ok_or_else(|| {
+            PolyForgeError::Workspace(format!(
+                "output '{}' has an invalid worker sha256",
+                artifact.path
+            ))
+        })?;
+        let source = safe_output_path(source_outputs_dir, &artifact.path)
+            .map_err(PolyForgeError::Workspace)?;
+        let metadata = fs::symlink_metadata(&source).map_err(|error| io_error(&source, error))?;
+        if !metadata.file_type().is_file() {
+            return Err(PolyForgeError::Workspace(format!(
+                "output '{}' is not a regular file",
+                artifact.path
+            )));
+        }
+        let bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+        if bytes.len() as u64 != artifact.bytes || sha256_digest(&bytes) != sha256 {
+            return Err(PolyForgeError::Workspace(format!(
+                "output '{}' changed after the worker result was recorded",
+                artifact.path
+            )));
+        }
+        outputs.push(CacheOutputArtifact {
+            path: artifact.path.clone(),
+            sha256,
+            bytes: artifact.bytes,
+        });
+    }
+    outputs.sort_by(|left, right| left.path.cmp(&right.path));
+    let entry = CacheEntry {
+        schema_version: CACHE_ENTRY_VERSION.to_string(),
+        workspace: workspace.workspace_name.clone(),
+        task_id: task.id.clone(),
+        cache_key: material.cache_key.clone(),
+        profile_digest: profile_digest.map(str::to_string),
+        components: material.components.clone(),
+        inputs: material.inputs.clone(),
+        outputs,
+    };
+    let entry_dir = cache_entry_dir(workspace, &material.cache_key)?;
+    let tasks_dir = entry_dir
+        .parent()
+        .ok_or_else(|| {
+            PolyForgeError::Workspace("cache tasks directory has no parent".to_string())
+        })?
+        .to_path_buf();
+    fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
+    if let Ok(meta) = fs::symlink_metadata(&entry_dir) {
+        if meta.file_type().is_symlink() {
+            return Err(PolyForgeError::Workspace(format!(
+                "cache entry path {} is a symlink",
+                entry_dir.display()
+            )));
+        }
+    }
+    match cache_lookup(workspace, &task.id, &material.cache_key, profile_digest)? {
+        CacheLookup::Hit(existing) => return Ok(existing),
+        CacheLookup::Miss | CacheLookup::Corrupt(_) => {}
+    }
+    let temp = unique_temp_dir(&tasks_dir, ".tmp-entry")?;
+    let result = (|| -> Result<CacheEntry, PolyForgeError> {
+        let blobs = temp.join("outputs");
+        for artifact in &entry.outputs {
+            let source = safe_output_path(source_outputs_dir, &artifact.path)
+                .map_err(PolyForgeError::Workspace)?;
+            let target =
+                safe_output_path(&blobs, &artifact.path).map_err(PolyForgeError::Workspace)?;
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
+            }
+            let bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+            fs::write(&target, &bytes).map_err(|error| io_error(&target, error))?;
+        }
+        let metadata = serde_json::to_vec_pretty(&entry)
+            .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+        let metadata_path = temp.join("entry.json");
+        fs::write(&metadata_path, metadata).map_err(|error| io_error(&metadata_path, error))?;
+        if let Ok(meta) = fs::symlink_metadata(&entry_dir) {
+            if meta.is_dir() {
+                fs::remove_dir_all(&entry_dir).map_err(|error| io_error(&entry_dir, error))?;
+            } else {
+                return Err(PolyForgeError::Workspace(format!(
+                    "cache entry path {} is not a directory",
+                    entry_dir.display()
+                )));
+            }
+        }
+        fs::rename(&temp, &entry_dir).map_err(|error| io_error(&entry_dir, error))?;
+        Ok(entry.clone())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp);
+    }
+    result
+}
+
+/// Restore a verified cache entry's outputs into `destination` (normally the
+/// task's `outputs/` directory). Restoration stages files in a temporary
+/// sibling and swaps it into place, refusing symlink destinations.
+pub fn restore_cache_entry(
+    workspace: &LoadedWorkspace,
+    entry: &CacheEntry,
+    destination: &Path,
+) -> Result<(), PolyForgeError> {
+    if entry.schema_version != CACHE_ENTRY_VERSION {
+        return Err(PolyForgeError::Workspace(format!(
+            "unsupported cache entry version '{}'",
+            entry.schema_version
+        )));
+    }
+    let entry_dir = cache_entry_dir(workspace, &entry.cache_key)?;
+    verify_cache_blobs(&entry_dir, &entry.outputs).map_err(PolyForgeError::Workspace)?;
+    let parent = destination.parent().ok_or_else(|| {
+        PolyForgeError::Workspace(format!(
+            "restore destination {} has no parent directory",
+            destination.display()
+        ))
+    })?;
+    let temp = unique_temp_dir(parent, ".tmp-restore")?;
+    let result = (|| -> Result<(), PolyForgeError> {
+        let blobs = entry_dir.join("outputs");
+        for artifact in &entry.outputs {
+            let source =
+                safe_output_path(&blobs, &artifact.path).map_err(PolyForgeError::Workspace)?;
+            let target =
+                safe_output_path(&temp, &artifact.path).map_err(PolyForgeError::Workspace)?;
+            if let Some(target_parent) = target.parent() {
+                fs::create_dir_all(target_parent)
+                    .map_err(|error| io_error(target_parent, error))?;
+            }
+            let bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
+            fs::write(&target, bytes).map_err(|error| io_error(&target, error))?;
+        }
+        match fs::symlink_metadata(destination) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                    return Err(PolyForgeError::Workspace(format!(
+                        "restore destination {} is not a regular directory",
+                        destination.display()
+                    )));
+                }
+                let backup = unique_sibling(parent, ".tmp-restore-backup")?;
+                fs::rename(destination, &backup).map_err(|error| io_error(destination, error))?;
+                match fs::rename(&temp, destination) {
+                    Ok(()) => {
+                        let _ = fs::remove_dir_all(&backup);
+                    }
+                    Err(error) => {
+                        let _ = fs::rename(&backup, destination);
+                        return Err(io_error(destination, error));
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::rename(&temp, destination).map_err(|error| io_error(destination, error))?;
+            }
+            Err(error) => return Err(io_error(destination, error)),
+        }
+        Ok(())
+    })();
+    if temp.exists() {
+        let _ = fs::remove_dir_all(&temp);
+    }
+    result
+}
+
+fn directory_bytes(path: &Path) -> u64 {
+    let mut total = 0u64;
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_file() {
+            total += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        } else if file_type.is_dir() {
+            total += directory_bytes(&entry.path());
+        }
+    }
+    total
+}
+
+fn is_hex_key_dir(entry: &fs::DirEntry) -> bool {
+    let name = entry.file_name();
+    let name = name.to_string_lossy();
+    name.len() == 64 && name.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+/// Read local cache metadata for `polyforge cache stats`/`cache-stats`. Reads
+/// files only; no task runs and no cache entry is modified.
+pub fn cache_stats(workspace: &LoadedWorkspace) -> Result<Value, PolyForgeError> {
+    let cache_dir = cache_directory(workspace)?;
+    let tasks_dir = cache_dir.join("tasks");
+    let mut entries = Vec::new();
+    if let Ok(read_dir) = fs::read_dir(&tasks_dir) {
+        let mut directories: Vec<PathBuf> = read_dir
+            .flatten()
+            .filter(|entry| {
+                is_hex_key_dir(entry)
+                    && entry
+                        .file_type()
+                        .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+            })
+            .map(|entry| entry.path())
+            .collect();
+        directories.sort();
+        for directory in directories {
+            let entry_path = directory.join("entry.json");
+            let Ok(text) = fs::read_to_string(&entry_path) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            entries.push(json!({
+                "task_id": value["task_id"],
+                "cache_key": value["cache_key"],
+                "profile_digest": value["profile_digest"],
+                "outputs": value["outputs"],
+            }));
+        }
+    }
+    Ok(json!({
+        "schema_version": CACHE_STATS_VERSION,
+        "workspace": workspace.workspace_name,
+        "cache_enabled": workspace.config.cache.enabled.unwrap_or(true),
+        "cache_mode": workspace.config.cache.mode.clone().unwrap_or_else(|| "local".to_string()),
+        "cache_path": workspace.config.cache.path.clone().unwrap_or_else(|| ".polyforge/cache".to_string()),
+        "entry_count": entries.len(),
+        "total_bytes": directory_bytes(&cache_dir),
+        "entries": entries,
+    }))
+}
+
+/// Remove the local cache directory only. Refuses a symlinked cache root.
+pub fn cache_clean(workspace: &LoadedWorkspace) -> Result<Value, PolyForgeError> {
+    let cache_dir = cache_directory(workspace)?;
+    let configured = workspace
+        .config
+        .cache
+        .path
+        .clone()
+        .unwrap_or_else(|| ".polyforge/cache".to_string());
+    match fs::symlink_metadata(&cache_dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({
+            "schema_version": CACHE_CLEAN_VERSION,
+            "workspace": workspace.workspace_name,
+            "cache_path": configured,
+            "removed": false,
+            "freed_bytes": 0,
+        })),
+        Err(error) => Err(io_error(&cache_dir, error)),
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                return Err(PolyForgeError::Workspace(format!(
+                    "cache path {} is not a regular directory",
+                    cache_dir.display()
+                )));
+            }
+            let bytes = directory_bytes(&cache_dir);
+            fs::remove_dir_all(&cache_dir).map_err(|error| io_error(&cache_dir, error))?;
+            Ok(json!({
+                "schema_version": CACHE_CLEAN_VERSION,
+                "workspace": workspace.workspace_name,
+                "cache_path": configured,
+                "removed": true,
+                "freed_bytes": bytes,
+            }))
+        }
+    }
+}
+
+fn latest_cache_entry_for_task(
+    workspace: &LoadedWorkspace,
+    task_id: &str,
+) -> Result<Option<CacheEntry>, PolyForgeError> {
+    let tasks_dir = cache_directory(workspace)?.join("tasks");
+    let Ok(read_dir) = fs::read_dir(&tasks_dir) else {
+        return Ok(None);
+    };
+    let mut best: Option<(SystemTime, CacheEntry)> = None;
+    for entry in read_dir.flatten() {
+        if !is_hex_key_dir(&entry)
+            || !entry
+                .file_type()
+                .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+        {
+            continue;
+        }
+        let entry_path = entry.path().join("entry.json");
+        let Ok(bytes) = fs::read(&entry_path) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_slice::<CacheEntry>(&bytes) else {
+            continue;
+        };
+        if value.task_id != task_id {
+            continue;
+        }
+        let modified = fs::metadata(&entry_path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(UNIX_EPOCH);
+        let replace = best
+            .as_ref()
+            .is_none_or(|(best_time, _)| modified >= *best_time);
+        if replace {
+            best = Some((modified, value));
+        }
+    }
+    Ok(best.map(|(_, entry)| entry))
+}
+
+fn resolve_cache_task<'a>(
+    workspace: &'a LoadedWorkspace,
+    task_spec: &str,
+    package_filter: Option<&str>,
+) -> Result<&'a Task, PolyForgeError> {
+    if task_spec.starts_with("//") {
+        let task = task_by_id(workspace, task_spec)
+            .ok_or_else(|| PolyForgeError::NotFound(format!("task '{task_spec}'")))?;
+        if let Some(filter) = package_filter {
+            let matches = task.package_id == filter
+                || workspace.packages.iter().any(|package| {
+                    package.id == task.package_id && package.name.eq_ignore_ascii_case(filter)
+                });
+            if !matches {
+                return Err(PolyForgeError::NotFound(format!(
+                    "task '{task_spec}' in package '{filter}'"
+                )));
+            }
+        }
+        return Ok(task);
+    }
+    let candidates: Vec<&Task> = workspace
+        .tasks
+        .iter()
+        .filter(|task| task.name == task_spec)
+        .filter(|task| {
+            package_filter.is_none_or(|filter| {
+                task.package_id == filter
+                    || workspace.packages.iter().any(|package| {
+                        package.id == task.package_id && package.name.eq_ignore_ascii_case(filter)
+                    })
+            })
+        })
+        .collect();
+    match candidates.as_slice() {
+        [task] => Ok(task),
+        [] => Err(PolyForgeError::NotFound(format!("task '{task_spec}'"))),
+        _ => Err(PolyForgeError::NotFound(format!(
+            "task name '{task_spec}' is ambiguous across packages; use a full task id such as '//package:task' or pass --package"
+        ))),
+    }
+}
+
+/// Explain a cache hit/miss for one task, including changed key components
+/// and changed input files relative to the most recent stored entry.
+pub fn explain_cache_document(
+    workspace: &LoadedWorkspace,
+    task_spec: &str,
+    package_filter: Option<&str>,
+    profile_digest: Option<&str>,
+) -> Result<Value, PolyForgeError> {
+    let task = resolve_cache_task(workspace, task_spec, package_filter)?;
+    let limitations = json!([
+        "Cache explain reads local cache metadata and current input contents; it executes no task.",
+        "Pass --profile FILE to include the validated worker profile digest used by `polyforge run`.",
+        "Remote cache is not enabled."
+    ]);
+    if workspace.config.cache.enabled == Some(false) {
+        return Ok(json!({
+            "schema_version": CACHE_EXPLAIN_VERSION,
+            "workspace": workspace.workspace_name,
+            "task_id": task.id,
+            "cache_key": Value::Null,
+            "profile_digest": profile_digest,
+            "status": "disabled",
+            "reason": "cache is disabled in Forge.toml ([cache] enabled = false)",
+            "previous_cache_key": Value::Null,
+            "changed_components": [],
+            "unchanged_components": [],
+            "changed_inputs": [],
+            "components": Value::Null,
+            "limitations": limitations,
+        }));
+    }
+    let _ = cache_directory(workspace)?;
+    if !task.cache {
+        return Ok(json!({
+            "schema_version": CACHE_EXPLAIN_VERSION,
+            "workspace": workspace.workspace_name,
+            "task_id": task.id,
+            "cache_key": Value::Null,
+            "profile_digest": profile_digest,
+            "status": "uncacheable",
+            "reason": "task has cache=false in Forge.toml",
+            "previous_cache_key": Value::Null,
+            "changed_components": [],
+            "unchanged_components": [],
+            "changed_inputs": [],
+            "components": Value::Null,
+            "limitations": limitations,
+        }));
+    }
+    if task.outputs.is_empty() {
+        return Ok(json!({
+            "schema_version": CACHE_EXPLAIN_VERSION,
+            "workspace": workspace.workspace_name,
+            "task_id": task.id,
+            "cache_key": Value::Null,
+            "profile_digest": profile_digest,
+            "status": "uncacheable",
+            "reason": "task declares no outputs; local cache restore requires explicit outputs",
+            "previous_cache_key": Value::Null,
+            "changed_components": [],
+            "unchanged_components": [],
+            "changed_inputs": [],
+            "components": Value::Null,
+            "limitations": limitations,
+        }));
+    }
+    let material = cache_key_material(workspace, task, profile_digest)?;
+    let lookup = cache_lookup(workspace, &task.id, &material.cache_key, profile_digest)?;
+    let all_component_keys: Vec<String> = material
+        .components
+        .as_object()
+        .map(|object| object.keys().cloned().collect())
+        .unwrap_or_default();
+    if let CacheLookup::Hit(_) = &lookup {
+        return Ok(json!({
+            "schema_version": CACHE_EXPLAIN_VERSION,
+            "workspace": workspace.workspace_name,
+            "task_id": task.id,
+            "cache_key": material.cache_key,
+            "profile_digest": profile_digest,
+            "status": "hit",
+            "reason": "local cache entry exists and every output blob passed size and sha256 verification",
+            "previous_cache_key": Value::Null,
+            "changed_components": [],
+            "unchanged_components": all_component_keys,
+            "changed_inputs": [],
+            "components": material.components,
+            "limitations": limitations,
+        }));
+    }
+    let previous = latest_cache_entry_for_task(workspace, &task.id)?;
+    let mut changed_components = Vec::new();
+    let mut unchanged_components = Vec::new();
+    let mut changed_inputs = Vec::new();
+    let mut previous_cache_key = Value::Null;
+    if let Some(previous) = &previous {
+        previous_cache_key = json!(previous.cache_key);
+        let current_object = material.components.as_object();
+        let previous_object = previous.components.as_object();
+        let mut keys: BTreeSet<String> = all_component_keys.iter().cloned().collect();
+        if let Some(object) = previous_object {
+            keys.extend(object.keys().cloned());
+        }
+        for key in keys {
+            let current = current_object.and_then(|object| object.get(&key));
+            let old = previous_object.and_then(|object| object.get(&key));
+            if current == old {
+                unchanged_components.push(key);
+            } else {
+                changed_components.push(key);
+            }
+        }
+        let previous_inputs: BTreeMap<&str, &str> = previous
+            .inputs
+            .iter()
+            .map(|input| (input.path.as_str(), input.sha256.as_str()))
+            .collect();
+        let current_inputs: BTreeMap<&str, &str> = material
+            .inputs
+            .iter()
+            .map(|input| (input.path.as_str(), input.sha256.as_str()))
+            .collect();
+        let mut paths: BTreeSet<&str> = previous_inputs.keys().copied().collect();
+        paths.extend(current_inputs.keys().copied());
+        for path in paths {
+            match (previous_inputs.get(path), current_inputs.get(path)) {
+                (None, Some(_)) => changed_inputs.push(json!({"path": path, "kind": "added"})),
+                (Some(_), None) => changed_inputs.push(json!({"path": path, "kind": "removed"})),
+                (Some(old), Some(new)) if old != new => {
+                    changed_inputs.push(json!({"path": path, "kind": "modified"}));
+                }
+                _ => {}
+            }
+        }
+    }
+    let reason = match &lookup {
+        CacheLookup::Corrupt(reason) => format!("cache entry is corrupt: {reason}"),
+        CacheLookup::Miss
+            if previous
+                .as_ref()
+                .is_some_and(|prev| prev.cache_key != material.cache_key) =>
+        {
+            "cache miss: key components or input files differ from the previous entry".to_string()
+        }
+        CacheLookup::Miss => {
+            "cache miss: no valid local cache entry exists for this key".to_string()
+        }
+        CacheLookup::Hit(_) => unreachable!("hit returned above"),
+    };
+    Ok(json!({
+        "schema_version": CACHE_EXPLAIN_VERSION,
+        "workspace": workspace.workspace_name,
+        "task_id": task.id,
+        "cache_key": material.cache_key,
+        "profile_digest": profile_digest,
+        "status": "miss",
+        "reason": reason,
+        "previous_cache_key": previous_cache_key,
+        "changed_components": changed_components,
+        "unchanged_components": unchanged_components,
+        "changed_inputs": changed_inputs,
+        "components": material.components,
+        "limitations": limitations,
     }))
 }
