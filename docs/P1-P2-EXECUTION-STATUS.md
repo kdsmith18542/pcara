@@ -165,5 +165,5 @@ release binaries were completed in §2f (2026-12-15).
 - **Phase 2:** complete — P2-01…P2-13 done; see [`PHASE-2-COMPLETION.md`](PHASE-2-COMPLETION.md), [`G2-CORPUS.md`](G2-CORPUS.md) and [`TEST-MATRIX.md`](TEST-MATRIX.md).
 - **Release/ops follow-ups:** complete — cross-platform release binaries, digest-pinned container images and coverage gate verified in §2f.
 - **CryptoSec optional module:** first EVM static-audit vertical slice complete (see [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md)); remaining triage/lab/hosted depth open.
-- **Phase 4 PolyForge and Phases 6–9:** gated/exploratory by design; not started.
+- **Phase 4 PolyForge and Phases 6-9:** Phase 4/6–8 decisions approved 2026-12-24 (`docs/PHASE-4-AND-6-8-DECISIONS.md`); Phase 6 sandbox/lab policy accepted in ADR-0031, Phase 7 economic rules/schema/sidecar implemented, Phase 8 Solana/Anchor classification implemented; Phase 4 waits only for a current PolyForge schema/sample, further Phase 8/Phase 6 profile work is deferred, and Phase 9 hosted/PKI/monetization work remains gated.
 - **Non-claims:** schema stays `0.2.0`; no call graph/data flow/type inference; G2 corpus is three pinned repositories and does not claim general accuracy; bridge adapters remain pattern-based and leave uncertainty as candidates/omissions.

@@ -39,11 +39,18 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > server (`pcara mcp`) exposes the engine and CryptoSec tools to AI coding
 > harnesses, and a loopback-only browser dashboard (`pcara ui`) serves exports
 > and audits with local API key settings (see
-> [`docs/MCP.md`](docs/MCP.md) and [`docs/UI.md`](docs/UI.md)). Phase 4 and the
-> remaining CryptoSec laboratory/hosted phases (6–9) remain gated or
-> exploratory by design; minimal Phase 4 and Phases 6–8 scope notes are in
-> [`docs/PHASE-4-AND-6-8-SCOPE.md`](docs/PHASE-4-AND-6-8-SCOPE.md). See
-> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> [`docs/MCP.md`](docs/MCP.md) and [`docs/UI.md`](docs/UI.md)). Delegated
+> decisions for Phase 4 and CryptoSec Phases 6–8 are approved in
+> [`docs/PHASE-4-AND-6-8-DECISIONS.md`](docs/PHASE-4-AND-6-8-DECISIONS.md):
+> Phase 6's gVisor-only laboratory/sandbox policy is accepted in
+> [ADR-0031](docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md), Phase 7
+> economic/value-flow rules, schema and audit sidecar are implemented, and
+> Phase 8's Solana/Anchor Rust classification and fixture are implemented.
+> Phase 4 recorded-file PolyForge integration waits only for a current
+> PolyForge schema/sample; Phase 9 hosted/PKI/monetization work, AI-review
+> pricing, the live benchmark and the release key remain owner-gated or
+> deferred. See [`docs/PHASE-4-AND-6-8-SCOPE.md`](docs/PHASE-4-AND-6-8-SCOPE.md)
+> and [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 >
 > The repository contains the v1 Python/Docker application **and** the Rust
 > workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
@@ -398,8 +405,8 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) — end-to-end audit, review, gate, signed-bundle and retest-comparison workflow
 - [docs/BENCHMARK.md](docs/BENCHMARK.md) — small/medium/large benchmarks, coverage, audit/deny, fuzzing
 - [docs/P1-P2-EXECUTION-STATUS.md](docs/P1-P2-EXECUTION-STATUS.md) — execution evidence and remaining work
-- [docs/PHASE-4-AND-6-8-SCOPE.md](docs/PHASE-4-AND-6-8-SCOPE.md) — gated Phase 4 PolyForge and CryptoSec Phases 6–8 scope notes
-- [docs/PHASE-4-AND-6-8-DECISIONS.md](docs/PHASE-4-AND-6-8-DECISIONS.md) — delegated choices and first design deliverables for Phases 4 and 6–8
+- [docs/PHASE-4-AND-6-8-SCOPE.md](docs/PHASE-4-AND-6-8-SCOPE.md) — Phase 4 PolyForge and CryptoSec Phases 6–8 scope notes (superseded in status by the approved decisions below)
+- [docs/PHASE-4-AND-6-8-DECISIONS.md](docs/PHASE-4-AND-6-8-DECISIONS.md) — approved delegated choices and first deliverables for Phases 4 and 6–8
 - [docs/POLYFORGE-TECHNICAL-SPEC.md](docs/POLYFORGE-TECHNICAL-SPEC.md) — saved original PolyForge Technical Specification v0.2 with updated Polyglot.Guru identity (technical content may be stale)
 - [docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md](docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) — accepted Phase 6 laboratory policy, gVisor sandbox controls, corpus and budget
 

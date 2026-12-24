@@ -1,14 +1,14 @@
 # Phase 4 PolyForge and CryptoSec Phases 6–8 — design and scope notes
 
 **Date:** 2026-12-24  
-**Status:** Scope notes only. These phases remain gated/exploratory: nothing below
-authorizes implementation, execution or new dependencies without a separate
-owner decision and an accepted design. The owner delegated and approved the
-choices on 2026-12-24; recorded decisions and first deliverables (Phase 4
-mapping, Phase 6 sandbox policy in
+**Status:** Historical scope notes (2026-12-24); their "gated" status is
+superseded by the owner-delegated decisions and first deliverables in
+[`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md). The owner
+approved the choices on 2026-12-24; Phase 6 sandbox/lab policy is accepted in
 [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md), Phase 7
-rules/schema/sidecar, Phase 8 capability matrix) are in
-[`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md).
+rules/schema/sidecar are implemented, Phase 8's Solana/Anchor classification
+increment is implemented, and Phase 4 waits only on a current PolyForge
+schema/sample. Nothing below authorizes execution outside ADR-0027.
 
 **Authorization:** The owner authorized actionable design and scope work for
 Phase 4 PolyForge and CryptoSec Phases 6–8 on 2026-12-24.
@@ -32,7 +32,7 @@ Phase 4 PolyForge and CryptoSec Phases 6–8 on 2026-12-24.
 
 ## Phase 4 — PolyForge integration
 
-**Status:** Gated. Interface scope only.  
+**Status:** Decision approved (recorded-file design); implementation waits only for a current PolyForge schema/sample. See [`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md) and [`POLYFORGE-TECHNICAL-SPEC.md`](POLYFORGE-TECHNICAL-SPEC.md).  
 **Goal:** Let PolyForge consume PCARA's published contracts and contribute
 recorded analysis results without shared internals or code execution.
 
@@ -58,7 +58,7 @@ interface mapping and fixture plan, not production code.
 
 ## Phase 6 — CryptoSec laboratory depth (fuzzing, symbolic execution, fork/exploit evidence)
 
-**Status:** Gated/exploratory. Design note only.  
+**Status:** Policy accepted in [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) (gVisor-only sandbox, corpus/budget approved; new profiles need SBOM/license review and conformance).  
 **Goal:** Decide whether fuzzing, symbolic execution, private-chain/fork
 simulation or exploit reproduction should become opt-in laboratory evidence.
 
@@ -83,7 +83,7 @@ plan, not implementation.
 
 ## Phase 7 — CryptoSec economic and value-flow analysis
 
-**Status:** Gated/exploratory. Design note only.  
+**Status:** Implemented (rules, fixture, `cryptosec-economic-inputs` 1.0.0 schema, optional audit/report/bundle sidecar).  
 **Goal:** Explore deterministic analysis of value flows, fee/governance
 parameters and economic risk patterns with explicit assumptions.
 
@@ -104,7 +104,7 @@ deliverable:** rule/input inventory and schema sketch.
 
 ## Phase 8 — CryptoSec ecosystem and additional-chain coverage
 
-**Status:** Gated/exploratory. Design note only.  
+**Status:** First increment implemented (Solana/Anchor Rust passive classification and fixture); further ecosystems need later fixture/ADR work.  
 **Goal:** Explore extending the optional CryptoSec module beyond EVM and Rust
 without enlarging core or destabilizing existing contracts.
 

@@ -298,7 +298,7 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Remaining backlog | Gated/blocked only: pricing of AI review (ADR-0010), deferred until longer testing, the measured live AI-review benchmark (ADR-0028 §7), creating/publishing the PCARA release key and signing releases offline (ADR-0030), authenticated remote/hosted multi-user review (Phase 9), external key distribution/PKI service, monetization/licensing packaging (ADR-0010 business decisions), Phase 4 PolyForge integration (approved recorded-file design; waiting only for a current PolyForge format sample), further Phase 8 ecosystems beyond the implemented Solana/Anchor classification (CosmWasm/ink!, Move/Sui/Aptos, Vyper/Cairo need later fixture/ADR work), Phase 6 profile-specific fuzzing images needing SBOM/license review and gVisor conformance (policy accepted in ADR-0031), and a third-party audit of `fips204`. Phase 6 sandbox/lab policy, Phase 7 economic rules/schema/sidecar attachment and Phase 8 Solana/Anchor classification are approved and implemented/covered; all other locally actionable items are complete. |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0l.
+current execution status is recorded in §0a–§0p.
 
 ## 2. Verified current state
 

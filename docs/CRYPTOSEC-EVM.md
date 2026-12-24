@@ -1,7 +1,7 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-24  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027; Phase 6 laboratory/sandbox policy ADR-0031 Accepted), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), the optional operator-supplied economic-inputs sidecar (Phase 7), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027; Phase 6 laboratory/sandbox policy ADR-0031 Accepted), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), the optional operator-supplied economic-inputs sidecar (Phase 7), passive Solana/Anchor framework classification (Phase 8 first increment), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--economic-inputs FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
@@ -951,22 +951,35 @@ pass and `ai-review.json` sidecar (ADR-0028, Accepted), post-quantum exposure
 ranking and the CycloneDX 1.7 CBOM (ADR-0029), and offline hybrid signing and
 verification of PCARA release checksums (`pcara release sign|verify`, ADR-0030).
 
-Remaining work is **gated/blocked on owner decisions**, not actionable local
-code work: pricing of AI review (ADR-0010), deferred until longer testing and
-a measured live benchmark (ADR-0028 is accepted; the starting provider/model is
-`opencodego`/`deepseek-v4.1-flash`, and other providers need explicit flags),
-and a measured live AI-review benchmark (ADR-0028 §7);
-creating, storing and publishing the PCARA release private key and signing
-releases offline (ADR-0030; until then releases carry checksums only and the
-release workflow does not verify signatures); authenticated remote/hosted
-multi-user review (Phase 9, ADR-0010/ADR-0015); an external trusted-key
-distribution/PKI service (hosted key distribution, certificates, revocation-date
-policy); monetization/licensing packaging (ADR-0010 business decisions); and a
-third-party audit of the `fips204` ML-DSA-65 implementation. The supported
-local path is passive import of recorded analyzer output
-(`--sarif`/`--slither-json`, `test-results`, `--dependencies`) or, when a
-project's toolchain must run, the explicit opt-in worker. PolyForge integration
-(Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
-and hosted product hardening (Phase 9) remain gated or exploratory; minimal
-design/scope notes for Phase 4 and Phases 6–8 are in
+Delegated decisions for Phase 4 and CryptoSec Phases 6–8 are approved in
+[PHASE-4-AND-6-8-DECISIONS.md](PHASE-4-AND-6-8-DECISIONS.md). Phase 6's
+gVisor-only laboratory/sandbox policy is accepted in
+[ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) (no network,
+pinned images/SBOM/license review, unprivileged limits, hard kill, approved
+corpus and budget; no fork RPC/exploit reproduction; existing ADR-0027 worker
+implements the controls). Phase 7's economic/value-flow rules, synthetic
+fixture, `cryptosec-economic-inputs` 1.0.0 schema and optional
+`economic-inputs.json` audit/report/bundle sidecar are implemented. Phase 8's
+first increment (Solana/Anchor Rust passive framework labels plus
+`fixtures/cryptosec-solana-basic/`) is implemented with
+`ecosystem: rust`/schema `1.1.0` unchanged.
+
+Remaining work is owner-gated, externally blocked or deferred, not actionable
+local code work: pricing of AI review (ADR-0010), deferred until longer
+testing, and a measured live AI-review benchmark (ADR-0028 §7; the starting
+provider/model is `opencodego`/`deepseek-v4.1-flash` and other providers need
+explicit flags); creating, storing and publishing the PCARA release private
+key and signing releases offline (ADR-0030; until then releases carry checksums
+only and the release workflow does not verify signatures); authenticated
+remote/hosted multi-user review (Phase 9, ADR-0010/ADR-0015); an external
+trusted-key distribution/PKI service; monetization/licensing packaging
+(ADR-0010 business decisions); and a third-party audit of the `fips204`
+ML-DSA-65 implementation. Phase 4 recorded-file PolyForge integration waits
+only for a current PolyForge schema/sample (the saved v0.2 spec is in
+[POLYFORGE-TECHNICAL-SPEC.md](POLYFORGE-TECHNICAL-SPEC.md)); further Phase 8
+ecosystems and new Phase 6 fuzzing images need later fixture/ADR or
+SBOM/license/conformance work. The supported local path is passive import of
+recorded analyzer output (`--sarif`/`--slither-json`, `test-results`,
+`--dependencies`, `--economic-inputs`) or, when a project's toolchain must
+run, the explicit opt-in worker. Minimal scope notes are in
 [PHASE-4-AND-6-8-SCOPE.md](PHASE-4-AND-6-8-SCOPE.md).
