@@ -93,8 +93,13 @@ The Settings page edits optional keys for PCARA's own AI review providers:
 
 ```sh
 cargo test -p pcara-cli --test ui --locked
+cargo test -p pcara-cli --bin pcara --locked
 ```
 
-The tests cover dashboard pages, security headers, token/wrong-token and
-method handling, empty states, report.html serving, and saving/clearing API
-keys without echoing the key or leaking it to the AI status page.
+The end-to-end tests cover dashboard pages, security headers, token/wrong-token
+and method handling, empty states, `report.html` serving, and saving/clearing
+API keys without echoing the key or leaking it to the AI status page. The
+in-process unit tests cover routing and rendering of rich and malformed
+artifacts, request parsing and size caps, loopback server startup/shutdown,
+directory resolution, settings POST origin/content-type checks, form decoding,
+credential storage, environment precedence and config-dir fallbacks.

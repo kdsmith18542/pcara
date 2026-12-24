@@ -122,8 +122,9 @@ call the worker.
 
 `pcara cryptosec ai-review` is opt-in; `scan`, `check` and `audit` never call a
 model. It rescans `--repo` and refuses a repository whose snapshot differs from
-the audit's. The default provider is `opencodego` (`OPENCODE_API_KEY`) and,
-for it only, the default model is `deepseek-v4.1-flash`; every other provider
+the audit's. The default provider is `opencodego` (`OPENCODE_API_KEY`, or a key
+saved locally through `pcara ui` Settings; environment variables take
+precedence) and, for it only, the default model is `deepseek-v4.1-flash`; every other provider
 (`openrouter`, `openai`, `anthropic`, `muse`, `mimo`, `gemini`, `local`,
 `replay:FILE`) needs `--model`. `replay:FILE` and `local` stay offline; hosted
 providers are refused, with nothing sent, unless `--allow-source-egress` names

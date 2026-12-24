@@ -27,15 +27,19 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > reports, a loopback-only local review server, deterministic optionally signed
 > report bundles (hybrid Ed25519 + ML-DSA-65 by default, Ed25519-only optional,
 > with key IDs, trusted-key sets and offline revocation), a CycloneDX 1.7 CBOM
-> and post-quantum exposure ranking, an opt-in portable AI review layer (no
-> default provider `opencodego` with default model `deepseek-v4.1-flash`, other
+> and post-quantum exposure ranking, an opt-in portable AI review layer (default
+> provider `opencodego` with default model `deepseek-v4.1-flash`, other
 > providers selectable with `--model`; hosted egress only with explicit opt-in
 > and a budget), and an opt-in Linux-only gVisor worker for bounded toolchain runs
 > with honest static-candidate reporting; see
 > [`docs/CRYPTOSEC-EVM.md`](docs/CRYPTOSEC-EVM.md). `pcara release sign` and
 > `pcara release verify` provide offline hybrid signing of release checksums;
 > no release key exists yet, so releases carry checksums only (see
-> [`docs/RELEASE-SIGNING.md`](docs/RELEASE-SIGNING.md)). Phase 4 and the
+> [`docs/RELEASE-SIGNING.md`](docs/RELEASE-SIGNING.md)). A local stdio MCP
+> server (`pcara mcp`) exposes the engine and CryptoSec tools to AI coding
+> harnesses, and a loopback-only browser dashboard (`pcara ui`) serves exports
+> and audits with local API key settings (see
+> [`docs/MCP.md`](docs/MCP.md) and [`docs/UI.md`](docs/UI.md)). Phase 4 and the
 > remaining CryptoSec laboratory/hosted phases (6–9) remain gated or
 > exploratory by design; minimal Phase 4 and Phases 6–8 scope notes are in
 > [`docs/PHASE-4-AND-6-8-SCOPE.md`](docs/PHASE-4-AND-6-8-SCOPE.md). See
@@ -214,8 +218,10 @@ server for OpenCode, Claude Code, Codex and other MCP clients. It supports both
 MCP `2026-07-28` (`server/discover`) and the legacy `initialize` handshake, and
 exposes deterministic PCARA tools (`pcara_scan`, `pcara_check`, `pcara_query`,
 `pcara_impact`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate`, and more) as a
-thin wrapper over the CLI. No network, AI provider, shell, worker or repository
-code execution is involved.
+thin wrapper over the CLI. The default tool set involves no network, AI
+provider, shell, worker or repository code execution; the opt-in
+`pcara_cryptosec_ai_review` tool appears only with `--allow-ai-review` and still
+requires explicit source-egress and budget arguments.
 
 ```jsonc
 // opencode.jsonc (OpenCode V2)

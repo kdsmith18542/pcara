@@ -453,7 +453,9 @@ snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
   (`MODEL_API_KEY`), `mimo` (`MIMO_API_KEY`), `gemini` (`GEMINI_API_KEY`),
   `local` (an OpenAI-compatible runtime at `PCARA_LOCAL_AI_URL`) and
   `replay:FILE` (recorded answers, no network). Every provider other than
-  `opencodego` needs an explicit `--model`.
+  `opencodego` needs an explicit `--model`. Provider keys can come from the
+  named environment variable or be saved locally through `pcara ui` Settings
+  (`docs/UI.md`); environment variables take precedence.
 - **Egress.** Every request is `full-source` through the `pcara-ai` gateway
   (`docs/P3-AI.md`). A hosted provider is refused, with nothing sent, unless
   `--allow-source-egress` names that provider and `--max-tokens` or

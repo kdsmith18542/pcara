@@ -136,9 +136,11 @@ records apply. The default provider is `opencodego` and its default model is
 OpenCode Go lists that model with 0-day retention under DeepSeek's ZDR
 agreement, which is renewed monthly and was valid through 2026-12-31 at the
 time of writing; recheck current terms before a live run. The live provider
-must be configured in the environment (`OPENCODE_API_KEY` for `opencodego`,
-for example). Pricing remains deferred until longer testing and a measured live
-benchmark.
+key can be supplied through the environment (`OPENCODE_API_KEY` for
+`opencodego`, for example) or saved locally with `pcara ui` Settings (see
+`docs/UI.md`); environment variables take precedence, and new MCP-spawned
+`pcara` calls load saved keys at startup. Pricing remains deferred until longer
+testing and a measured live benchmark.
 
 To enable it in a client configuration, append the flag to the server command,
 for example OpenCode:
