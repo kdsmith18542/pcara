@@ -259,3 +259,161 @@ fn cli_lock_verify_ci_and_errors() {
     let bad = run(&["detect".as_ref(), bad_root.as_os_str()]);
     assert_eq!(bad.status.code(), Some(2));
 }
+
+#[test]
+fn cli_worker_profile_cache_and_run_guardrails() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = fixture();
+    let profile_path = temp.path().join("worker-profile.json");
+    let hex_a = "a".repeat(64);
+    let hex_b = "b".repeat(64);
+    let args = [
+        "worker-profile".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--output".as_ref(),
+        profile_path.as_os_str(),
+    ];
+    let generated = run(&args);
+    assert!(generated.status.success(), "{}", text(&generated));
+    let profile_bytes = fs::read(&profile_path).expect("profile file");
+    let validated = pcara_cryptosec::load_worker_profile(&profile_bytes).expect("profile valid");
+    assert_eq!(validated.profile.commands.len(), 2);
+    assert_eq!(validated.profile.network, "none");
+    let duplicate = run(&args);
+    assert_eq!(duplicate.status.code(), Some(2));
+    let mut force_args = args.to_vec();
+    force_args.push("--force".as_ref());
+    assert!(run(&force_args).status.success());
+
+    let missing_argv = run(&[
+        "worker-profile".as_ref(),
+        "audit-static".as_ref(),
+        root.as_os_str(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--output".as_ref(),
+        temp.path().join("unused.json").as_os_str(),
+    ]);
+    assert_eq!(missing_argv.status.code(), Some(2));
+    let bad_env = run(&[
+        "worker-profile".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--env".as_ref(),
+        "BROKEN".as_ref(),
+        "--output".as_ref(),
+        temp.path().join("unused2.json").as_os_str(),
+    ]);
+    assert_eq!(bad_env.status.code(), Some(2));
+
+    let cache = run(&[
+        "cache".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert!(cache.status.success(), "{}", text(&cache));
+    let value: Value = serde_json::from_slice(&cache.stdout).expect("cache JSON");
+    assert_eq!(value["schema_version"], "polyforge.cache.v1");
+    assert_eq!(value["entries"].as_array().map(Vec::len), Some(2));
+    let cache_text = run(&["cache".as_ref(), "build".as_ref(), root.as_os_str()]);
+    assert!(text(&cache_text).contains("cache keys for task 'build'"));
+
+    let missing_profile = run(&[
+        "run".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--profile".as_ref(),
+        temp.path().join("missing-profile.json").as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("image.tar").as_os_str(),
+        "--output".as_ref(),
+        temp.path().join("out").as_os_str(),
+    ]);
+    assert_eq!(missing_profile.status.code(), Some(2));
+
+    let mut wrong_command: Value = serde_json::from_slice(&profile_bytes).expect("profile JSON");
+    wrong_command["commands"][0]["id"] = Value::String("unrelated".to_string());
+    let wrong_path = temp.path().join("wrong-command.json");
+    fs::write(
+        &wrong_path,
+        serde_json::to_vec_pretty(&wrong_command).expect("JSON"),
+    )
+    .expect("write");
+    let wrong_run = run(&[
+        "run".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--profile".as_ref(),
+        wrong_path.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("image.tar").as_os_str(),
+        "--output".as_ref(),
+        temp.path().join("out2").as_os_str(),
+    ]);
+    assert_eq!(wrong_run.status.code(), Some(2));
+
+    let mut with_dependency: Value = serde_json::from_slice(&profile_bytes).expect("profile JSON");
+    with_dependency["inputs"]["dependencies"] = serde_json::json!([{
+        "name": "deps",
+        "sha256": "c".repeat(64),
+        "format": "tar",
+        "mount": "/work/deps",
+    }]);
+    let dependency_path = temp.path().join("with-dependency.json");
+    fs::write(
+        &dependency_path,
+        serde_json::to_vec_pretty(&with_dependency).expect("JSON"),
+    )
+    .expect("write");
+    let missing_dependency = run(&[
+        "run".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--profile".as_ref(),
+        dependency_path.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("image.tar").as_os_str(),
+        "--output".as_ref(),
+        temp.path().join("out3").as_os_str(),
+    ]);
+    assert_eq!(missing_dependency.status.code(), Some(2));
+    assert!(text(&missing_dependency).contains("--dependency deps=FILE"));
+}

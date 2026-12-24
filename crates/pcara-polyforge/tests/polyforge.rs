@@ -453,3 +453,113 @@ fn parses_other_manifests_workspace_filters_and_reports_bad_inputs() {
     let text = render_lockfile(&build_lockfile(&bad_ws)).expect("render bad lock");
     assert!(verify_lockfile(&bad_ws, &text).expect("verify").0);
 }
+
+#[test]
+fn worker_profile_generation_and_cache_keys_are_deterministic() {
+    let root = fixture_path("polyforge-polyglot");
+    let workspace = load_workspace(&root).expect("workspace loads");
+    let build_task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//crates/api:build")
+        .expect("api build");
+    assert_eq!(build_task.argv, vec!["cargo", "build", "-p", "api-server"]);
+    let id = pcara_polyforge::worker_command_id("//crates/api:build");
+    assert!(id.starts_with("pf-"));
+    assert_eq!(id.len(), 19);
+    assert_eq!(id, pcara_polyforge::worker_command_id("//crates/api:build"));
+    let spec = pcara_polyforge::WorkerProfileSpec {
+        name: Some("PolyForge Demo".to_string()),
+        runtime_version: "release-20261222.0".to_string(),
+        runtime_sha256: Some("c".repeat(64)),
+        rootfs_sha256: "a".repeat(64),
+        archive_format: "tar".to_string(),
+        sbom_sha256: "b".repeat(64),
+        reviewer: "owner".to_string(),
+        review_date: "2026-12-24".to_string(),
+        toolchain: Vec::new(),
+        env: std::collections::BTreeMap::new(),
+    };
+    let profile = pcara_polyforge::build_worker_profile_document(
+        &workspace,
+        "build",
+        Some("crates/api"),
+        &spec,
+    )
+    .expect("profile document");
+    assert_eq!(profile["profile_version"], "1.0.0");
+    assert_eq!(profile["name"], "polyforge-demo");
+    assert_eq!(profile["backend"]["runtime_sha256"], "c".repeat(64));
+    assert_eq!(profile["network"], "none");
+    assert_eq!(profile["outputs"], serde_json::json!([]));
+    assert_eq!(profile["limits"]["wall_seconds"], 900);
+    let commands = profile["commands"].as_array().expect("commands");
+    assert_eq!(commands.len(), 2);
+    assert_eq!(
+        commands[0]["id"],
+        pcara_polyforge::worker_command_id("//crates/core:build")
+    );
+    assert_eq!(
+        commands[0]["argv"],
+        serde_json::json!(["cargo", "build", "-p", "core-lib"])
+    );
+    assert!(matches!(
+        pcara_polyforge::build_worker_profile_document(&workspace, "audit-static", None, &spec),
+        Err(PolyForgeError::Workspace(_))
+    ));
+    let mut bad_spec = spec.clone();
+    bad_spec.archive_format = "zip".to_string();
+    assert!(matches!(
+        pcara_polyforge::build_worker_profile_document(&workspace, "build", None, &bad_spec),
+        Err(PolyForgeError::InvalidConfig(_))
+    ));
+
+    let cache = pcara_polyforge::cache_key_document(&workspace, "build", Some("crates/api"))
+        .expect("cache keys");
+    assert_eq!(cache["schema_version"], "polyforge.cache.v1");
+    let entries = cache["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0]["cache_key"]
+        .as_str()
+        .is_some_and(|key| key.starts_with("sha256:")));
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    write_file(
+        temp.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"cache-demo\"\n[tasks.check]\nargv = [\"echo\", \"check\"]\ninputs = [\"src/*.txt\", \"**/*.py\"]\ncache = true\n",
+    );
+    write_file(
+        temp.path(),
+        "Cargo.toml",
+        "[package]\nname = \"cache-core\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(temp.path(), "src/a.txt", "one");
+    write_file(temp.path(), "src/b.md", "ignored");
+    write_file(temp.path(), "pkg/c.py", "print(1)");
+    let ws = load_workspace(temp.path()).expect("cache workspace");
+    let check = ws
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:check")
+        .expect("check task");
+    assert_eq!(check.command, "echo check");
+    assert_eq!(check.argv, vec!["echo", "check"]);
+    let first = pcara_polyforge::cache_key_document(&ws, "check", None).expect("cache first");
+    let second = pcara_polyforge::cache_key_document(&ws, "check", None).expect("cache second");
+    assert_eq!(
+        first["entries"][0]["cache_key"],
+        second["entries"][0]["cache_key"]
+    );
+    assert_eq!(first["entries"][0]["components"]["input_file_count"], 2);
+    write_file(temp.path(), "src/a.txt", "two");
+    let ws_changed = load_workspace(temp.path()).expect("changed workspace");
+    let third =
+        pcara_polyforge::cache_key_document(&ws_changed, "check", None).expect("cache third");
+    assert_ne!(
+        first["entries"][0]["cache_key"],
+        third["entries"][0]["cache_key"]
+    );
+    assert!(glob_matches("*.py", "c.py"));
+    assert!(!glob_matches("*.py", "c.txt"));
+}

@@ -93,6 +93,8 @@ pub struct TaskConfig {
     pub description: Option<String>,
     pub depends_on: Vec<String>,
     pub cmd: Option<String>,
+    #[serde(default)]
+    pub argv: Vec<String>,
     pub cache: Option<bool>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
@@ -179,6 +181,8 @@ pub struct Task {
     pub name: String,
     pub description: String,
     pub command: String,
+    #[serde(default)]
+    pub argv: Vec<String>,
     pub depends_on: Vec<String>,
     pub cache: bool,
     pub inputs: Vec<String>,
@@ -293,6 +297,33 @@ fn load_config(root: &Path) -> Result<(ForgeConfig, Option<String>), PolyForgeEr
     Ok((ForgeConfig::default(), None))
 }
 
+fn wildcard_segment(pattern: &str, name: &str) -> bool {
+    let p = pattern.chars().collect::<Vec<_>>();
+    let n = name.chars().collect::<Vec<_>>();
+    let (mut pi, mut ni) = (0usize, 0usize);
+    let (mut star, mut mark) = (None, 0usize);
+    while ni < n.len() {
+        if pi < p.len() && p[pi] == n[ni] {
+            pi += 1;
+            ni += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ni;
+            pi += 1;
+        } else if let Some(star_index) = star {
+            pi = star_index + 1;
+            mark += 1;
+            ni = mark;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
 pub fn glob_matches(pattern: &str, path: &str) -> bool {
     let pattern_segments: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
     let path_segments: Vec<&str> = path
@@ -308,7 +339,7 @@ pub fn glob_matches(pattern: &str, path: &str) -> bool {
                 }
                 !path.is_empty() && matches(pat, &path[1..])
             }
-            (Some(p), Some(s)) if *p == "*" || *p == *s => matches(&pat[1..], &path[1..]),
+            (Some(p), Some(s)) if wildcard_segment(p, s) => matches(&pat[1..], &path[1..]),
             _ => false,
         }
     }
@@ -858,9 +889,14 @@ fn collect_files(
 struct DefaultTask {
     description: &'static str,
     command: String,
+    argv: Vec<String>,
     depends_on: Vec<String>,
     cache: bool,
     inputs: Vec<&'static str>,
+}
+
+fn argv(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_string()).collect()
 }
 
 fn default_tasks_for(
@@ -875,6 +911,12 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Build the Rust package",
                     command: format!("cargo build -p {}", package.name),
+                    argv: vec![
+                        "cargo".to_string(),
+                        "build".to_string(),
+                        "-p".to_string(),
+                        package.name.clone(),
+                    ],
                     depends_on: vec!["^build".to_string()],
                     cache: true,
                     inputs: vec!["src/**", "Cargo.toml"],
@@ -885,6 +927,12 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Run cargo tests for the Rust package",
                     command: format!("cargo test -p {}", package.name),
+                    argv: vec![
+                        "cargo".to_string(),
+                        "test".to_string(),
+                        "-p".to_string(),
+                        package.name.clone(),
+                    ],
                     depends_on: vec!["build".to_string()],
                     cache: true,
                     inputs: vec!["src/**", "tests/**", "Cargo.toml"],
@@ -895,6 +943,13 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Run clippy for the Rust package",
                     command: format!("cargo clippy -p {} --all-targets", package.name),
+                    argv: vec![
+                        "cargo".to_string(),
+                        "clippy".to_string(),
+                        "-p".to_string(),
+                        package.name.clone(),
+                        "--all-targets".to_string(),
+                    ],
                     depends_on: vec!["build".to_string()],
                     cache: true,
                     inputs: vec!["src/**", "Cargo.toml"],
@@ -905,6 +960,7 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Check Rust formatting",
                     command: "cargo fmt --check".to_string(),
+                    argv: argv(&["cargo", "fmt", "--check"]),
                     depends_on: Vec::new(),
                     cache: false,
                     inputs: vec!["src/**", "Cargo.toml"],
@@ -928,6 +984,7 @@ fn default_tasks_for(
                         DefaultTask {
                             description,
                             command: format!("npm run {name}"),
+                            argv: vec!["npm".to_string(), "run".to_string(), name.to_string()],
                             depends_on: depends_on.into_iter().map(str::to_string).collect(),
                             cache,
                             inputs: vec!["src/**", "package.json"],
@@ -937,13 +994,24 @@ fn default_tasks_for(
             }
         }
         "python" => {
-            for (name, description, command) in [
-                ("test", "Run Python tests with pytest", "uv run pytest"),
-                ("lint", "Lint Python with ruff", "uv run ruff check"),
+            for (name, description, command, command_argv) in [
+                (
+                    "test",
+                    "Run Python tests with pytest",
+                    "uv run pytest",
+                    vec!["uv", "run", "pytest"],
+                ),
+                (
+                    "lint",
+                    "Lint Python with ruff",
+                    "uv run ruff check",
+                    vec!["uv", "run", "ruff", "check"],
+                ),
                 (
                     "fmt",
                     "Check Python formatting with ruff",
                     "uv run ruff format --check",
+                    vec!["uv", "run", "ruff", "format", "--check"],
                 ),
             ] {
                 tasks.insert(
@@ -951,6 +1019,7 @@ fn default_tasks_for(
                     DefaultTask {
                         description,
                         command: command.to_string(),
+                        argv: argv(&command_argv),
                         depends_on: Vec::new(),
                         cache: true,
                         inputs: vec!["**/*.py", "pyproject.toml"],
@@ -964,6 +1033,7 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Build the Go module",
                     command: "go build ./...".to_string(),
+                    argv: argv(&["go", "build", "./..."]),
                     depends_on: vec!["^build".to_string()],
                     cache: true,
                     inputs: vec!["**/*.go", "go.mod", "go.sum"],
@@ -974,6 +1044,7 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Run Go tests",
                     command: "go test ./...".to_string(),
+                    argv: argv(&["go", "test", "./..."]),
                     depends_on: vec!["build".to_string()],
                     cache: true,
                     inputs: vec!["**/*.go", "go.mod", "go.sum"],
@@ -984,6 +1055,7 @@ fn default_tasks_for(
                 DefaultTask {
                     description: "Run go vet",
                     command: "go vet ./...".to_string(),
+                    argv: argv(&["go", "vet", "./..."]),
                     depends_on: vec!["build".to_string()],
                     cache: true,
                     inputs: vec!["**/*.go", "go.mod", "go.sum"],
@@ -1008,15 +1080,21 @@ fn build_tasks(
     for name in names {
         let base = defaults.remove(&name);
         let configured = config.tasks.get(&name);
+        let task_argv = configured
+            .map(|task| task.argv.clone())
+            .filter(|argv| !argv.is_empty())
+            .or_else(|| base.as_ref().map(|task| task.argv.clone()))
+            .unwrap_or_default();
         let command = configured
             .and_then(|task| task.cmd.clone())
-            .or_else(|| base.as_ref().map(|task| task.command.clone()));
+            .or_else(|| base.as_ref().map(|task| task.command.clone()))
+            .or_else(|| (!task_argv.is_empty()).then(|| task_argv.join(" ")));
         let Some(command) = command else {
             diagnostics.push(diagnostic(
                 "warning",
                 "polyforge.task.missing_command",
                 format!(
-                    "task '{name}' has no command and no built-in default for {}",
+                    "task '{name}' has no command/argv and no built-in default for {}",
                     package.id
                 ),
                 Some(&package.id),
@@ -1066,6 +1144,7 @@ fn build_tasks(
             name,
             description,
             command,
+            argv: task_argv,
             depends_on,
             cache,
             inputs,
@@ -1949,6 +2028,7 @@ fn task_definition_hash(task: &Task) -> String {
         "name": task.name,
         "description": task.description,
         "command": task.command,
+        "argv": task.argv,
         "depends_on": task.depends_on,
         "cache": task.cache,
         "inputs": task.inputs,
@@ -2218,4 +2298,309 @@ pub fn github_actions_workflow(workspace: &LoadedWorkspace) -> String {
         "name: PolyForge CI ({name})\n\non:\n  pull_request:\n  push:\n    branches: [main]\n\njobs:\n  polyforge:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - name: Detect workspace\n        run: pcara polyforge detect . --json\n      - name: Plan affected tests\n        run: pcara polyforge affected . --base origin/main --task test --json\n"
         , name = workspace.workspace_name
     )
+}
+
+/// Deterministic CryptoSec worker profile command id for a PolyForge task id.
+/// The profile command id namespace only allows lower-case letters, digits,
+/// `.`, `_` and `-`; package/task characters are replaced by a stable hash.
+pub fn worker_command_id(task_id: &str) -> String {
+    let digest = Sha256::digest(task_id.as_bytes());
+    format!("pf-{}", hex::encode(&digest[..8]))
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkerProfileSpec {
+    pub name: Option<String>,
+    pub runtime_version: String,
+    pub runtime_sha256: Option<String>,
+    pub rootfs_sha256: String,
+    pub archive_format: String,
+    pub sbom_sha256: String,
+    pub reviewer: String,
+    pub review_date: String,
+    pub toolchain: Vec<(String, String)>,
+    pub env: BTreeMap<String, String>,
+}
+
+fn sanitize_profile_name(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() || matches!(lower, '.' | '_' | '-') {
+            out.push(lower);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= 64 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches(|ch| ch == '.' || ch == '_' || ch == '-');
+    if trimmed.is_empty() {
+        "polyforge-workspace".to_string()
+    } else {
+        trimmed.chars().take(64).collect()
+    }
+}
+
+/// Build a valid `cryptosec-worker-profile` JSON document for the tasks in a
+/// PolyForge plan. It does not execute anything. Every command's argv comes
+/// from the PolyForge task (no shell evaluation); limits stay within the
+/// ADR-0031 ceilings.
+pub fn build_worker_profile_document(
+    workspace: &LoadedWorkspace,
+    task_name: &str,
+    package_filter: Option<&str>,
+    spec: &WorkerProfileSpec,
+) -> Result<Value, PolyForgeError> {
+    let plan = plan_document(workspace, task_name, package_filter)?;
+    let nodes = plan["nodes"]
+        .as_array()
+        .ok_or_else(|| PolyForgeError::Workspace("plan has no nodes".to_string()))?;
+    let mut tasks = Vec::new();
+    for node in nodes {
+        let Some(task_id) = node["task_id"].as_str() else {
+            continue;
+        };
+        let Some(task) = task_by_id(workspace, task_id) else {
+            continue;
+        };
+        if task.argv.is_empty() {
+            return Err(PolyForgeError::Workspace(format!(
+                "task '{}' has no argv; worker execution requires explicit argv (no shell)",
+                task.id
+            )));
+        }
+        tasks.push(task);
+    }
+    if tasks.is_empty() || tasks.len() > 32 {
+        return Err(PolyForgeError::Workspace(format!(
+            "plan has {} task(s); a worker profile accepts 1 to 32 commands",
+            tasks.len()
+        )));
+    }
+    if !matches!(spec.archive_format.as_str(), "tar" | "tar.gz") {
+        return Err(PolyForgeError::InvalidConfig(format!(
+            "unsupported archive format '{}'; use tar or tar.gz",
+            spec.archive_format
+        )));
+    }
+    let profile_name = spec
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("polyforge-{}", workspace.workspace_name));
+    let profile_name = sanitize_profile_name(&profile_name);
+    let mut toolchain: Vec<Value> = if spec.toolchain.is_empty() {
+        workspace
+            .tools
+            .iter()
+            .map(|(name, version)| json!({"name": name, "version": version}))
+            .collect()
+    } else {
+        spec.toolchain
+            .iter()
+            .map(|(name, version)| json!({"name": name, "version": version}))
+            .collect()
+    };
+    if toolchain.is_empty() {
+        toolchain.push(json!({"name": "workspace", "version": "unpinned"}));
+    }
+    let commands: Vec<Value> = tasks
+        .iter()
+        .map(|task| {
+            json!({
+                "id": worker_command_id(&task.id),
+                "argv": task.argv,
+                "workdir": "/work/repo",
+                "timeout_seconds": 900,
+            })
+        })
+        .collect();
+    let mut env = spec.env.clone();
+    if env.is_empty() {
+        env.insert(
+            "PATH".to_string(),
+            "/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin".to_string(),
+        );
+        env.insert(
+            "CARGO_TARGET_DIR".to_string(),
+            "/work/scratch/target".to_string(),
+        );
+    }
+    let mut backend = json!({
+        "kind": "gvisor-runsc",
+        "runtime_version": spec.runtime_version,
+        "platform": "auto",
+    });
+    if let Some(runtime_sha256) = &spec.runtime_sha256 {
+        if let Some(object) = backend.as_object_mut() {
+            object.insert("runtime_sha256".to_string(), json!(runtime_sha256));
+        }
+    }
+    Ok(json!({
+        "profile_version": "1.0.0",
+        "name": profile_name,
+        "backend": backend,
+        "image": {
+            "rootfs_sha256": spec.rootfs_sha256,
+            "format": spec.archive_format,
+            "sbom_sha256": spec.sbom_sha256,
+            "license_review": {
+                "reviewer": spec.reviewer,
+                "date": spec.review_date,
+            },
+        },
+        "toolchain": toolchain,
+        "workload": {"uid": 65534, "gid": 65534},
+        "inputs": {"repository_mount": "/work/repo", "dependencies": []},
+        "scratch": {"mount": "/work/scratch", "size_mb": 3072},
+        "commands": commands,
+        "outputs": [],
+        "limits": {
+            "cpus": 4,
+            "memory_mb": 4096,
+            "pids": 512,
+            "stdout_bytes": 4_194_304,
+            "stderr_bytes": 4_194_304,
+            "wall_seconds": 900,
+        },
+        "network": "none",
+        "env": env,
+    }))
+}
+
+fn hash_task_inputs(
+    workspace: &LoadedWorkspace,
+    package: &Package,
+    task: &Task,
+) -> Result<(String, u64), PolyForgeError> {
+    if task.inputs.is_empty() {
+        return Ok((sha256_digest(b"[]"), 0));
+    }
+    let mut excluded: BTreeSet<String> = DEFAULT_EXCLUDED_DIRS
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect();
+    for name in &workspace.config.workspace.exclude {
+        if !name.contains('*') && !name.contains('/') {
+            excluded.insert(name.clone());
+        }
+    }
+    let mut builder = WalkBuilder::new(&workspace.root);
+    builder
+        .hidden(false)
+        .git_ignore(true)
+        .git_global(false)
+        .git_exclude(true)
+        .follow_links(false);
+    let filter_dirs = excluded.clone();
+    builder.filter_entry(move |entry| {
+        if entry.depth() == 0 {
+            return true;
+        }
+        if entry.file_type().is_some_and(|kind| kind.is_dir()) {
+            !filter_dirs.contains(&entry.file_name().to_string_lossy().to_string())
+        } else {
+            true
+        }
+    });
+    let prefix = if package.root == "." {
+        String::new()
+    } else {
+        format!("{}/", package.root)
+    };
+    let mut inputs = Vec::new();
+    for result in builder.build() {
+        let entry = result.map_err(|error| PolyForgeError::Workspace(format!("walk: {error}")))?;
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let Ok(relative) = entry.path().strip_prefix(&workspace.root) else {
+            continue;
+        };
+        let relative = sanitize_rel_path(relative);
+        let local = if prefix.is_empty() {
+            relative.as_str()
+        } else if let Some(rest) = relative.strip_prefix(&prefix) {
+            rest
+        } else {
+            continue;
+        };
+        if !task
+            .inputs
+            .iter()
+            .any(|pattern| glob_matches(pattern, local))
+        {
+            continue;
+        }
+        let bytes = fs::read(entry.path()).map_err(|error| io_error(entry.path(), error))?;
+        inputs.push(json!({"path": local, "sha256": sha256_digest(&bytes)}));
+    }
+    inputs.sort_by(|left, right| left["path"].as_str().cmp(&right["path"].as_str()));
+    let count = inputs.len() as u64;
+    let value = Value::Array(inputs);
+    Ok((sha256_digest(value.to_string().as_bytes()), count))
+}
+
+/// Compute deterministic cache-key components for every task in a plan. No
+/// command runs and no cache is populated or restored.
+pub fn cache_key_document(
+    workspace: &LoadedWorkspace,
+    task_name: &str,
+    package_filter: Option<&str>,
+) -> Result<Value, PolyForgeError> {
+    let plan = plan_document(workspace, task_name, package_filter)?;
+    let lock = build_lockfile(workspace);
+    let nodes = plan["nodes"]
+        .as_array()
+        .ok_or_else(|| PolyForgeError::Workspace("plan has no nodes".to_string()))?;
+    let tools_value = serde_json::to_value(&workspace.tools)
+        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+    let lockfiles_value = serde_json::to_value(&workspace.lockfiles)
+        .map_err(|error| PolyForgeError::Workspace(error.to_string()))?;
+    let mut entries = Vec::new();
+    for node in nodes {
+        let Some(task_id) = node["task_id"].as_str() else {
+            continue;
+        };
+        let Some(task) = task_by_id(workspace, task_id) else {
+            continue;
+        };
+        let Some(package) = workspace
+            .packages
+            .iter()
+            .find(|package| package.id == task.package_id)
+        else {
+            continue;
+        };
+        let (input_hash, input_count) = hash_task_inputs(workspace, package, task)?;
+        let definition_hash = task_definition_hash(task);
+        let components = json!({
+            "task_definition": definition_hash,
+            "inputs": input_hash,
+            "input_file_count": input_count,
+            "config": workspace.config_sha256,
+            "tools": tools_value,
+            "lockfiles": lockfiles_value,
+            "workspace_graph": lock.workspace_graph_hash,
+        });
+        let cache_key = sha256_digest(components.to_string().as_bytes());
+        entries.push(json!({
+            "task_id": task.id,
+            "cache_key": cache_key,
+            "components": components,
+        }));
+    }
+    Ok(json!({
+        "schema_version": "polyforge.cache.v1",
+        "workspace": workspace.workspace_name,
+        "task": task_name,
+        "package_filter": package_filter,
+        "entries": entries,
+        "limitations": [
+            "Cache keys are deterministic metadata only; no task executes and no cache restore or remote cache is enabled.",
+            "Inputs are files matched by declared task input patterns inside the package root, excluding default/configured ignored directories.",
+            "Toolchain versions come from static Forge.toml/rust-toolchain data; installed compiler versions are not probed."
+        ],
+    }))
 }
