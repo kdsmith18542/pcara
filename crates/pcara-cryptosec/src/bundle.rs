@@ -29,8 +29,9 @@ use tar::{Archive, Builder, EntryType, Header};
 use crate::{
     io_error, render_html, AuditManifest, CryptoSecError, AI_REVIEW_SIDECAR_FILE,
     AI_REVIEW_SIDECAR_KIND, CRYPTOSEC_PRODUCT, DEPENDENCIES_SIDECAR_FILE,
-    DEPENDENCIES_SIDECAR_KIND, TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND,
-    WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
+    DEPENDENCIES_SIDECAR_KIND, ECONOMIC_INPUTS_SIDECAR_FILE, ECONOMIC_INPUTS_SIDECAR_KIND,
+    TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND, WORKER_RESULT_SIDECAR_FILE,
+    WORKER_RESULT_SIDECAR_KIND,
 };
 
 /// Schema version written by this producer.
@@ -78,10 +79,11 @@ pub const BUNDLE_ARTIFACT_FILES: [&str; 5] = [
 
 /// Optional files a bundle also contains when the audit declares them: the
 /// attached sidecars and the crypto inventory (`cbom.json`, ADR-0029).
-pub const BUNDLE_SIDECAR_FILES: [&str; 5] = [
+pub const BUNDLE_SIDECAR_FILES: [&str; 6] = [
     AI_REVIEW_SIDECAR_FILE,
     crate::CBOM_FILE,
     DEPENDENCIES_SIDECAR_FILE,
+    ECONOMIC_INPUTS_SIDECAR_FILE,
     TEST_RESULTS_SIDECAR_FILE,
     WORKER_RESULT_SIDECAR_FILE,
 ];
@@ -1192,6 +1194,7 @@ fn canonical_bundle_files(
     has_ai_review: bool,
     has_cbom: bool,
     has_dependencies: bool,
+    has_economic_inputs: bool,
     has_test_results: bool,
     has_worker_result: bool,
 ) -> Vec<&'static str> {
@@ -1205,6 +1208,9 @@ fn canonical_bundle_files(
     }
     if has_dependencies {
         files.push(DEPENDENCIES_SIDECAR_FILE);
+    }
+    if has_economic_inputs {
+        files.push(ECONOMIC_INPUTS_SIDECAR_FILE);
     }
     files.extend([
         "findings.json",
@@ -1247,6 +1253,10 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
         .files
         .iter()
         .any(|file| file.path == DEPENDENCIES_SIDECAR_FILE);
+    let has_economic_inputs = manifest
+        .files
+        .iter()
+        .any(|file| file.path == ECONOMIC_INPUTS_SIDECAR_FILE);
     let has_test_results = manifest
         .files
         .iter()
@@ -1267,6 +1277,7 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
         has_ai_review,
         has_cbom,
         has_dependencies,
+        has_economic_inputs,
         has_test_results,
         has_worker_result,
     );
@@ -1278,7 +1289,7 @@ fn validate_bundle_manifest_shape(manifest: &BundleManifest) -> Result<(), Crypt
             .any(|(file, expected)| file.path != *expected)
     {
         return Err(bundle_error(format!(
-            "bundle files must be the canonical report artifacts [{}] (plus ai-review.json, cbom.json, dependencies.json, test-results.json and/or worker-result.json when the audit has them) in order",
+            "bundle files must be the canonical report artifacts [{}] (plus ai-review.json, cbom.json, dependencies.json, economic-inputs.json, test-results.json and/or worker-result.json when the audit has them) in order",
             BUNDLE_ARTIFACT_FILES.join(", ")
         )));
     }
@@ -1452,6 +1463,7 @@ pub fn build_bundle_with_key(
         .map_err(|error| bundle_error(format!("could not load audit sidecars: {error}")))?;
     let mut sidecar_map: BTreeMap<String, Vec<u8>> = sidecar_files.into_iter().collect();
     let dependencies_bytes = sidecar_map.remove(DEPENDENCIES_SIDECAR_FILE);
+    let economic_inputs_bytes = sidecar_map.remove(ECONOMIC_INPUTS_SIDECAR_FILE);
     let test_results_bytes = sidecar_map.remove(TEST_RESULTS_SIDECAR_FILE);
     let worker_result_bytes = sidecar_map.remove(WORKER_RESULT_SIDECAR_FILE);
     let ai_review_bytes = sidecar_map.remove(AI_REVIEW_SIDECAR_FILE);
@@ -1466,6 +1478,9 @@ pub fn build_bundle_with_key(
     }
     if let Some(bytes) = &dependencies_bytes {
         artifact_bytes.push((DEPENDENCIES_SIDECAR_FILE, bytes.as_slice()));
+    }
+    if let Some(bytes) = &economic_inputs_bytes {
+        artifact_bytes.push((ECONOMIC_INPUTS_SIDECAR_FILE, bytes.as_slice()));
     }
     artifact_bytes.push(("findings.json", findings_bytes.as_slice()));
     artifact_bytes.push(("findings.sarif", findings_sarif_bytes.as_slice()));
@@ -1701,6 +1716,15 @@ fn validate_bundled_audit(
                 .is_some(),
         ),
         (
+            ECONOMIC_INPUTS_SIDECAR_KIND,
+            ECONOMIC_INPUTS_SIDECAR_FILE,
+            audit
+                .sidecars
+                .as_ref()
+                .and_then(|sidecars| sidecars.economic_inputs.as_ref())
+                .is_some(),
+        ),
+        (
             TEST_RESULTS_SIDECAR_KIND,
             TEST_RESULTS_SIDECAR_FILE,
             audit
@@ -1766,6 +1790,21 @@ fn validate_bundled_audit(
                 crate::sidecars::parse_test_results_sidecar(bytes).map_err(|error| {
                     bundle_error(format!("bundled '{file}' is invalid: {error}"))
                 })?;
+            } else if kind == ECONOMIC_INPUTS_SIDECAR_KIND {
+                let declared = audit
+                    .sidecars
+                    .as_ref()
+                    .and_then(|sidecars| sidecars.economic_inputs.as_ref());
+                let parsed =
+                    crate::sidecars::parse_economic_inputs_sidecar(bytes, &audit.snapshot_id)
+                        .map_err(|error| {
+                            bundle_error(format!("bundled '{file}' is invalid: {error}"))
+                        })?;
+                if declared != Some(&parsed.info) {
+                    return Err(bundle_error(format!(
+                        "bundled '{file}' does not match the sidecars.economic_inputs summary in audit.json"
+                    )));
+                }
             } else {
                 let declared = audit
                     .sidecars

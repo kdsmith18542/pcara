@@ -82,12 +82,14 @@ pub use release::{
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
 pub use sidecars::{
-    parse_ai_review_sidecar, parse_dependencies_sidecar, parse_test_results_sidecar,
-    parse_worker_result_sidecar, write_sidecar_files_from_audit, AiReviewSidecarProduct,
-    DependenciesSidecarProduct, TestResultsSidecarProduct, WorkerResultSidecarProduct,
-    AI_REVIEW_SIDECAR_FILE, AI_REVIEW_SIDECAR_KIND, DEPENDENCIES_SIDECAR_FILE,
-    DEPENDENCIES_SIDECAR_KIND, MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE,
-    TEST_RESULTS_SIDECAR_KIND, WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
+    parse_ai_review_sidecar, parse_dependencies_sidecar, parse_economic_inputs_sidecar,
+    parse_test_results_sidecar, parse_worker_result_sidecar, write_sidecar_files_from_audit,
+    AiReviewSidecarProduct, DependenciesSidecarProduct, EconomicInputsSidecarProduct,
+    TestResultsSidecarProduct, WorkerResultSidecarProduct, AI_REVIEW_SIDECAR_FILE,
+    AI_REVIEW_SIDECAR_KIND, DEPENDENCIES_SIDECAR_FILE, DEPENDENCIES_SIDECAR_KIND,
+    ECONOMIC_INPUTS_SCHEMA_VERSION, ECONOMIC_INPUTS_SIDECAR_FILE, ECONOMIC_INPUTS_SIDECAR_KIND,
+    MAX_AUDIT_SIDECAR_BYTES, TEST_RESULTS_SIDECAR_FILE, TEST_RESULTS_SIDECAR_KIND,
+    WORKER_RESULT_SIDECAR_FILE, WORKER_RESULT_SIDECAR_KIND,
 };
 pub use test_results::{
     normalize_cargo_test_output, normalize_forge_test_results, test_results_from_worker,
@@ -99,9 +101,10 @@ pub use test_results::{
 pub use tree::{repository_tree_sha256, MAX_TREE_ENTRIES, TREE_DIGEST_VERSION};
 pub use types::{
     AiReviewFindingSummary, AiReviewSidecarInfo, AnalyzerTool, ArtifactRef, AuditDiagnostic,
-    AuditManifest, AuditStatus, CompilerInfo, CoverageInfo, DependencySidecarInfo, FileCounts,
-    FindingsSummary, ProducerInfo, ProjectInfo, RepositoryInfo, RustPackageInfo, RustProjectInfo,
-    ScopeFile, ScopeInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool, SidecarsInfo,
+    AuditManifest, AuditStatus, CompilerInfo, CoverageInfo, DependencySidecarInfo,
+    EconomicInputAssumptionSummary, EconomicInputsSidecarInfo, FileCounts, FindingsSummary,
+    ProducerInfo, ProjectInfo, RepositoryInfo, RustPackageInfo, RustProjectInfo, ScopeFile,
+    ScopeInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool, SidecarsInfo,
     TestResultsSidecarInfo, ThreatModel, ToolsInfo, AUDIT_SCHEMA_VERSION,
     AUDIT_SCHEMA_VERSION_MIXED, AUDIT_SCHEMA_VERSION_RUST, ECOSYSTEM_EVM, ECOSYSTEM_RUST,
 };
@@ -196,6 +199,8 @@ pub enum CryptoSecError {
     InvalidGate(String),
     #[error("invalid dependency metadata: {0}")]
     InvalidDependencies(String),
+    #[error("invalid economic inputs: {0}")]
+    InvalidEconomicInputs(String),
     #[error("invalid recorded test results: {0}")]
     InvalidTestResults(String),
     #[error("invalid worker profile: {0}")]
@@ -259,6 +264,9 @@ pub struct AuditProduct {
     /// Canonical `ai-review.json` sidecar bytes to write when the audit was
     /// built with an AI review (ADR-0028).
     pub ai_review_json: Option<String>,
+    /// Canonical `economic-inputs.json` sidecar bytes to write when the audit
+    /// was built with operator-supplied economic assumptions (Phase 7).
+    pub economic_inputs_json: Option<String>,
 }
 
 /// Optional inputs for building an audit.
@@ -277,6 +285,9 @@ pub struct AuditOptions {
     /// `cryptosec-ai-review` bytes from `cryptosec ai-review` to attach as the
     /// `ai-review.json` sidecar (ADR-0028). Must be a review of this audit.
     pub ai_review_sidecar: Option<Vec<u8>>,
+    /// Validated `cryptosec-economic-inputs` JSON bytes to attach as the
+    /// `economic-inputs.json` sidecar (Phase 7).
+    pub economic_inputs_sidecar: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -532,6 +543,13 @@ fn finalize_audit_product(
                 sha256: ai_review.sha256.clone(),
             });
         }
+        if let Some(economic_inputs) = &sidecars.economic_inputs {
+            artifacts.push(ArtifactRef {
+                kind: sidecars::ECONOMIC_INPUTS_SIDECAR_KIND.to_string(),
+                file: economic_inputs.file.clone(),
+                sha256: economic_inputs.sha256.clone(),
+            });
+        }
     }
     manifest.artifacts = artifacts;
     let report_markdown = report::render_markdown(&manifest, findings);
@@ -560,6 +578,7 @@ fn finalize_audit_product(
         test_results_json: None,
         worker_result_json: None,
         ai_review_json: None,
+        economic_inputs_json: None,
     })
 }
 
@@ -1271,6 +1290,13 @@ pub fn build_audit_with_options(
         )?),
         None => None,
     };
+    let economic_inputs_sidecar = match &options.economic_inputs_sidecar {
+        Some(bytes) => Some(sidecars::parse_economic_inputs_sidecar(
+            bytes,
+            &snapshot.snapshot_id,
+        )?),
+        None => None,
+    };
     let mut sidecar_info = SidecarsInfo::default();
     if let Some(parsed) = &dependencies_sidecar {
         sidecar_info.dependencies = Some(parsed.info.clone());
@@ -1283,6 +1309,9 @@ pub fn build_audit_with_options(
     }
     if let Some(parsed) = &ai_review_sidecar {
         sidecar_info.ai_review = Some(parsed.info.clone());
+    }
+    if let Some(parsed) = &economic_inputs_sidecar {
+        sidecar_info.economic_inputs = Some(parsed.info.clone());
     }
     let sidecars = if sidecar_info.is_empty() {
         None
@@ -1879,6 +1908,7 @@ pub fn build_audit_with_options(
     product.test_results_json = test_results_sidecar.map(|parsed| parsed.json);
     product.worker_result_json = worker_result_sidecar.map(|parsed| parsed.json);
     product.ai_review_json = ai_review_sidecar.map(|parsed| parsed.json);
+    product.economic_inputs_json = economic_inputs_sidecar.map(|parsed| parsed.json);
     Ok(product)
 }
 
@@ -1936,6 +1966,12 @@ pub fn write_audit(
     }
     if let Some(ai_review_json) = &product.ai_review_json {
         files.push((sidecars::AI_REVIEW_SIDECAR_FILE, ai_review_json.as_str()));
+    }
+    if let Some(economic_inputs_json) = &product.economic_inputs_json {
+        files.push((
+            sidecars::ECONOMIC_INPUTS_SIDECAR_FILE,
+            economic_inputs_json.as_str(),
+        ));
     }
     let mut written = Vec::new();
     for (name, content) in files {

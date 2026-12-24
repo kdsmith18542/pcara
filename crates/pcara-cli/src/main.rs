@@ -539,6 +539,9 @@ struct CryptoSecAuditArgs {
     /// Attach validated dependency metadata JSON produced by `pcara cryptosec dependencies` as a recorded sidecar.
     #[arg(long, value_name = "FILE")]
     dependencies: Option<PathBuf>,
+    /// Attach validated `cryptosec-economic-inputs` JSON as the `economic-inputs.json` sidecar.
+    #[arg(long, value_name = "FILE")]
+    economic_inputs: Option<PathBuf>,
     /// Attach validated recorded test-results JSON produced by `pcara cryptosec test-results` as a recorded sidecar.
     #[arg(long, value_name = "FILE")]
     test_results: Option<PathBuf>,
@@ -931,6 +934,7 @@ impl CliError {
                 | CryptoSecError::InvalidKey(_)
                 | CryptoSecError::InvalidGate(_)
                 | CryptoSecError::InvalidDependencies(_)
+                | CryptoSecError::InvalidEconomicInputs(_)
                 | CryptoSecError::InvalidTestResults(_)
                 | CryptoSecError::InvalidWorkerProfile(_)
                 | CryptoSecError::InvalidWorkerResult(_)
@@ -2543,6 +2547,10 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
         Some(path) => Some(read_cryptosec_sidecar_input(path, "--dependencies")?),
         None => None,
     };
+    let economic_inputs_sidecar = match &args.economic_inputs {
+        Some(path) => Some(read_cryptosec_sidecar_input(path, "--economic-inputs")?),
+        None => None,
+    };
     let test_results_sidecar = match &args.test_results {
         Some(path) => Some(read_cryptosec_sidecar_input(path, "--test-results")?),
         None => None,
@@ -2566,6 +2574,7 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
             test_results_sidecar,
             worker_result_sidecar,
             ai_review_sidecar,
+            economic_inputs_sidecar,
         },
     )?;
     let written = write_audit(&output_absolute, &product, args.force)?;
@@ -2614,6 +2623,12 @@ fn run_cryptosec_audit(args: CryptoSecAuditArgs) -> Result<i32, CliError> {
                     test_results.summary.failed,
                     test_results.summary.skipped,
                     test_results.warning_count
+                );
+            }
+            if let Some(inputs) = &sidecars.economic_inputs {
+                eprintln!(
+                    "  sidecar economic inputs: {} assumption(s), {} limitation(s)",
+                    inputs.assumption_count, inputs.limitation_count
                 );
             }
         }

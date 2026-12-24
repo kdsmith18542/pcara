@@ -13,7 +13,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use pcara_export::{schema_errors, CRYPTOSEC_DEPENDENCIES_SCHEMA, CRYPTOSEC_TEST_RESULTS_SCHEMA};
+use pcara_export::{
+    schema_errors, CRYPTOSEC_DEPENDENCIES_SCHEMA, CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA,
+    CRYPTOSEC_TEST_RESULTS_SCHEMA,
+};
 use pcara_semantic::sha256_hex;
 use serde_json::Value;
 
@@ -23,8 +26,9 @@ use crate::test_results::{
 };
 use crate::types::{AiReviewFindingSummary, AiReviewSidecarInfo};
 use crate::types::{
-    ArtifactRef, AuditManifest, DependencySidecarInfo, SidecarTestInput, SidecarTestSummary,
-    SidecarTestTool, TestResultsSidecarInfo, WorkerResultSidecarInfo,
+    ArtifactRef, AuditManifest, DependencySidecarInfo, EconomicInputAssumptionSummary,
+    EconomicInputsSidecarInfo, SidecarTestInput, SidecarTestSummary, SidecarTestTool,
+    TestResultsSidecarInfo, WorkerResultSidecarInfo,
 };
 use crate::worker_run::{load_worker_result, WorkerRunStatus, WORKER_RESULT_VERSION};
 use crate::{io_error, CryptoSecError, CRYPTOSEC_PRODUCT};
@@ -45,6 +49,12 @@ pub const WORKER_RESULT_SIDECAR_KIND: &str = "worker-result-json";
 pub const AI_REVIEW_SIDECAR_FILE: &str = "ai-review.json";
 /// Artifact kind of an attached AI review sidecar.
 pub const AI_REVIEW_SIDECAR_KIND: &str = "ai-review-json";
+/// Canonical file name of an attached economic-inputs sidecar (Phase 7).
+pub const ECONOMIC_INPUTS_SIDECAR_FILE: &str = "economic-inputs.json";
+/// Artifact kind of an attached economic-inputs sidecar.
+pub const ECONOMIC_INPUTS_SIDECAR_KIND: &str = "economic-inputs-json";
+/// Schema version accepted for economic-inputs sidecars.
+pub const ECONOMIC_INPUTS_SCHEMA_VERSION: &str = "1.0.0";
 /// Maximum accepted size of a sidecar input or audit sidecar file.
 pub const MAX_AUDIT_SIDECAR_BYTES: usize = 16 * 1024 * 1024;
 
@@ -71,6 +81,112 @@ pub struct AiReviewSidecarProduct {
     pub info: AiReviewSidecarInfo,
     pub audit_id: String,
     pub json: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct EconomicInputsSidecarProduct {
+    pub info: EconomicInputsSidecarInfo,
+    pub json: String,
+}
+
+fn bound_text(value: Option<&Value>) -> Option<String> {
+    value.map(|value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    })
+}
+
+/// Validate a `cryptosec-economic-inputs` document for attachment to an audit
+/// of `snapshot_id`. When the sidecar declares `snapshot_id` it must match the
+/// audited snapshot. Returns the manifest summary and canonical JSON.
+pub fn parse_economic_inputs_sidecar(
+    bytes: &[u8],
+    snapshot_id: &str,
+) -> Result<EconomicInputsSidecarProduct, CryptoSecError> {
+    if bytes.len() > MAX_AUDIT_SIDECAR_BYTES {
+        return Err(CryptoSecError::InvalidEconomicInputs(format!(
+            "economic inputs sidecar exceeds the maximum size of {MAX_AUDIT_SIDECAR_BYTES} bytes"
+        )));
+    }
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        CryptoSecError::InvalidEconomicInputs(format!(
+            "economic inputs sidecar is not valid JSON: {error}"
+        ))
+    })?;
+    let errors = schema_errors(CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA, &value)?;
+    if !errors.is_empty() {
+        return Err(CryptoSecError::InvalidEconomicInputs(format!(
+            "economic inputs sidecar failed schema validation: {}",
+            errors.join("; ")
+        )));
+    }
+    let declared_snapshot = value.get("snapshot_id").and_then(Value::as_str);
+    if let Some(declared) = declared_snapshot {
+        if declared != snapshot_id {
+            return Err(CryptoSecError::InvalidEconomicInputs(format!(
+                "economic inputs sidecar is for snapshot {declared}, not the audited snapshot {snapshot_id}"
+            )));
+        }
+    }
+    let json = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&value)
+            .map_err(|error| CryptoSecError::InvalidEconomicInputs(error.to_string()))?
+    );
+    let assumptions: Vec<EconomicInputAssumptionSummary> = value["assumptions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|assumption| {
+            let scope = &assumption["scope"];
+            let bounds = &assumption["bounds"];
+            EconomicInputAssumptionSummary {
+                id: assumption["id"].as_str().unwrap_or_default().to_string(),
+                path: scope["path"].as_str().unwrap_or_default().to_string(),
+                contract: scope["contract"].as_str().unwrap_or_default().to_string(),
+                function: scope
+                    .get("function")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                parameter: assumption["parameter"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                unit: assumption["unit"].as_str().unwrap_or_default().to_string(),
+                bounds_min: bound_text(bounds.get("min")),
+                bounds_max: bound_text(bounds.get("max")),
+                source: assumption["source"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                note: assumption
+                    .get("note")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            }
+        })
+        .collect();
+    let limitations: Vec<String> = value["limitations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    let info = EconomicInputsSidecarInfo {
+        schema_version: value["schema_version"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
+        file: ECONOMIC_INPUTS_SIDECAR_FILE.to_string(),
+        sha256: sha256_hex(json.as_bytes()),
+        snapshot_id: declared_snapshot.map(str::to_string),
+        assumption_count: assumptions.len() as u64,
+        limitation_count: limitations.len() as u64,
+        assumptions,
+        limitations,
+    };
+    Ok(EconomicInputsSidecarProduct { info, json })
 }
 
 /// Validate a `cryptosec-ai-review` document for attachment to an audit of
@@ -406,7 +522,7 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
     if let Some(sidecars) = &manifest.sidecars {
         if sidecars.is_empty() {
             return Some(
-                "sidecars must declare at least one of dependencies, test_results, worker_result and ai_review"
+                "sidecars must declare at least one of dependencies, test_results, worker_result, ai_review and economic_inputs"
                     .to_string(),
             );
         }
@@ -427,6 +543,10 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
         .sidecars
         .as_ref()
         .and_then(|sidecars| sidecars.ai_review.as_ref());
+    let economic_inputs = manifest
+        .sidecars
+        .as_ref()
+        .and_then(|sidecars| sidecars.economic_inputs.as_ref());
     let checks = [
         (
             "ai_review",
@@ -476,6 +596,19 @@ pub(crate) fn sidecar_consistency_error(manifest: &AuditManifest) -> Option<Stri
             WORKER_RESULT_SIDECAR_FILE,
             WORKER_RESULT_VERSION,
             worker_result.map(|info| {
+                (
+                    info.file.as_str(),
+                    info.sha256.as_str(),
+                    info.schema_version.as_str(),
+                )
+            }),
+        ),
+        (
+            "economic_inputs",
+            ECONOMIC_INPUTS_SIDECAR_KIND,
+            ECONOMIC_INPUTS_SIDECAR_FILE,
+            ECONOMIC_INPUTS_SCHEMA_VERSION,
+            economic_inputs.map(|info| {
                 (
                     info.file.as_str(),
                     info.sha256.as_str(),
@@ -564,6 +697,27 @@ pub(crate) fn load_verified_sidecar_files(
             ))
         })?;
         files.push((TEST_RESULTS_SIDECAR_FILE.to_string(), bytes));
+    }
+    if let Some(info) = &sidecars.economic_inputs {
+        let path = audit_dir.join(ECONOMIC_INPUTS_SIDECAR_FILE);
+        let bytes = read_sidecar_bytes(&path, ECONOMIC_INPUTS_SIDECAR_FILE)?;
+        if sha256_hex(&bytes) != info.sha256 {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{ECONOMIC_INPUTS_SIDECAR_FILE} does not match the sidecars.economic_inputs digest in audit.json"
+            )));
+        }
+        let parsed =
+            parse_economic_inputs_sidecar(&bytes, &manifest.snapshot_id).map_err(|error| {
+                CryptoSecError::InvalidAudit(format!(
+                "{ECONOMIC_INPUTS_SIDECAR_FILE} is not a valid economic inputs sidecar: {error}"
+            ))
+            })?;
+        if &parsed.info != info {
+            return Err(CryptoSecError::InvalidAudit(format!(
+                "{ECONOMIC_INPUTS_SIDECAR_FILE} does not match the sidecars.economic_inputs summary in audit.json"
+            )));
+        }
+        files.push((ECONOMIC_INPUTS_SIDECAR_FILE.to_string(), bytes));
     }
     if let Some(info) = &sidecars.worker_result {
         let path = audit_dir.join(WORKER_RESULT_SIDECAR_FILE);

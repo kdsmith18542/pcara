@@ -1,9 +1,9 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-24  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), the optional operator-supplied economic-inputs sidecar (Phase 7), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
-**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
+**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--economic-inputs FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--algorithm hybrid|ed25519] [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--require-post-quantum] [--json]`
@@ -13,8 +13,8 @@
 **Worker CLI:** `pcara cryptosec worker validate-profile PROFILE [--json]`; `pcara cryptosec worker plan PROFILE --command ID --rootfs DIR --repo DIR [--dependency NAME=DIR]...`; `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR] [--json]`; `pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force] [--json]`
 **AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `deepseek-v4.1-flash`; other providers need `--model`)
 **Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-bundle-legacy/`
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-economic-inputs.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-economic-basic/`; `fixtures/cryptosec-bundle-legacy/`
 
 ## 1. Modular boundary
 
@@ -278,9 +278,10 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
     - `cryptosec bundle` includes declared sidecars in `bundle.json.files` and
       the deterministic archive in canonical order (`ai-review.json` when
       present, `audit.json`, `cbom.json` when present, optional
-      `dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
-      `report.md`, optional `test-results.json`, optional
-      `worker-result.json`), so `bundle_id` and the optional Ed25519 or hybrid
+      `dependencies.json`, optional `economic-inputs.json`, `findings.json`,
+      `findings.sarif`, `report.html`, `report.md`, optional
+      `test-results.json`, optional `worker-result.json`), so `bundle_id` and
+      the optional Ed25519 or hybrid
       Ed25519 + ML-DSA-65 signature cover them. `verify-bundle` checks the exact
       declared archive entry set, canonical order, sidecar digests/schemas and
       that the bundled `audit.json` declaration matches the bundle. Bundles of
@@ -289,6 +290,20 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
       digests, provenance, counts and the corresponding non-claims, or state
       that none were attached; the local review page also summarizes attached
       sidecars (or states none) and preserves the sidecar files.
+13. **Attaches an optional economic-inputs sidecar** (Phase 7):
+    - `cryptosec audit --economic-inputs FILE` validates a
+      `cryptosec-economic-inputs` `1.0.0` document (16 MiB limit), checks an
+      optional `snapshot_id` against the audited snapshot, canonicalizes it and
+      writes `economic-inputs.json` beside the report artifacts. The manifest
+      records `sidecars.economic_inputs` (canonical file, SHA-256, optional
+      snapshot, assumption/limitation counts, normalized assumptions and
+      limitations) and an `economic-inputs-json` artifact.
+    - Reports render the assumptions (scope path/contract/function, parameter,
+      unit, bounds, source, optional note) and limitations, or state when none
+      are attached; assumptions are operator-supplied, not verified against
+      deployment or chain state, and never financial advice. Bundles include
+      `economic-inputs.json` in canonical order after `dependencies.json`, and
+      loading/verification rejects tampered or summary-mismatched files.
 
 The CLI computes a PCARA snapshot with the output directory excluded from
 discovery, refuses `--output` equal to the scan root, and supports `--force`.
@@ -663,15 +678,16 @@ cargo run --locked -p pcara-cli -- cryptosec test-results forge-test.json \
   --forge-version 0.2.0 --output test-results.json
 ```
 
-Attach either or both validated sidecars to an audit; they are recorded in
-`audit.json`, written as `dependencies.json` / `test-results.json`, shown in
-reports and covered by bundles and their signatures without changing the
-audit's static status, findings or `audit_id`:
+Attach validated sidecars to an audit; they are recorded in `audit.json`,
+written as `dependencies.json` / `economic-inputs.json` /
+`test-results.json`, shown in reports and covered by bundles and their
+signatures without changing the audit's static status, findings or `audit_id`:
 
 ```sh
 cargo run --locked -p pcara-cli -- cryptosec audit . \
   --slither-json slither.json --slither-version 0.11.5 \
   --dependencies dependencies.json --test-results test-results.json \
+  --economic-inputs economic-inputs.json \
   --output cryptosec-out --force
 ```
 

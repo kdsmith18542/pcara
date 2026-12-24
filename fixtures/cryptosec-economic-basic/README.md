@@ -13,6 +13,9 @@ Synthetic fixture for the Phase 7 economic/value-flow rules
 - `test/Treasury.t.sol` repeats positive patterns on a Solidity test path that
   the rules must skip.
 - `labels.json` records the expected findings for the fixture.
+- `economic-inputs.json` is an example optional `cryptosec-economic-inputs` 1.0.0
+  sidecar for attaching operator assumptions with `pcara cryptosec audit
+  --economic-inputs`.
 
 These are syntax-local candidates for review, not confirmed losses or financial
 advice, and they do not fetch market, oracle or chain data.

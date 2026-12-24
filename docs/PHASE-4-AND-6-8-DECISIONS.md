@@ -3,12 +3,13 @@
 **Date:** 2026-12-24  
 **Decision owner:** engineering agent, delegated by the product owner on
 2026-12-24 ("make all the choices for me that optimal for this project").  
-**Status:** Choices made; first design deliverables written. Phase 7's first
-implementation increment (three Solidity economic/value-flow rules, synthetic
-fixture and `cryptosec-economic-inputs` 1.0.0 schema) is implemented and
-verified (2026-12-24). Phase 4, Phase 6 and Phase 8 remain gated on the
-prerequisites below. Nothing here authorizes running repository or chain code
-outside the ADR-0027 worker.
+**Status:** Choices made; first design deliverables written. Phase 7 is
+implemented and verified (2026-12-24): three Solidity economic/value-flow
+rules, synthetic fixture and `cryptosec-economic-inputs` 1.0.0 schema, plus
+optional attachment of the sidecar to CryptoSec audits/reports, bundles and
+verification. Phase 4, Phase 6 and Phase 8 remain gated on the prerequisites
+below. Nothing here authorizes running repository or chain code outside the
+ADR-0027 worker.
 
 ## Decision summary
 
@@ -16,7 +17,7 @@ outside the ADR-0027 worker.
 |---|---|---|---|
 | 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. Owner correction: the live domain is `polyglot.guru` (already up), not the spec's `polyrepo.solutions`. | Deferred: no PolyForge source, current output sample or pinned schema exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) and confirmation that the stale-risk v0.2 spec is still authoritative. |
 | 6 — CryptoSec laboratory depth | Conservative: no symbolic execution, fork RPC or exploit reproduction. Any future dynamic work reuses the ADR-0027 gVisor worker only. Existing Foundry/Cargo test evidence stays the supported path. | Deferred; design note and conformance plan below. | Accepted lab-policy ADR, extended escape/limit conformance tests, pinned toolchain/SBOM, approved corpus and cost budget. |
-| 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0 and unit/integration tests. | Optional next increment: attach the sidecar to CryptoSec audits/reports and add operator-assumption presentation. |
+| 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0, unit/integration tests, and optional `cryptosec audit --economic-inputs` attachment with report rendering, bundle inclusion and verification. | Next increments only if requested: more economic rules or sidecar tooling; no hosted/network dependency. |
 | 8 — Ecosystem and additional-chain coverage | **Solana/Anchor (Rust) is the first candidate** if the phase is authorized, because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Deferred; capability matrix and fixture plan below. | Owner scheduling plus ADR for additive Solana/Anchor classification and fixture. |
 
 ### Why Phase 7 is first
@@ -202,8 +203,9 @@ candidate, never a validated economic conclusion or financial advice.
 The schema is additive/optional, mirrored in `schemas/` and
 `crates/pcara-export/schemas/`, registered in `registry.json`, and has a
 compatibility fixture (`fixtures/contracts-v1/cryptosec-economic-inputs.valid.json`).
-Operator-supplied assumptions in reports are a later optional increment; no
-source or chain data is fetched by the schema.
+`pcara cryptosec audit --economic-inputs FILE` attaches a validated sidecar as
+`economic-inputs.json`; reports render assumptions and limitations, and bundles
+include/verify it. No source or chain data is fetched by the schema.
 
 ### Labeled benchmark and fixture
 
@@ -225,8 +227,9 @@ source or chain data is fetched by the schema.
 2. Done: synthetic fixture, labels and check integration test.
 3. Done: published `cryptosec-economic-inputs` 1.0.0 schema, mirrored copies,
    registry entry, compatibility fixture and negative-shape schema test.
-4. Not started (optional): attach the sidecar to CryptoSec audits and reports
-   with assumptions/limitations; no hosted/network dependency.
+4. Done: attach the sidecar via `cryptosec audit --economic-inputs`, render
+   assumptions/limitations in Markdown/HTML reports, copy on triage, include in
+   bundles and verify on load/bundle verification; no hosted/network dependency.
 5. Verified: `cargo fmt`, clippy, workspace tests, fuzz check and coverage
    gates.
 

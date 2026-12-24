@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "assumptions": [
+    {
+      "id": "fee-bound",
+      "scope": {
+        "path": "contracts/Treasury.sol",
+        "contract": "Treasury",
+        "function": "setFee"
+      },
+      "parameter": "feeBps",
+      "unit": "bps",
+      "bounds": {
+        "min": 0,
+        "max": 1000
+      },
+      "source": "declared",
+      "note": "Treasury fee must stay at or below 10%."
+    },
+    {
+      "id": "quorum-bound",
+      "scope": {
+        "path": "contracts/Treasury.sol",
+        "contract": "Treasury"
+      },
+      "parameter": "quorumPercent",
+      "unit": "percent",
+      "bounds": {
+        "max": 100
+      },
+      "source": "assumed"
+    }
+  ],
+  "limitations": [
+    "Assumptions are supplied by the operator and are not verified against deployment state."
+  ]
+}

@@ -54,20 +54,23 @@ digest, tool version, suite/test statuses and summary counts. Without
 `--from-worker`, CryptoSec does not execute tests or verify that the recorded
 output matches the current source tree.
 
-Attach either or both sidecars to the audit with `--dependencies` and
-`--test-results`:
+Attach validated sidecars to the audit with `--dependencies`,
+`--economic-inputs` (operator-supplied assumptions validated against
+`cryptosec-economic-inputs` 1.0.0) and `--test-results`:
 
 ```sh
 cargo run --locked -p pcara-cli -- cryptosec audit . \
   --slither-json slither.json --slither-version 0.11.5 \
   --dependencies dependencies.json --test-results test-results.json \
+  --economic-inputs economic-inputs.json \
   --output cryptosec-out --force
 ```
 
 Each sidecar is validated against its published schema and copied as
-`dependencies.json` / `test-results.json` beside the report artifacts, with a
-summary and SHA-256 recorded in `audit.json` (`sidecars` plus
-`dependencies-json` / `test-results-json` artifact entries). Sidecars are
+`dependencies.json` / `test-results.json` / `economic-inputs.json` beside the
+report artifacts, with a summary and SHA-256 recorded in `audit.json`
+(`sidecars` plus `dependencies-json` / `test-results-json` /
+`economic-inputs-json` artifact entries). Sidecars are
 recorded context: they do not change `audit_id`, the static-analysis status,
 findings or gate results, and report sections repeat the static/recorded
 non-claims. In-place triage preserves them; triage with a separate `--output`
@@ -278,8 +281,9 @@ hosted PKI/CRL service.
 When the audit declares attached sidecars or artifacts, `bundle` includes them
 in the archive and in `bundle.json.files` in canonical order:
 optional `ai-review.json`, `audit.json`, optional `cbom.json`, optional
-`dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
-`report.md`, optional `test-results.json`, optional `worker-result.json`. The
+`dependencies.json`, optional `economic-inputs.json`, `findings.json`,
+`findings.sarif`, `report.html`, `report.md`, optional `test-results.json`,
+optional `worker-result.json`. The
 `bundle_id` and optional signature cover them. `verify-bundle` checks the exact
 declared entry set, digests and sidecar schemas and rejects missing, extra or
 tampered entries (including an edited `cbom.json`, `ai-review.json` or

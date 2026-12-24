@@ -578,6 +578,35 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
                     let _ = writeln!(out);
                 }
             }
+            if let Some(inputs) = &sidecars.economic_inputs {
+                let _ = writeln!(out, "### Economic inputs: attached");
+                let _ = writeln!(out);
+                for (label, value) in economic_inputs_rows(inputs) {
+                    let _ = writeln!(out, "- {label}: `{}`", cell(&value));
+                }
+                let _ = writeln!(out);
+                let _ = writeln!(out, "{ECONOMIC_INPUTS_NOTE}");
+                let _ = writeln!(out);
+                if inputs.assumptions.is_empty() {
+                    let _ = writeln!(out, "No assumptions declared.");
+                    let _ = writeln!(out);
+                } else {
+                    let _ = writeln!(out, "#### Economic assumptions");
+                    let _ = writeln!(out);
+                    for assumption in &inputs.assumptions {
+                        let _ = writeln!(out, "- {}", economic_assumption_line(assumption));
+                    }
+                    let _ = writeln!(out);
+                }
+                if !inputs.limitations.is_empty() {
+                    let _ = writeln!(out, "#### Economic input limitations");
+                    let _ = writeln!(out);
+                    for limitation in &inputs.limitations {
+                        let _ = writeln!(out, "- {}", cell(limitation));
+                    }
+                    let _ = writeln!(out);
+                }
+            }
         }
     }
 
@@ -901,6 +930,46 @@ fn ai_review_rows(review: &crate::types::AiReviewSidecarInfo) -> Vec<(&'static s
             ),
         ),
     ]
+}
+
+const ECONOMIC_INPUTS_NOTE: &str = "Economic inputs are operator-supplied assumptions for Phase 7 economic/value-flow review. They are not verified against deployment or chain state and are never financial advice; any findings that use them remain candidates for human review.";
+
+fn economic_inputs_rows(
+    inputs: &crate::types::EconomicInputsSidecarInfo,
+) -> Vec<(&'static str, String)> {
+    let mut rows = vec![
+        ("File", inputs.file.clone()),
+        ("Schema version", inputs.schema_version.clone()),
+        ("SHA-256", inputs.sha256.clone()),
+        ("Assumptions", inputs.assumption_count.to_string()),
+        ("Limitations", inputs.limitation_count.to_string()),
+    ];
+    if let Some(snapshot_id) = &inputs.snapshot_id {
+        rows.insert(3, ("Snapshot", snapshot_id.clone()));
+    }
+    rows
+}
+
+fn economic_assumption_line(assumption: &crate::types::EconomicInputAssumptionSummary) -> String {
+    let scope = match &assumption.function {
+        Some(function) => format!("{}:{}:{}", assumption.path, assumption.contract, function),
+        None => format!("{}:{}", assumption.path, assumption.contract),
+    };
+    let bounds = match (&assumption.bounds_min, &assumption.bounds_max) {
+        (Some(min), Some(max)) => format!("{min}..{max}"),
+        (Some(min), None) => format!(">= {min}"),
+        (None, Some(max)) => format!("<= {max}"),
+        (None, None) => "unspecified".to_string(),
+    };
+    let note = assumption
+        .note
+        .as_ref()
+        .map(|note| format!("; note: {note}"))
+        .unwrap_or_default();
+    format!(
+        "`{}` at `{scope}` parameter `{}` ({}) bounds {bounds}, source `{}`{note}",
+        assumption.id, assumption.parameter, assumption.unit, assumption.source
+    )
 }
 
 fn worker_result_rows(
@@ -1680,6 +1749,42 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
                         );
                     }
                     out.push_str("</tbody></table>\n");
+                }
+            }
+            if let Some(inputs) = &sidecars.economic_inputs {
+                out.push_str("<h3>Economic inputs: attached</h3>\n<table><tbody>\n");
+                for (label, value) in economic_inputs_rows(inputs) {
+                    let _ = writeln!(
+                        out,
+                        "<tr><th>{}</th><td><code>{}</code></td></tr>",
+                        html_escape(label),
+                        html_escape(&value)
+                    );
+                }
+                let _ = writeln!(
+                    out,
+                    "</tbody></table>\n<p class=\"muted\">{}</p>",
+                    html_escape(ECONOMIC_INPUTS_NOTE)
+                );
+                if inputs.assumptions.is_empty() {
+                    out.push_str("<p>No assumptions declared.</p>\n");
+                } else {
+                    out.push_str("<h4>Economic assumptions</h4>\n<ul>\n");
+                    for assumption in &inputs.assumptions {
+                        let _ = writeln!(
+                            out,
+                            "<li>{}</li>",
+                            html_escape(&economic_assumption_line(assumption))
+                        );
+                    }
+                    out.push_str("</ul>\n");
+                }
+                if !inputs.limitations.is_empty() {
+                    out.push_str("<h4>Economic input limitations</h4>\n<ul>\n");
+                    for limitation in &inputs.limitations {
+                        let _ = writeln!(out, "<li>{}</li>", html_escape(limitation));
+                    }
+                    out.push_str("</ul>\n");
                 }
             }
         }

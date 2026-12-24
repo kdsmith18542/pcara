@@ -314,6 +314,8 @@ pub struct SidecarsInfo {
     pub worker_result: Option<WorkerResultSidecarInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_review: Option<AiReviewSidecarInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economic_inputs: Option<EconomicInputsSidecarInfo>,
 }
 
 impl SidecarsInfo {
@@ -322,7 +324,46 @@ impl SidecarsInfo {
             && self.test_results.is_none()
             && self.worker_result.is_none()
             && self.ai_review.is_none()
+            && self.economic_inputs.is_none()
     }
+}
+
+/// One operator-supplied economic assumption summarized for reports.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EconomicInputAssumptionSummary {
+    pub id: String,
+    pub path: String,
+    pub contract: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
+    pub parameter: String,
+    pub unit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds_min: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds_max: Option<String>,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Manifest summary of an attached, validated `cryptosec-economic-inputs`
+/// sidecar (`economic-inputs.json`, Phase 7). Operator-supplied assumptions
+/// and limitations; they are not verified against chain state and are never
+/// financial advice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EconomicInputsSidecarInfo {
+    pub schema_version: String,
+    pub file: String,
+    pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    pub assumption_count: u64,
+    pub limitation_count: u64,
+    pub assumptions: Vec<EconomicInputAssumptionSummary>,
+    pub limitations: Vec<String>,
 }
 
 /// Manifest summary of an attached, validated `cryptosec-ai-review` sidecar

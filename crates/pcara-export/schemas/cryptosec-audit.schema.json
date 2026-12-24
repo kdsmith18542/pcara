@@ -152,6 +152,110 @@
         }
       }
     },
+    "sidecar_economic_inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of a validated cryptosec-economic-inputs sidecar attached as economic-inputs.json (Phase 7): operator-supplied assumptions and limitations for economic/value-flow review. Assumptions are not verified against chain state and are never financial advice.",
+      "required": [
+        "schema_version",
+        "file",
+        "sha256",
+        "assumption_count",
+        "limitation_count",
+        "assumptions",
+        "limitations"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "file": {
+          "const": "economic-inputs.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "snapshot_id": {
+          "type": "string",
+          "pattern": "^pcara:sha256:[0-9a-f]{64}$"
+        },
+        "assumption_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limitation_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "path",
+              "contract",
+              "parameter",
+              "unit",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*\\.\\.).+$"
+              },
+              "contract": {
+                "type": "string",
+                "minLength": 1
+              },
+              "function": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parameter": {
+                "type": "string",
+                "minLength": 1
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bounds_min": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              "bounds_max": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              "source": {
+                "enum": [
+                  "declared",
+                  "assumed",
+                  "default"
+                ]
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "sidecar_test_results": {
       "type": "object",
       "additionalProperties": false,
@@ -909,7 +1013,7 @@
     "artifacts": {
       "type": "array",
       "minItems": 3,
-      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json, ai-review-json -> ai-review.json) and, from ADR-0029, the cbom-json CycloneDX 1.7 crypto inventory (cbom.json); audits written before it have no cbom-json entry.",
+      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, economic-inputs-json -> economic-inputs.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json, ai-review-json -> ai-review.json) and, from ADR-0029, the cbom-json CycloneDX 1.7 crypto inventory (cbom.json); audits written before it have no cbom-json entry.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -926,6 +1030,7 @@
               "report-markdown",
               "findings-sarif",
               "dependencies-json",
+              "economic-inputs-json",
               "test-results-json",
               "worker-result-json",
               "ai-review-json",
@@ -946,7 +1051,7 @@
     "sidecars": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional validated sidecars attached to this audit: static dependency metadata, externally recorded test results, a worker result from the opt-in gVisor worker (ADR-0027) and/or an AI review (ADR-0028). Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
+      "description": "Optional validated sidecars attached to this audit: static dependency metadata, externally recorded test results, a worker result from the opt-in gVisor worker (ADR-0027), an AI review (ADR-0028) and/or operator-supplied economic assumptions (Phase 7). Sidecars are recorded context; they do not change the static-analysis status, findings or audit_id.",
       "minProperties": 1,
       "properties": {
         "dependencies": {
@@ -960,6 +1065,9 @@
         },
         "ai_review": {
           "$ref": "#/$defs/sidecar_ai_review"
+        },
+        "economic_inputs": {
+          "$ref": "#/$defs/sidecar_economic_inputs"
         }
       }
     },
