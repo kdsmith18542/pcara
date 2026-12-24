@@ -207,6 +207,32 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 [`docs/PHASE-1-STATUS.md`](docs/PHASE-1-STATUS.md) and
 [`docs/P1-P2-EXECUTION-STATUS.md`](docs/P1-P2-EXECUTION-STATUS.md).
 
+## Use from AI coding harnesses (MCP)
+
+`pcara mcp` starts a local stdio [Model Context Protocol](https://modelcontextprotocol.io/)
+server for OpenCode, Claude Code, Codex and other MCP clients. It supports both
+MCP `2026-07-28` (`server/discover`) and the legacy `initialize` handshake, and
+exposes deterministic PCARA tools (`pcara_scan`, `pcara_check`, `pcara_query`,
+`pcara_impact`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate`, and more) as a
+thin wrapper over the CLI. No network, AI provider, shell, worker or repository
+code execution is involved.
+
+```jsonc
+// opencode.jsonc (OpenCode V2)
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "pcara": { "type": "local", "command": ["pcara", "mcp"], "cwd": "." }
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add --transport stdio pcara -- pcara mcp`. Codex:
+`[mcp_servers.pcara]` with `command = "pcara"`, `args = ["mcp"]`. See
+[`docs/MCP.md`](docs/MCP.md) for client setup, the tool list and safety limits.
+
 ## Features
 
 > The list below describes the retained v1 application. The Phase 1 Rust engine
@@ -343,6 +369,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P3-ANALYZER-PARITY.md](docs/P3-ANALYZER-PARITY.md) — ported v1 Python analyzer, parity fixtures and provenance
 - [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures
 - [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
+- [docs/MCP.md](docs/MCP.md) — local stdio MCP server (`pcara mcp`) and client setup for OpenCode, Claude Code and Codex
 - [docs/P3-UI-PARITY-MATRIX.md](docs/P3-UI-PARITY-MATRIX.md) — signed FastAPI parity matrix and React UI normalized-contract migration
 - [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md) — optional modular CryptoSec EVM static-audit slice, schema, CLI, fixtures and non-claims
 - [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) — end-to-end audit, review, gate, signed-bundle and retest-comparison workflow

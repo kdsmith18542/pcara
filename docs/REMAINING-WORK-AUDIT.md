@@ -27,7 +27,7 @@ minimal Phase 4 and Phases 6–8 scope notes in
 [`PHASE-4-AND-6-8-SCOPE.md`](PHASE-4-AND-6-8-SCOPE.md); pricing is deferred
 until longer testing, the measured live AI benchmark remains an owner decision,
 as does creating the release key. No locally actionable backlog item remains.
-See §0d–§0j.
+See §0d–§0k.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -231,6 +231,13 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Pricing deferred until longer testing | Decision recorded | Owner direction 2026-12-24: longer testing before pricing. Pricing (ADR-0010) remains gated/deferred; no pricing work started. The measured live AI-review benchmark (ADR-0028 §7) is still to run. |
 | Verification (2026-12-24, Windows) | Pass | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast` (303 passed, 0 failed, 0 ignored), `cargo check --manifest-path fuzz/Cargo.toml --locked` pass. |
 
+## 0k. Progress update — 2026-12-24 (MCP stdio server for AI coding harnesses)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Local MCP server (`pcara mcp`) | Done | New `crates/pcara-cli/src/mcp.rs` and `pcara mcp` subcommand. Newline-delimited JSON-RPC 2.0 over stdio; supports modern MCP `2026-07-28` (`server/discover`, per-request `_meta`, `resultType`, server info metadata) and legacy `initialize` (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`); stdout carries only protocol messages and stdin EOF exits cleanly. Ten tools wrap fixed `pcara` CLI argument vectors with no shell: `pcara_doctor`, `pcara_languages`, `pcara_scan`, `pcara_check`, `pcara_validate`, `pcara_query`, `pcara_impact`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate`, `pcara_cryptosec_compare`. No AI review, gVisor worker, extension, key or signing tool is exposed; no network or repository code execution. 256 KiB output cap; JSON objects mirrored as `structuredContent`; tool errors `isError: true`; protocol errors for malformed metadata/unknown tools/versions. Client configs for OpenCode, Claude Code and Codex in `docs/MCP.md`; README links it. Tests: `crates/pcara-cli/tests/mcp.rs` (4). |
+| Verification (2026-12-24, Windows) | Pass | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast` (307 passed, 0 failed, 0 ignored), `cargo check --manifest-path fuzz/Cargo.toml --locked` pass; `cargo test -p pcara-cli --test mcp --locked` 4 passed. |
+
 ## 1. Verdict
 | Area | State |
 |---|---|
@@ -244,7 +251,7 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Remaining backlog | Gated/blocked only: pricing of AI review (ADR-0010), deferred until longer testing, the measured live AI-review benchmark (ADR-0028 §7), creating/publishing the PCARA release key and signing releases offline (ADR-0030), authenticated remote/hosted multi-user review (Phase 9), external key distribution/PKI service, monetization/licensing packaging (ADR-0010 business decisions), Phase 4 PolyForge integration and Phases 6–8 exploratory work (scope notes done; implementation gated), and a third-party audit of `fips204`. All locally actionable items are complete. |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0j.
+current execution status is recorded in §0a–§0k.
 
 ## 2. Verified current state
 

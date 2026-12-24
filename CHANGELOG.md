@@ -5,6 +5,12 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Local MCP server for AI coding harnesses (2026-12-24)
+- `pcara mcp` runs a local stdio Model Context Protocol server for OpenCode, Claude Code, Codex and other MCP clients. It supports both MCP `2026-07-28` (`server/discover` and per-request `_meta`) and the legacy `initialize` handshake (`2025-11-25` through `2024-11-05`), with newline-delimited JSON-RPC on stdout only and clean exit on stdin close.
+- Ten read/write tools wrap fixed `pcara` CLI subcommands with no shell, no network, no AI provider calls and no repository code execution: `pcara_doctor`, `pcara_languages`, `pcara_scan`, `pcara_check`, `pcara_validate`, `pcara_query`, `pcara_impact`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate` and `pcara_cryptosec_compare`. AI review, the gVisor worker, extensions, key operations and release signing are deliberately not exposed.
+- Tool output is capped at 256 KiB; JSON object output is also returned in MCP `structuredContent`. Invalid arguments and CLI failures return `isError: true`; unknown tools and protocol errors use JSON-RPC errors. `pcara_cryptosec_gate` treats a policy failure (exit 3) as a normal tool result carrying the gate JSON.
+- Client setup for OpenCode (`mcp.servers`), Claude Code (`claude mcp add --transport stdio pcara -- pcara mcp`), Codex (`[mcp_servers.pcara]`) and generic stdio clients is in `docs/MCP.md`; README links it. Tests: `crates/pcara-cli/tests/mcp.rs` (4 tests).
+
 ### Changed — ADR-0028 accepted, DeepSeek V4.1 Flash default and pricing deferred (2026-12-24)
 - The owner accepted ADR-0028 for the CryptoSec AI review layer (status Accepted).
 - `pcara cryptosec ai-review` now defaults to `deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214) for the default `opencodego` provider instead of `glm-5.3-flash`. OpenCode Go lists it with structured output and 0-day retention under DeepSeek's ZDR agreement, which is renewed monthly and was valid through 2026-12-31 at the time of writing; recheck the current terms before a live run.

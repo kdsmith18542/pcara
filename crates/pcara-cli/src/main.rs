@@ -44,6 +44,8 @@ use pcara_store::{StoreError, Workspace};
 use serde::Serialize;
 use serde_json::Value;
 
+mod mcp;
+
 const EXIT_OK: i32 = 0;
 const EXIT_ERROR: i32 = 1;
 const EXIT_USAGE: i32 = 2;
@@ -106,6 +108,8 @@ enum Command {
     Workspace(WorkspaceArgs),
     /// Check local readiness: schemas, grammars, workspace and version.
     Doctor(DoctorArgs),
+    /// Run a local stdio Model Context Protocol (MCP) server for AI harnesses.
+    Mcp,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1018,6 +1022,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::Impact(args) => run_impact(args),
         Command::Workspace(args) => run_workspace(args),
         Command::Doctor(args) => run_doctor(args),
+        Command::Mcp => mcp::run(),
     }
 }
 
