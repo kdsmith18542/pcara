@@ -1,17 +1,20 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
-**Date:** 2026-12-18  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020) and offline key revocation lists (ADR-0021) implemented and verified; optional first-party module around PCARA core
+**Date:** 2026-12-24  
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027), the opt-in AI review layer (ADR-0028, Proposed), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
-**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--worker-result FILE] [--output DIR] [--force] [--allow-partial] [--json]`
+**CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
 **Report CLI:** `pcara cryptosec report <audit-dir> [--format html|markdown] [--output FILE]`
 **Bundle CLI:** `pcara cryptosec keygen --private-key FILE --public-key FILE [--algorithm hybrid|ed25519] [--force] [--json]`; `pcara cryptosec inspect-key --public-key FILE [--revoked-keys FILE] [--json]`; `pcara cryptosec bundle <audit-dir> --output FILE.tar.gz [--signing-key FILE] [--force]`; `pcara cryptosec verify-bundle <bundle> [--public-key FILE] [--trusted-keys FILE] [--revoked-keys FILE] [--require-signed] [--require-post-quantum] [--json]`
 **Review CLI:** `pcara cryptosec review <audit-dir> [--bind 127.0.0.1] [--port 8765] [--json]` (loopback-only local review server)
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <INPUT> [--format forge-json|cargo-test] [--from-worker] [--stderr FILE] [--tool-version VERSION] [--output FILE]`
-**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.0.0`, `cryptosec-dependencies.schema.json` `1.0.0` and `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`)
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`
+**Worker CLI:** `pcara cryptosec worker validate-profile PROFILE [--json]`; `pcara cryptosec worker plan PROFILE --command ID --rootfs DIR --repo DIR [--dependency NAME=DIR]...`; `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR] [--json]`; `pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force] [--json]`
+**AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE --provider PROVIDER --model MODEL [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]`
+**Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
+**Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-bundle-legacy/`
 
 ## 1. Modular boundary
 
@@ -273,10 +276,12 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
       existing sidecar files and manifest entries; triage with a separate
       `--output` copies the verified sidecar files from the source audit.
     - `cryptosec bundle` includes declared sidecars in `bundle.json.files` and
-      the deterministic archive in canonical order (`audit.json`, optional
+      the deterministic archive in canonical order (`ai-review.json` when
+      present, `audit.json`, `cbom.json` when present, optional
       `dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
-      `report.md`, optional `test-results.json`), so `bundle_id` and the
-      optional Ed25519 signature cover them. `verify-bundle` checks the exact
+      `report.md`, optional `test-results.json`, optional
+      `worker-result.json`), so `bundle_id` and the optional Ed25519 or hybrid
+      Ed25519 + ML-DSA-65 signature cover them. `verify-bundle` checks the exact
       declared archive entry set, canonical order, sidecar digests/schemas and
       that the bundled `audit.json` declaration matches the bundle. Bundles of
       audits without sidecars are unchanged.
@@ -693,9 +698,11 @@ network calls); it does not mutate findings. Triage changes are applied through
 server, keeping audit artifacts deterministic and reviewable. The local review
 server has no user accounts, TLS or remote exposure; it is not the Phase 9
 hosted multi-user service. A signed report bundle authenticates the bundle bytes and signer key
-over the report contents; it does **not** convert static candidates into
-validated findings, certify an audit, establish key trust, or replace
-independent verification. Unsigned bundles provide consistency checks only.
+over the report contents (an Ed25519 signature or a hybrid Ed25519 + ML-DSA-65
+signature where both halves must verify); it does **not** convert static
+candidates into validated findings, certify an audit, establish key trust,
+replace independent verification, or prove completeness. Unsigned bundles
+provide consistency checks only.
 
 `audit.json.status` describes the static-analysis input state and is one of:
 
@@ -717,26 +724,54 @@ This slice does **not**:
 
 - execute repository build scripts, Foundry tests, Hardhat configs, tests,
   fuzzing, symbolic execution, fork/private-chain simulation or exploit
-  reproduction;
+  reproduction from `scan`, `check`, `audit`, `ai-review`, triage, report,
+  bundle or verification commands; only the explicit opt-in Linux-only worker
+  (`pcara cryptosec worker run`, ADR-0027) runs an allow-listed command,
+  inside gVisor `runsc` with no network, a read-only repository and profile
+  limits. Its `worker-result.json` is recorded evidence, not a finding or proof
+  that the command was safe or that the whole host is isolated;
 - measure real test or line coverage (coverage fields describe PCARA
   snapshot/Solidity parse coverage only);
-- auto-promote a finding to `validated` or claim exploitability;
+- auto-promote a finding to `validated` or claim exploitability; AI review
+  findings are model hypotheses whose cited lines passed a snapshot check and
+  refute pass, never validated findings, and the review is not a substitute
+  for a professional audit or a guarantee of recall;
+- send source code to a hosted AI provider without explicit
+  `--allow-source-egress` for that provider and a token or cost cap; there is
+  no default provider or model, and live provider quality is not yet measured
+  by the benchmark;
+- prove quantum readiness, key compromise or runtime exposure from the CBOM or
+  exposure tiers: exposure is a heuristic from names, calls, paths and
+  packages, and `cbom.json` lists algorithms the audited source imports, calls
+  or depends on, not keys, certificates, protocols or runtime state;
 - bundle or link Slither (AGPL-3.0) or any other static analyzer; it only reads
   recorded SARIF/Slither JSON data;
 - make a bundle signature a legal/security certification or PKI/key-management
   service (key IDs are local fingerprints, trusted-key and revoked-key files
   are operator-managed offline files, and there is no certificate authority,
   network key distribution, revocation-date policy or hosted key management);
+- claim that ML-DSA-65 (`fips204`) has had a third-party audit, or that a
+  hybrid signature protects against a broken Ed25519 or ML-DSA implementation
+  beyond requiring both halves to verify;
 - provide authenticated remote/hosted multi-user review, TLS termination or
   multi-tenant access control (the local review server is loopback-only);
 - prove that audit comparison differences mean a vulnerability is fixed or
   converted static candidates into confirmed findings;
 - prove that dependency metadata is complete/resolved or that recorded test
-  results are current, executed by CryptoSec, or proof of security;
+  results are current, correct or proof of security; results recorded outside
+  the worker were not run by CryptoSec, worker results ran only inside the
+  recorded sandbox and profile, and a tree-digest match is evidence, not a
+  guarantee;
 - imply that attaching sidecars changed the audit's static status, findings,
   `audit_id` or gate results, or that a bundle containing sidecars executed or
-  verified the recorded tests/dependencies (the bundle only commits to their
-  bytes and digests).
+  verified the recorded tests/dependencies by itself (the bundle only commits
+  to their bytes and digests; a worker result records a sandboxed run, not a
+  finding);
+- claim that PCARA releases are currently signed: `pcara release sign` and
+  `pcara release verify` exist (ADR-0030), but no release key exists or is
+  published yet, so releases carry checksums only, and the release workflow
+  does not verify or check signatures; signing is done offline by the owner
+  with a hybrid key.
 
 ## 5. Fixture and verification
 
@@ -848,6 +883,13 @@ document.
   (`python3 services/api-gateway/test_v1_clone.py`) also pass on Windows
   (7/7) using a `.cmd` fake-git launcher and `taskkill /F /T` process-tree
   cleanup while keeping POSIX `killpg`/`start_new_session` behavior.
+- Current verification for the worker, AI review, CBOM and release-signing
+  changes (2026-12-24, Windows, Python 3.12.10 on `PATH`):
+  `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked --no-fail-fast` (297 passed, 0 failed,
+  0 ignored) and `cargo check --manifest-path fuzz/Cargo.toml --locked` pass.
+  The Linux-only gVisor conformance tests run in CI's `worker-sandbox` job.
 - Local real-repository smoke test: a local Foundry/Hardhat EVM repository was
   scanned with PCARA and its externally produced Slither `0.11.5` JSON
   (469 results, 58 Solidity files: 45 source/13 test) was imported. The module
@@ -862,22 +904,33 @@ document.
 The module now includes project-supplied threat models, a file-based human
 triage/human-review workflow, a loopback-only local interactive review server,
 a self-contained offline HTML/Markdown report with filters/search, and
-deterministic optionally Ed25519-signed report bundles with derived key IDs,
-trusted-key sets and offline verification, policy gates, decision export,
-conservative retest comparisons, static dependency metadata and recorded
-test-result normalization, validated audit sidecar attachment with manifest
-summaries, report sections and bundle inclusion/verification (ADR-0020), and
-offline signer revocation lists for trust/rotation workflows (ADR-0021).
-Remaining product work is explicitly **gated/blocked on owner decisions**, not
-actionable local code work: executing Foundry/build/test/fuzz tools in an
-isolated Tier-C worker profile and optional sandboxed analyzer execution are
-blocked pending an approved sandbox/host-execution policy and worker-profile
-contract (ADR-0022; the Tier-B process adapter is not an OS sandbox);
-authenticated remote/hosted multi-user review (Phase 9, ADR-0010/ADR-0015),
-external trusted-key distribution/PKI service (hosted key distribution,
-certificates, revocation-date policy), and monetization/licensing packaging
-(ADR-0010 business decisions) are likewise gated. The supported path is to run
-tools externally in an operator-controlled environment and import recorded
-output (`test-results`, `--sarif`/`--slither-json`, `dependencies`). PolyForge
-integration (Phase 4), broader CryptoSec laboratory/economic/ecosystem work
-(Phases 6–8) and hosted product hardening (Phase 9) remain gated or exploratory.
+deterministic optionally signed report bundles (Ed25519 or hybrid Ed25519 +
+ML-DSA-65, both halves required for hybrid) with derived key IDs, trusted-key
+sets and offline verification, policy gates, decision export, conservative
+retest comparisons, static dependency metadata and recorded test-result
+normalization (including `cargo test` output and results from the worker),
+validated audit sidecar attachment with manifest summaries, report sections and
+bundle inclusion/verification (ADR-0020), offline signer revocation lists for
+trust/rotation workflows (ADR-0021), Rust-only and mixed Rust/Solidity project
+audits (ADR-0025/ADR-0026), the opt-in Linux-only gVisor worker for bounded
+builds/tests/fuzzing with executed-worker evidence (ADR-0027), the opt-in AI
+review layer over the `pcara-ai` gateway with line-citation checking, refute
+pass and `ai-review.json` sidecar (ADR-0028, Proposed), post-quantum exposure
+ranking and the CycloneDX 1.7 CBOM (ADR-0029), and offline hybrid signing and
+verification of PCARA release checksums (`pcara release sign|verify`, ADR-0030).
+
+Remaining work is **gated/blocked on owner decisions**, not actionable local
+code work: live AI provider/model choice (D-10) and pricing (ADR-0010),
+acceptance of ADR-0028, and a measured live AI-review benchmark (ADR-0028 §7);
+creating, storing and publishing the PCARA release private key and signing
+releases offline (ADR-0030; until then releases carry checksums only and the
+release workflow does not verify signatures); authenticated remote/hosted
+multi-user review (Phase 9, ADR-0010/ADR-0015); an external trusted-key
+distribution/PKI service (hosted key distribution, certificates, revocation-date
+policy); monetization/licensing packaging (ADR-0010 business decisions); and a
+third-party audit of the `fips204` ML-DSA-65 implementation. The supported
+local path is passive import of recorded analyzer output
+(`--sarif`/`--slither-json`, `test-results`, `--dependencies`) or, when a
+project's toolchain must run, the explicit opt-in worker. PolyForge integration
+(Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
+and hosted product hardening (Phase 9) remain gated or exploratory.

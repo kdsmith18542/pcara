@@ -4,7 +4,7 @@ PCARA (Polyglot Codebase Analyzer & Refactor Assistant) is the local analysis
 engine behind Polyglot.Guru. The product/UI migration to the Polyglot.Guru name
 is Phase 3 work; the engine and repository retain the PCARA name.
 
-> **Status (2026-12-15): G0, G1 and G2 passed; Phase 1 hardening, Phase 2
+> **Status (2026-12-24): G0, G1 and G2 passed; Phase 1 hardening, Phase 2
 > (P2-01…P2-13) and Phase 3 (P3-01…P3-06) are complete; release/legacy
 > hardening is complete.** Phase 2 includes evidence-backed HTTP/OpenAPI
 > (JSON + YAML), Protobuf/gRPC with non-Python servers, C-ABI FFI with real
@@ -23,12 +23,21 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > coverage gate) are complete. The optional first-party CryptoSec EVM
 > static-audit module (`crates/pcara-cryptosec`, `pcara cryptosec`) is
 > implemented around the core with schema-validated audit manifests, SARIF/Slither
-> JSON import, offline HTML/Markdown reports, a loopback-only local review
-> server and deterministic optionally Ed25519-signed report bundles with honest
-> static-candidate reporting; see
-> [`docs/CRYPTOSEC-EVM.md`](docs/CRYPTOSEC-EVM.md). Phase 4 and the remaining
-> CryptoSec laboratory/hosted phases (6–9) remain gated or exploratory by design.
-> See [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
+> JSON import, Rust-only and mixed Rust/Solidity audits, offline HTML/Markdown
+> reports, a loopback-only local review server, deterministic optionally signed
+> report bundles (hybrid Ed25519 + ML-DSA-65 by default, Ed25519-only optional,
+> with key IDs, trusted-key sets and offline revocation), a CycloneDX 1.7 CBOM
+> and post-quantum exposure ranking, an opt-in portable AI review layer (no
+> default provider or model; hosted egress only with explicit opt-in and a
+> budget), and an opt-in Linux-only gVisor worker for bounded toolchain runs
+> with honest static-candidate reporting; see
+> [`docs/CRYPTOSEC-EVM.md`](docs/CRYPTOSEC-EVM.md). `pcara release sign` and
+> `pcara release verify` provide offline hybrid signing of release checksums;
+> no release key exists yet, so releases carry checksums only (see
+> [`docs/RELEASE-SIGNING.md`](docs/RELEASE-SIGNING.md)). Phase 4 and the
+> remaining CryptoSec laboratory/hosted phases (6–9) remain gated or
+> exploratory by design. See
+> [`docs/REMAINING-WORK-AUDIT.md`](docs/REMAINING-WORK-AUDIT.md).
 >
 > The repository contains the v1 Python/Docker application **and** the Rust
 > workspace (`crates/`, schema `0.2.0`). The Phase 0 audit is in
@@ -56,7 +65,9 @@ workspace membership and declared dependencies
 ([ADR-0012](docs/adr/ADR-0012-cargo-packages-in-snapshot.md)). It supports
 read-only graph queries and reverse impact traversal, plus an optional
 incremental parse cache. It needs no database server, queue, vector store,
-Docker, network or AI, and it never executes repository code. An optional local
+Docker, network or AI, and its analysis commands never execute repository code
+(only the explicit opt-in Linux-only CryptoSec worker runs a project toolchain,
+inside gVisor; ADR-0027). An optional local
 SQLite workspace stores immutable exports and content-addressed artifacts.
 
 ```sh
@@ -221,10 +232,10 @@ in [`docs/G2-CORPUS.md`](docs/G2-CORPUS.md) and
 - **Automated Recommendations**: not implemented.
 
 ### Optional CryptoSec EVM module (first vertical slice)
-- Classifies Foundry/Hardhat EVM repositories statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif` and `report.md`.
-- Supports project-specific threat model files (`--threat-model`), repeatable `--sarif`/`--slither-json` imports, human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), deterministic optionally signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`), hybrid Ed25519 + ML-DSA-65 post-quantum by default with Ed25519-only still available, with derived key IDs, trusted-key sets, `--require-signed`, offline signature/integrity verification and Unix private-key permission checks, a CI policy gate (`pcara cryptosec gate`), manual-review decision export (`pcara cryptosec decisions`), conservative retest diffs (`pcara cryptosec compare`) with JSON/Markdown output, static Foundry/Hardhat dependency metadata collection (`pcara cryptosec dependencies`) and recorded `forge test --json` normalization (`pcara cryptosec test-results`).
+- Classifies Foundry/Hardhat EVM repositories (and Rust-only or mixed Rust/Solidity projects) statically, imports recorded SARIF 2.1.0 or Slither JSON, links normalized findings to PCARA graph entities, and writes a schema-validated `audit.json`, `findings.json`, `findings.sarif`, `report.md` and CycloneDX 1.7 `cbom.json` with post-quantum exposure ranking.
+- Supports project-specific threat model files (`--threat-model`), repeatable `--sarif`/`--slither-json` imports, human triage (`pcara cryptosec triage --decisions`) with manual-review evidence, a loopback-only local interactive review server (`pcara cryptosec review`), self-contained offline HTML/Markdown reporting (`pcara cryptosec report`), deterministic optionally signed report bundles (`pcara cryptosec keygen|inspect-key|bundle|verify-bundle`), hybrid Ed25519 + ML-DSA-65 post-quantum by default with Ed25519-only still available, derived key IDs, trusted-key sets, offline revocation lists, `--require-signed`, offline signature/integrity verification and Unix private-key permission checks, a CI policy gate (`pcara cryptosec gate`), manual-review decision export (`pcara cryptosec decisions`), conservative retest diffs (`pcara cryptosec compare`) with JSON/Markdown output, static Foundry/Hardhat dependency metadata collection (`pcara cryptosec dependencies`), recorded `forge test --json` / `cargo test` normalization (`pcara cryptosec test-results`), an opt-in AI review layer over the `pcara-ai` gateway (`pcara cryptosec ai-review`, no default provider or model; hosted egress only with explicit opt-in and a budget), and an opt-in Linux-only gVisor worker for allow-listed toolchain commands (`pcara cryptosec worker`).
 - See [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) for the end-to-end local workflow.
-- Static candidates only; never claims a completed professional audit, never auto-promotes findings, and never executes repository config/build/test scripts. See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
+- Static candidates only; never claims a completed professional audit, never auto-promotes findings, and executes no repository config/build/test scripts except through the explicit opt-in Linux-only gVisor worker (ADR-0027). `pcara release sign|verify` (ADR-0030) supports offline hybrid signing of PCARA release checksums; no release key exists yet, so releases carry checksums only ([docs/RELEASE-SIGNING.md](docs/RELEASE-SIGNING.md)). See [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md).
 
 ## Quick Start
 
@@ -293,7 +304,9 @@ and `docs/REMAINING-WORK-AUDIT.md`.
 ## Architecture
 
 The supported engine is a local Rust workspace: Tree-sitter parsing, normalized
-snapshot and graph exports, and a CLI that never executes repository code. The
+snapshot and graph exports, and a CLI whose analysis commands execute no
+repository code (the opt-in Linux-only CryptoSec worker is the sole sandboxed
+exception, ADR-0027). The
 retained v1 stack is a Docker microservice application (PostgreSQL, Redis,
 ChromaDB retained but unused, RAG disabled) kept for migration evidence and
 UI/auth reuse. Do not deploy the legacy stack as the supported product.

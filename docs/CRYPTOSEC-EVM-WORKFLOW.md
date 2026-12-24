@@ -1,12 +1,14 @@
 # CryptoSec EVM end-to-end workflow guide
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-24  
 **Module:** `pcara-cryptosec` (optional first-party module around PCARA core)  
-**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md), [ADR-0020](adr/ADR-0020-cryptosec-audit-sidecars.md), [ADR-0021](adr/ADR-0021-cryptosec-key-revocation.md)
+**Companions:** [`CRYPTOSEC-EVM.md`](CRYPTOSEC-EVM.md), [`RELEASE-SIGNING.md`](RELEASE-SIGNING.md), [ADR-0014](adr/ADR-0014-cryptosec-signed-bundles.md), [ADR-0015](adr/ADR-0015-cryptosec-local-review-server.md), [ADR-0016](adr/ADR-0016-cryptosec-key-management.md), [ADR-0017](adr/ADR-0017-cryptosec-gate-and-retest.md), [ADR-0020](adr/ADR-0020-cryptosec-audit-sidecars.md), [ADR-0021](adr/ADR-0021-cryptosec-key-revocation.md), [ADR-0023](adr/ADR-0023-cryptosec-hybrid-post-quantum-signing.md), [ADR-0025](adr/ADR-0025-cryptosec-rust-projects.md), [ADR-0026](adr/ADR-0026-cryptosec-mixed-projects.md), [ADR-0027](adr/ADR-0027-cryptosec-sandboxed-worker-policy.md), [ADR-0028](adr/ADR-0028-cryptosec-ai-review-layer.md), [ADR-0029](adr/ADR-0029-post-quantum-inventory.md), [ADR-0030](adr/ADR-0030-post-quantum-release-signing.md)
 
 This guide shows a local, passive workflow from recorded analyzer output to a
 reviewed, gated, signed report bundle and a retest comparison. It never
-executes repository build scripts, tests, configs or analyzers.
+executes repository build scripts, tests, configs or analyzers, except through
+the explicit opt-in Linux-only gVisor worker in §1c (ADR-0027); the AI review
+in §1d is opt-in and never called by scan, check or audit.
 
 ## 1. Record analyzer output externally and import it
 
@@ -25,7 +27,11 @@ cargo run --locked -p pcara-cli -- cryptosec audit . \
 input produces its own analyzer provenance entry. The audit records
 `static-analysis-not-run`, `static-analysis-imported` or
 `static-analysis-partial` honestly, with `audit.json`, `findings.json`,
-`findings.sarif` and `report.md` written deterministically.
+`findings.sarif`, `report.md` and `cbom.json` written deterministically.
+`cbom.json` is a CycloneDX 1.7 crypto inventory built from the audit's
+`PQC-INV-001` findings, whose exposure tiers are heuristic (ADR-0029); the
+manifest lists it, reports add a "Quantum readiness" table when inventory
+findings exist, and bundles and signatures cover it.
 
 ## 1b. Collect static dependency metadata and recorded test results (no execution)
 
@@ -41,9 +47,11 @@ cargo run --locked -p pcara-cli -- cryptosec test-results forge-test.json \
 digests, framework detection, declared dependencies/remappings, warnings and
 limitations; no package manager, build script, test or repository code runs.
 `test-results.json` is validated against `cryptosec-test-results.schema.json`
-`1.0.0`: it normalizes an externally produced `forge test --json` document
-(bounded to 16 MiB) with input digest, tool version, suite/test statuses and
-summary counts. CryptoSec does not execute tests or verify that the recorded
+`1.1.0` (Forge results recorded outside the worker still write `1.0.0`): it
+normalizes an externally produced `forge test --json` document, or with
+`--format cargo-test` Rust `cargo test` stdout (bounded to 16 MiB), with input
+digest, tool version, suite/test statuses and summary counts. Without
+`--from-worker`, CryptoSec does not execute tests or verify that the recorded
 output matches the current source tree.
 
 Attach either or both sidecars to the audit with `--dependencies` and
@@ -64,6 +72,80 @@ recorded context: they do not change `audit_id`, the static-analysis status,
 findings or gate results, and report sections repeat the static/recorded
 non-claims. In-place triage preserves them; triage with a separate `--output`
 copies the verified sidecar files to the new audit directory.
+
+## 1c. Optional: run a command in the sandboxed worker (Linux only, ADR-0027)
+
+`pcara cryptosec worker run` is the only command that executes repository code.
+It is explicit, Linux x86_64 only and never falls back to the host. It checks
+the profile, the pinned `runsc` version (and SHA-256 when the profile gives
+one), the image and dependency digests, then runs one allow-listed command
+inside gVisor with no network, a read-only repository, a private scratch tmpfs
+and the profile's CPU, memory, process and time limits. It works as root, or
+without root on cgroup v2 with delegation (`uidmap` tools and a delegated
+subtree such as `systemd-run --user --scope -p Delegate=yes`); otherwise it
+refuses to run.
+
+```sh
+# Rewrite an exported toolchain image to a reproducible rootfs tar and digest
+cargo run --locked -p pcara-cli -- cryptosec worker prepare-image \
+  rust-rootfs-export.tar --output rootfs.tar
+
+cargo run --locked -p pcara-cli -- cryptosec worker validate-profile \
+  worker-profile.json --json
+
+# Inspect the OCI spec and runsc arguments without running anything
+cargo run --locked -p pcara-cli -- cryptosec worker plan worker-profile.json \
+  --command ID --rootfs rootfs.tar --repo .
+
+# Run one command ID listed by the profile; replace ID with your command id
+cargo run --locked -p pcara-cli -- cryptosec worker run worker-profile.json \
+  --command ID --image rootfs.tar --repo . --out worker-out --json
+```
+
+The output directory holds `worker-result.json` (`executed-worker` evidence),
+`stdout.log`, `stderr.log` and any declared `outputs/`. Attach the result to an
+audit with `--worker-result worker-out/worker-result.json`, and normalize test
+output from the run with:
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec test-results \
+  worker-out --from-worker --output test-results.json
+```
+
+A worker result and its tests are evidence, not findings: `audit_id`, static
+status and findings are unchanged; a failed or timed-out run, truncated output
+or a repository tree that does not match the audited tree is listed under
+unknowns. `scan`, `check`, `audit`, `ai-review` and the passive commands never
+call the worker.
+
+## 1d. Optional: AI review over the audit (ADR-0028, Proposed)
+
+`pcara cryptosec ai-review` is opt-in; `scan`, `check` and `audit` never call a
+model. It rescans `--repo` and refuses a repository whose snapshot differs from
+the audit's. There is no default provider or model. `replay:FILE` and `local`
+stay offline; hosted providers (`openrouter`, `gemini`) are refused, with
+nothing sent, unless `--allow-source-egress` names that provider and
+`--max-tokens` or `--max-cost` is set. Requests go through the `pcara-ai`
+gateway as `full-source`, with zero-retention routing when allowed, secrets
+redacted and content-free request records.
+
+```sh
+cargo run --locked -p pcara-cli -- cryptosec ai-review cryptosec-out \
+  --repo . --output ai-review.json \
+  --provider replay:recorded-answers.json --model replay
+
+cargo run --locked -p pcara-cli -- cryptosec audit . \
+  --slither-json slither.json --slither-version 0.11.5 \
+  --ai-review ai-review.json --output cryptosec-out --force
+```
+
+Areas are functions holding audit findings, state-changing Solidity entry
+points, and Rust functions in RPC, peer, consensus or key-handling code plus
+the functions they call within two hops. Every cited line is checked against
+the source slice, then a refute pass argues each surviving hypothesis. AI
+findings are confirmed, likely or candidate hypotheses, never validated;
+`ai-review.json` is attached as a sidecar (same `audit_id` and `findings.json`),
+shown in reports and covered by bundles and signatures.
 
 ## 2. Triage through files or the local loopback review server
 
@@ -176,15 +258,41 @@ bundles have no signer to revoke and keep their existing unsigned-warning
 behavior. The revocation list is an offline operator-managed file, not a
 hosted PKI/CRL service.
 
-When the audit declares attached sidecars, `bundle` includes the verified
-`dependencies.json` and/or `test-results.json` in the archive and in
-`bundle.json.files` (canonical order: `audit.json`, optional
+When the audit declares attached sidecars or artifacts, `bundle` includes them
+in the archive and in `bundle.json.files` in canonical order:
+optional `ai-review.json`, `audit.json`, optional `cbom.json`, optional
 `dependencies.json`, `findings.json`, `findings.sarif`, `report.html`,
-`report.md`, optional `test-results.json`), so `bundle_id` and the optional
-signature cover them. `verify-bundle` checks the exact declared entry set,
-digests and sidecar schemas and rejects missing, extra or tampered sidecars;
-its `files` list reports the bundled sidecar names. Bundles of audits without
-sidecars are unchanged.
+`report.md`, optional `test-results.json`, optional `worker-result.json`. The
+`bundle_id` and optional signature cover them. `verify-bundle` checks the exact
+declared entry set, digests and sidecar schemas and rejects missing, extra or
+tampered entries (including an edited `cbom.json`, `ai-review.json` or
+`worker-result.json`); its `files` list reports the bundled names. Bundles of
+older audits without sidecars or a CBOM are unchanged.
+
+## 4b. Signing PCARA's own releases (ADR-0030)
+
+The same hybrid Ed25519 + ML-DSA-65 keys sign PCARA release checksums offline
+on the owner's machine, never in CI. `pcara release sign` binds the tag, file
+name, digest and both public keys under its own domain; `pcara release verify`
+accepts the signature only from a trusted, unrevoked key with both halves
+verifying, then checks each archive against `SHA256SUMS`:
+
+```sh
+cargo run --locked -p pcara-cli -- release sign SHA256SUMS \
+  --tag v0.3.0 --signing-key pcara-release.key \
+  --output SHA256SUMS.sig.json
+
+cargo run --locked -p pcara-cli -- release verify SHA256SUMS \
+  --signature SHA256SUMS.sig.json \
+  --trusted-keys release-keys/trusted.txt \
+  --revoked-keys release-keys/revoked.txt \
+  --tag v0.3.0 \
+  --archive pcara-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
+```
+
+No release key exists yet, so tagged releases carry checksums only, and the
+release workflow does not verify or check signatures. Full owner runbook:
+[`RELEASE-SIGNING.md`](RELEASE-SIGNING.md).
 
 ## 5. Re-audit and compare
 
@@ -248,3 +356,14 @@ professional audit, proof of exploitability, or proof of absence of
 vulnerabilities. Offline revocation lists are operator-managed files and do
 not provide certificates, trusted timestamps, network revocation distribution
 or hosted key management.
+
+Worker runs happen only when you opt in, on Linux under gVisor with no network;
+a `worker-result.json` records what ran and how it was constrained, not that
+the code is safe or that the sandbox is certified for hostile code. AI review
+findings are checked model hypotheses, never validated findings; hosted
+providers require explicit source-egress allowance and a budget, and there is
+no default provider or model. The CBOM and exposure tiers are heuristics over
+imported, called or declared algorithms, not an inventory of live keys or
+protocols. PCARA releases are not signed until the owner publishes a release
+key; `pcara release sign` is run offline and the release workflow does not
+verify signatures.

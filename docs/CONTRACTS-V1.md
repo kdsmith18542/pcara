@@ -120,12 +120,13 @@ tests and 30/30 CLI tests including `extension validate/run`).
 
 - The adapter is Tier B: it does not execute repository code and does not
   provide OS-level filesystem/network sandboxing. Manifest policy rejects
-  broader permission requests, and the environment is cleared, but a Tier-C
-  isolated worker profile is still required for tools that compile or execute
-  repository code. Tier-C worker execution is deliberately gated and out of
-  scope until an owner-approved sandbox/host-execution policy and profile
-  contract exist; see [ADR-0022](adr/ADR-0022-cryptosec-tier-c-worker-gate.md)
-  and `REMAINING-WORK-AUDIT.md`.
+  broader permission requests, and the environment is cleared. Compiling or
+  executing repository code belongs to the separate opt-in Tier-C worker
+  (`pcara cryptosec worker`, Linux only), which runs under gVisor `runsc` with
+  no network, a read-only repository, resource limits and a hard kill; `scan`,
+  `check`, `audit`, `ai-review` and this adapter never invoke it. ADR-0022 was
+  the gate policy for that worker and is satisfied by the owner-approved
+  ADR-0027; the Tier-C worker remains opt-in and never falls back to the host.
 - Output is untrusted: JSON parsing, schema validation, finding validation,
   request/extension identity matching and byte limits are all applied before
   returning data.
