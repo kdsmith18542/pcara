@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Design note for signing PCARA releases (2026-12-24)
+- ADR-0030 (Proposed): one hybrid Ed25519 + ML-DSA-65 signature per release over `SHA256SUMS`, with `pcara release sign` and `pcara release verify`, published public keys in `release-keys/`, and two options for where signing happens (offline by the owner, or in CI from a protected secret). The release key is the owner's to create and store; the ADR describes how, and how to rotate and revoke it.
+
 ### Changed — ADR-0029 accepted (2026-12-24)
 - ADR-0029 (post-quantum exposure ranking and the CycloneDX 1.7 CBOM) is Accepted on the owner's approval, after the work it describes was merged.
 
