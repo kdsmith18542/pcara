@@ -15,7 +15,7 @@
     "manifests_checked": 3,
     "not_checked": [
       "security rules for Python and TypeScript (only the post-quantum inventory runs for them)",
-      "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped",
+      "Solidity: only signature encodings, calldata suffixes, parallel array lengths and three syntax-local economic checks (unbounded setters, divide-before-multiply, msg.value in loops) are checked; economic findings are candidates, not confirmed losses or financial advice, and Solidity test, mock and script paths are skipped",
       "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions and callers across the Cargo workspace by name only (no traits, generics, macros, struct fields or renamed values)",
       "call graph: findings are not ranked by reachability",
       "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it",
@@ -33,6 +33,9 @@
       "RUST-UNVERIFIED-001",
       "SOL-ARRAYS-001",
       "SOL-CALLDATA-001",
+      "SOL-ECON-001",
+      "SOL-ECON-002",
+      "SOL-ECON-003",
       "SOL-SIG-001"
     ]
   },
@@ -154,6 +157,39 @@
       "name": "calldata-suffix-without-length-check",
       "rule_id": "SOL-CALLDATA-001",
       "summary": "Yul reads calldataload(sub(calldatasize(), N)) with no check that the call carries at least N bytes, as in ERC-2771 sender extraction."
+    },
+    {
+      "category": "economic-risk",
+      "default_severity": "medium",
+      "help": "A configuration or governance mistake can move a fee, rate or threshold outside its intended range. Check the new value against explicit minimum and maximum bounds, and use a timelock or governance delay where appropriate. Modifiers and callers are not analysed; treat each finding as a question for a reviewer.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "unbounded-economic-parameter",
+      "rule_id": "SOL-ECON-001",
+      "summary": "An externally callable function changes a numeric fee, rate, ratio, bps, percent, threshold or quorum state variable with no bound check in its body."
+    },
+    {
+      "category": "economic-risk",
+      "default_severity": "low",
+      "help": "Multiply before dividing where the product fits the type, use fixed-point arithmetic with explicit precision, or document the intended rounding and minimum amount. The rule is syntax-local and does not resolve helper functions or fixed-point libraries; it is not financial advice.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "divide-before-multiply-value-arithmetic",
+      "rule_id": "SOL-ECON-002",
+      "summary": "A fee, reward, share or amount expression multiplies a division result, so integer truncation can round an amount to zero or underpay it."
+    },
+    {
+      "category": "value-flow",
+      "default_severity": "medium",
+      "help": "The call's total value is constant, so using it on every iteration can credit or forward more value than the call received. Sum the per-iteration amounts, compare the sum with msg.value, and pass each amount explicitly.",
+      "languages": [
+        "solidity"
+      ],
+      "name": "msg-value-in-loop",
+      "rule_id": "SOL-ECON-003",
+      "summary": "msg.value is read inside a loop in a function that also transfers or credits value."
     },
     {
       "category": "signature-verification",

@@ -1,0 +1,39 @@
+{
+    "schema_version":  "1.0.0",
+    "snapshot_id":  "pcara:sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "assumptions":  [
+                        {
+                            "id":  "fee-bound",
+                            "scope":  {
+                                          "path":  "contracts/Treasury.sol",
+                                          "contract":  "Treasury",
+                                          "function":  "setFee"
+                                      },
+                            "parameter":  "feeBps",
+                            "unit":  "bps",
+                            "bounds":  {
+                                           "min":  0,
+                                           "max":  1000
+                                       },
+                            "source":  "declared",
+                            "note":  "Treasury fee must stay at or below 10%."
+                        },
+                        {
+                            "id":  "supply-cap",
+                            "scope":  {
+                                          "path":  "contracts/Treasury.sol",
+                                          "contract":  "Treasury"
+                                      },
+                            "parameter":  "maxSupply",
+                            "unit":  "tokens",
+                            "bounds":  {
+                                           "min":  "0",
+                                           "max":  "1000000000000000000000000"
+                                       },
+                            "source":  "assumed"
+                        }
+                    ],
+    "limitations":  [
+                        "Assumptions are supplied by the operator and are not verified against deployment state."
+                    ]
+}

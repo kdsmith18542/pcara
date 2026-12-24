@@ -522,7 +522,7 @@ pub(crate) fn is_cargo_manifest(path: &str) -> bool {
 fn not_checked() -> Vec<String> {
     vec![
         "security rules for Python and TypeScript (only the post-quantum inventory runs for them)".to_string(),
-        "Solidity: only signature encodings, calldata suffixes and parallel array lengths are checked; Solidity test, mock and script paths are skipped".to_string(),
+        "Solidity: only signature encodings, calldata suffixes, parallel array lengths and three syntax-local economic checks (unbounded setters, divide-before-multiply, msg.value in loops) are checked; economic findings are candidates, not confirmed losses or financial advice, and Solidity test, mock and script paths are skipped".to_string(),
         "data flow beyond one function; untrusted input is recognised by parameter names and types. RUST-UNVERIFIED-001 follows verification calls through same-crate functions and callers across the Cargo workspace by name only (no traits, generics, macros, struct fields or renamed values)".to_string(),
         "call graph: findings are not ranked by reachability".to_string(),
         "collection limits enforced in another file, by a bounded channel or by the protocol are not seen by RUST-UNBOUNDED-001; Rust test helpers and mocks are skipped by it".to_string(),
@@ -641,6 +641,33 @@ pub fn rules() -> Vec<RuleInfo> {
             &["solidity"],
             "Yul reads calldataload(sub(calldatasize(), N)) with no check that the call carries at least N bytes, as in ERC-2771 sender extraction.",
             "Short calldata makes the subtraction wrap and the load read zeros, so the decoded sender becomes address(0). Check msg.data.length >= N first and fall back to msg.sender.",
+        ),
+        rule(
+            solidity::ECON,
+            "unbounded-economic-parameter",
+            "economic-risk",
+            Severity::Medium,
+            &["solidity"],
+            "An externally callable function changes a numeric fee, rate, ratio, bps, percent, threshold or quorum state variable with no bound check in its body.",
+            "A configuration or governance mistake can move a fee, rate or threshold outside its intended range. Check the new value against explicit minimum and maximum bounds, and use a timelock or governance delay where appropriate. Modifiers and callers are not analysed; treat each finding as a question for a reviewer.",
+        ),
+        rule(
+            solidity::DIVMUL,
+            "divide-before-multiply-value-arithmetic",
+            "economic-risk",
+            Severity::Low,
+            &["solidity"],
+            "A fee, reward, share or amount expression multiplies a division result, so integer truncation can round an amount to zero or underpay it.",
+            "Multiply before dividing where the product fits the type, use fixed-point arithmetic with explicit precision, or document the intended rounding and minimum amount. The rule is syntax-local and does not resolve helper functions or fixed-point libraries; it is not financial advice.",
+        ),
+        rule(
+            solidity::VALUE_LOOP,
+            "msg-value-in-loop",
+            "value-flow",
+            Severity::Medium,
+            &["solidity"],
+            "msg.value is read inside a loop in a function that also transfers or credits value.",
+            "The call's total value is constant, so using it on every iteration can credit or forward more value than the call received. Sum the per-iteration amounts, compare the sum with msg.value, and pass each amount explicitly.",
         ),
         rule(
             solidity::SIG,

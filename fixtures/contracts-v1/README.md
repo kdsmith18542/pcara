@@ -17,6 +17,7 @@ published schemas (`schemas/`):
 | `cryptosec-bundle.valid.json` | `cryptosec-bundle.schema.json` (`schema_version: 1.1.0`; 1.0.0 bundles stay verifiable, see ADR-0023) |
 | `cryptosec-dependencies.valid.json` | `cryptosec-dependencies.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-test-results.valid.json` | `cryptosec-test-results.schema.json` (`schema_version: 1.0.0`) |
+| `cryptosec-economic-inputs.valid.json` | `cryptosec-economic-inputs.schema.json` (`schema_version: 1.0.0`, Phase 7 operator assumptions) |
 | `check-report.valid.json` | `check-report.schema.json` (`schema_version: 1.0.0`) |
 | `cryptosec-worker-profile.valid.json` | `cryptosec-worker-profile.schema.json` (`profile_version: 1.0.0`, ADR-0027) |
 | `cryptosec-worker-result.valid.json` | `cryptosec-worker-result.schema.json` (`worker_result_version: 1.0.0`, ADR-0027); recorded from a real `cryptosec worker run` of BDK's `cargo test --workspace` under gVisor |

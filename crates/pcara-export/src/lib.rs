@@ -61,6 +61,10 @@ pub const CRYPTOSEC_TEST_RESULTS_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-test-results.schema.json"
 ));
+pub const CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schemas/cryptosec-economic-inputs.schema.json"
+));
 pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schemas/cryptosec-worker-profile.schema.json"
@@ -99,6 +103,7 @@ pub const CRYPTOSEC_AUDIT_SCHEMA_FILE: &str = "cryptosec-audit.schema.json";
 pub const CRYPTOSEC_BUNDLE_SCHEMA_FILE: &str = "cryptosec-bundle.schema.json";
 pub const CRYPTOSEC_DEPENDENCIES_SCHEMA_FILE: &str = "cryptosec-dependencies.schema.json";
 pub const CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE: &str = "cryptosec-test-results.schema.json";
+pub const CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA_FILE: &str = "cryptosec-economic-inputs.schema.json";
 pub const CRYPTOSEC_WORKER_PROFILE_SCHEMA_FILE: &str = "cryptosec-worker-profile.schema.json";
 pub const CRYPTOSEC_WORKER_RESULT_SCHEMA_FILE: &str = "cryptosec-worker-result.schema.json";
 pub const CRYPTOSEC_AI_REVIEW_SCHEMA_FILE: &str = "cryptosec-ai-review.schema.json";
@@ -183,6 +188,12 @@ pub const PUBLISHED_SCHEMAS: &[PublishedSchema] = &[
         version: "1.1.0",
         file: CRYPTOSEC_TEST_RESULTS_SCHEMA_FILE,
         content: CRYPTOSEC_TEST_RESULTS_SCHEMA,
+    },
+    PublishedSchema {
+        name: "cryptosec-economic-inputs",
+        version: "1.0.0",
+        file: CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA_FILE,
+        content: CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA,
     },
     PublishedSchema {
         name: "cryptosec-worker-profile",
@@ -2199,6 +2210,11 @@ mod tests {
                 "schema_version",
             ),
             (
+                CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA,
+                include_str!("../../../fixtures/contracts-v1/cryptosec-economic-inputs.valid.json"),
+                "schema_version",
+            ),
+            (
                 CHECK_REPORT_SCHEMA,
                 include_str!("../../../fixtures/contracts-v1/check-report.valid.json"),
                 "schema_version",
@@ -2249,6 +2265,42 @@ mod tests {
         assert!(!schema_errors(EXTENSION_MANIFEST_SCHEMA, &dangerous)
             .expect("schema validates")
             .is_empty());
+    }
+
+    #[test]
+    fn economic_inputs_schema_validates_assumptions_and_rejects_unsafe_shapes() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/contracts-v1/cryptosec-economic-inputs.valid.json"
+        ))
+        .expect("economic inputs fixture");
+        assert!(schema_errors(CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA, &fixture)
+            .expect("schema validates")
+            .is_empty());
+        let rejected = |mutate: &dyn Fn(&mut Value)| {
+            let mut value = fixture.clone();
+            mutate(&mut value);
+            !schema_errors(CRYPTOSEC_ECONOMIC_INPUTS_SCHEMA, &value)
+                .expect("schema validates")
+                .is_empty()
+        };
+        assert!(rejected(&|value| {
+            value["assumptions"][0]["scope"]["path"] = Value::String("../Treasury.sol".into());
+        }));
+        assert!(rejected(&|value| {
+            value["assumptions"][0]["source"] = Value::String("oracle".into());
+        }));
+        assert!(rejected(&|value| {
+            value["assumptions"][0]["bounds"] = serde_json::json!({});
+        }));
+        assert!(rejected(&|value| {
+            value["assumptions"][0]["bounds"]["max"] = Value::String("1e18".into());
+        }));
+        assert!(rejected(&|value| {
+            value["assumptions"][0]["extra"] = Value::Bool(true);
+        }));
+        assert!(rejected(&|value| {
+            value["snapshot_id"] = Value::String("snapshot".into());
+        }));
     }
 
     #[test]

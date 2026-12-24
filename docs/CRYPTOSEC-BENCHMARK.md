@@ -404,6 +404,18 @@ signatures, test functions and common method names not followed as callers),
 the same run left 24 unclassified and put Zcash test vectors under consensus.
 Class hits (9 of 26), findings (593) and inventory hits (12) are unchanged.
 
+### Update 2026-12-24: Phase 7 economic/value-flow rules
+
+Three syntax-local economic rules were added after the five-project corpus
+run: `SOL-ECON-001` (unbounded numeric fee/rate/threshold/quorum setter),
+`SOL-ECON-002` (divide-before-multiply value arithmetic) and `SOL-ECON-003`
+(`msg.value` in a loop in a function that transfers or credits value). They
+were not run against the five-project corpus for this note, so the corpus
+tables above are unchanged. Their synthetic positive/near-miss fixture and
+expected labels live in `fixtures/cryptosec-economic-basic/`; they are
+syntax-local candidates for human review, not financial advice or confirmed
+losses.
+
 ## 5. Limits
 
 - Ground truth is file-level. Line ranges in the advisories are not scored,

@@ -4,6 +4,45 @@ use std::path::Path;
 use pcara_core::{scan, ScanConfig};
 use pcara_rules::{check, Severity};
 
+#[test]
+fn economic_rules_fixture_matches_labels_and_skips_near_misses() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/cryptosec-economic-basic");
+    let labels: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("labels.json")).expect("labels"))
+            .expect("labels JSON");
+    let result = scan(&root, &ScanConfig::default()).expect("scan fixture");
+    let read = |file: &pcara_semantic::FileRecord| fs::read(root.join(&file.path)).ok();
+    let report = check(&result.snapshot, &read);
+    let findings = report.normalized_findings();
+    let actual: Vec<serde_json::Value> = findings
+        .iter()
+        .map(|finding| {
+            serde_json::json!({
+                "rule_id": finding["rule_id"],
+                "path": finding["locations"][0]["file_path"],
+                "start_line": finding["locations"][0]["range"]["start_line"],
+                "snippet": finding["evidence"][0]["facts"]["snippet"],
+            })
+        })
+        .collect();
+    let expected = labels["labels"].as_array().expect("labels array");
+    assert_eq!(&actual, expected);
+    assert!(actual
+        .iter()
+        .all(|label| label["path"] == "contracts/Treasury.sol"));
+    assert_eq!(report.count_at_or_above(Severity::Medium), 3);
+    for finding in &findings {
+        let errors = pcara_export::schema_errors(pcara_export::FINDING_SCHEMA, finding)
+            .expect("finding schema runs");
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+    let document = report.report_document();
+    let errors = pcara_export::schema_errors(pcara_export::CHECK_REPORT_SCHEMA, &document)
+        .expect("check-report schema runs");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
 fn write(path: &Path, contents: &str) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent");

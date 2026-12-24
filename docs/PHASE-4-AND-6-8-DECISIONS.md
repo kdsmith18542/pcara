@@ -3,18 +3,20 @@
 **Date:** 2026-12-24  
 **Decision owner:** engineering agent, delegated by the product owner on
 2026-12-24 ("make all the choices for me that optimal for this project").  
-**Status:** Choices made; first design deliverables written. Implementation
-remains gated on each phase's design acceptance, schema review and (where
-applicable) an owner-approved corpus and budget. Nothing here authorizes running
-repository or chain code outside the ADR-0027 worker.
+**Status:** Choices made; first design deliverables written. Phase 7's first
+implementation increment (three Solidity economic/value-flow rules, synthetic
+fixture and `cryptosec-economic-inputs` 1.0.0 schema) is implemented and
+verified (2026-12-24). Phase 4, Phase 6 and Phase 8 remain gated on the
+prerequisites below. Nothing here authorizes running repository or chain code
+outside the ADR-0027 worker.
 
 ## Decision summary
 
 | Phase | Choice | Status | Next prerequisite before code |
 |---|---|---|---|
-| 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. | Deferred: no PolyForge source, output sample or format file exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A concrete PolyForge output sample or interface mapping from the PolyForge side. |
+| 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. | Deferred: no PolyForge source, current output sample or pinned schema exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) and confirmation that the stale-risk v0.2 spec is still authoritative. |
 | 6 — CryptoSec laboratory depth | Conservative: no symbolic execution, fork RPC or exploit reproduction. Any future dynamic work reuses the ADR-0027 gVisor worker only. Existing Foundry/Cargo test evidence stays the supported path. | Deferred; design note and conformance plan below. | Accepted lab-policy ADR, extended escape/limit conformance tests, pinned toolchain/SBOM, approved corpus and cost budget. |
-| 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, optional additive `cryptosec-economic-inputs` recorded sidecar, synthetic labeled fixture. | First deliverable done below; ready for implementation once the rule catalog/schema sketch is accepted. | Accept the three-rule inventory and draft sidecar fields; then implement rules, fixture, tests and schema. |
+| 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0 and unit/integration tests. | Optional next increment: attach the sidecar to CryptoSec audits/reports and add operator-assumption presentation. |
 | 8 — Ecosystem and additional-chain coverage | **Solana/Anchor (Rust) is the first candidate** if the phase is authorized, because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Deferred; capability matrix and fixture plan below. | Owner scheduling plus ADR for additive Solana/Anchor classification and fixture. |
 
 ### Why Phase 7 is first
@@ -30,62 +32,86 @@ repository or chain code outside the ADR-0027 worker.
 
 ## Phase 4 — PolyForge interface mapping and fixture plan
 
-**Boundary:** PolyForge and PCARA stay separate repositories. PCARA never
-imports PolyForge code, never runs PolyForge inside `scan`/`check`/`audit`, and
-never executes repository code for the integration. No shared internals.
+**Boundary:** PolyForge and PCARA stay separate repositories. PolyForge owns
+the build/package/task graph, task orchestration, caching, affected builds/tests
+and CI acceleration; PCARA owns source analysis, bridge graphs, blast-radius
+impact and CryptoSec findings/audits. PCARA never imports PolyForge code, never
+runs PolyForge inside `scan`/`check`/`audit`, and never executes repository
+code for the integration. No shared internals.
+
+### What the supplied PolyForge v0.2 specification implies
+
+The owner supplied the original PolyForge Technical Specification (v0.2,
+"Updated Gap-Checked Specification") and noted it may be stale. It describes
+`polyforge` (Rust CLI), `Forge.toml`/`PolyForge.toml`, workspace detection for
+Rust/Node/Python/Go, `polyforge graph --json` (`schema_version:
+"polyforge.graph.v1"`), `polyforge context --json`, diagnostics with
+`code`/`severity`/`message`/`primary`/`related`/`suggestions`, and
+`polyforge explain ... --json`. It does not define a PCARA import/export
+contract, package-versioned schemas beyond v1 examples, or a recorded analysis
+results file. Until a current PolyForge repository/schema is available, these
+details are design input only and must not be hard-coded as a dependency.
 
 ### PCARA outputs consumed read-only by PolyForge
 
-- `snapshot.json` (`project-snapshot` 0.2.0) and `graph.json` (`graph`);
-- `findings.json` and `findings.sarif`;
+- `snapshot.json` (`project-snapshot` 0.2.0) and `graph.json` (`graph`), useful
+  for cross-language impact and bridge context that PolyForge's package graph
+  does not carry;
+- `findings.json` and `findings.sarif`, useful for CI/policy reporting;
 - `check.json` (`check-report` 1.0.0);
 - CryptoSec audit artifacts (`audit.json`, `findings.json`, `findings.sarif`,
   optional sidecars and `cbom.json`) where present.
 
-Schemas and versions are the public contract; PolyForge must not rely on
-internal Rust types or unversioned paths.
+PolyForge inputs PCARA can consume in the other direction are recorded
+workspace/package/task graph output (`polyforge graph --json` with
+`polyforge.graph.v1`) and recorded diagnostics/affected results; `Forge.toml`
+`[workspace]` members/excludes and manual dependencies could later align
+PCARA scan scopes. Schemas and versions are the public contract; neither side
+may rely on the other's internal Rust types or unversioned paths.
 
 ### Proposed recorded-file return path (not yet implemented)
 
 Recorded transport is preferred over a process adapter because it keeps both
-projects passive, reproducible and license-separated. A PolyForge result file
-would be validated as an additive optional sidecar (or extension-protocol
-record) with:
+projects passive, reproducible and license-separated. The proposed PolyForge
+result sidecar/profile reuses PolyForge's diagnostic shape where possible:
 
 ```json
 {
   "schema_version": "1.0.0",
   "producer": { "name": "polyforge", "version": "<tool version>" },
   "snapshot_id": "<PCARA snapshot id>",
-  "results": [
+  "diagnostics": [
     {
-      "id": "<record id>",
-      "kind": "<analysis kind>",
-      "path": "relative/path",
-      "range": { "start_line": 1, "start_col": 0, "end_line": 1, "end_col": 1 },
-      "symbol_id": "<optional PCARA symbol id>",
-      "severity": "info|low|medium|high|critical",
-      "confidence": "candidate|likely|confirmed",
-      "message": "<text>",
-      "evidence": [],
-      "properties": {}
+      "code": "PF-GRAPH-001",
+      "severity": "error",
+      "message": "cycle detected in task graph",
+      "primary": { "package": "//api", "task": "build" },
+      "related": [],
+      "suggestions": []
     }
-  ]
+  ],
+  "affected": [
+    { "package_id": "//api", "paths": ["services/api/src/lib.rs"] }
+  ],
+  "limitations": []
 }
 ```
 
 Rules: results are recorded evidence or candidates, never auto-validated
 findings; missing/unknown fields are rejected or preserved as declared; no
 timestamps or machine paths in the canonical payload; the file is not fetched
-over the network.
+over the network. Exact field names must be rechecked against the current
+PolyForge schema before publishing a PCARA sidecar schema.
 
 ### Fixture plan
 
 - Use `fixtures/polyglot-basic` (Python + TypeScript + shared JSON config) as
   the representative repository exported through `pcara check`.
-- Add one example `polyforge-results.json` derived from that snapshot (no
-  third-party code) and a round-trip acceptance test that validates both sides
-  against published schemas only.
+- Once a current PolyForge schema/sample is available, add one synthetic
+  `polyforge.graph.v1` sample for a subset of that fixture and one
+  `polyforge-diagnostics.json` return sample (no third-party code), then add a
+  round-trip acceptance test validating each side against its own published
+  schemas only.
 - License review is required only if PolyForge code or fixtures are ever
   imported; the recorded-file design intentionally avoids that.
 
@@ -133,7 +159,7 @@ Inputs are Solidity source files listed by the existing snapshot
 mocks and scripts are skipped through the existing `is_test_path` convention.
 No market, oracle, RPC or chain data is read.
 
-### Rule inventory (candidate rules; not yet implemented)
+### Rule inventory (implemented in `pcara-rules` on 2026-12-24)
 
 | Rule | Pattern | Default severity / confidence | Known limits |
 |---|---|---|---|
@@ -144,7 +170,7 @@ No market, oracle, RPC or chain data is read.
 Reports must print the rule assumptions and limitations; every finding stays a
 candidate, never a validated economic conclusion or financial advice.
 
-### Sidecar schema sketch — `cryptosec-economic-inputs` 1.0.0 (draft only)
+### Sidecar schema — `cryptosec-economic-inputs` 1.0.0 (published)
 
 ```json
 {
@@ -169,32 +195,36 @@ candidate, never a validated economic conclusion or financial advice.
 }
 ```
 
-The eventual schema must be additive/optional, canonicalized, mirrored in
-`schemas/` and `crates/pcara-export/schemas/`, and list operator-supplied
-assumptions in reports. No source or chain data is fetched by the schema.
+The schema is additive/optional, mirrored in `schemas/` and
+`crates/pcara-export/schemas/`, registered in `registry.json`, and has a
+compatibility fixture (`fixtures/contracts-v1/cryptosec-economic-inputs.valid.json`).
+Operator-supplied assumptions in reports are a later optional increment; no
+source or chain data is fetched by the schema.
 
-### Labeled benchmark and fixture plan
+### Labeled benchmark and fixture
 
-- Add synthetic `fixtures/cryptosec-economic-basic/` with one positive and one
-  near-miss case per rule, plus test/mock/script files that must stay silent.
-- Include expected labels (rule, path, range, snippet) and measure false
-  positives against `fixtures/solidity-basic` and existing EVM fixtures; keep
-  new hits explainable and update goldens only for intentional additions.
-- Unit tests live in `crates/pcara-rules/src/solidity.rs`; end-to-end check
-  coverage in `crates/pcara-rules/tests/check.rs` and CLI goldens as needed.
+- `fixtures/cryptosec-economic-basic/` contains one positive case per rule in
+  `contracts/Treasury.sol` and near misses in `contracts/SafeTreasury.sol`;
+  `test/Treasury.t.sol` repeats positive patterns on a skipped test path.
+- `labels.json` records expected rule, path, line and snippet;
+  `crates/pcara-rules/tests/check.rs` asserts the normalized findings match
+  those labels exactly, existing fixtures gain no unexpected findings (only the
+  rust-crypto check golden changed for the new rule inventory and not-checked
+  text), and findings/check-report validate against their schemas.
+- Unit tests live in `crates/pcara-rules/src/solidity.rs`; fixture and schema
+  tests are in `crates/pcara-rules/tests/check.rs` and `pcara-export`.
 
-### Implementation sequence after acceptance
+### Implementation status
 
-1. Add the rules and unit/near-miss tests in `pcara-rules`, register
-   `RuleInfo`, and keep deterministic output.
-2. Add the synthetic fixture and benchmark labels; verify existing fixtures
-   for unexpected hits.
-3. Publish the additive `cryptosec-economic-inputs` 1.0.0 schema if declared
-   inputs are approved, mirror it in both schema locations, and add a
-   compatibility fixture/registry entry.
-4. Optionally attach the sidecar to CryptoSec audits and reports with
-   assumptions/limitations; no hosted/network dependency.
-5. Verify `cargo fmt`, clippy, workspace tests, fuzz check and coverage gates.
+1. Done: rules, unit tests, registration in `pcara-rules` and deterministic
+   output.
+2. Done: synthetic fixture, labels and check integration test.
+3. Done: published `cryptosec-economic-inputs` 1.0.0 schema, mirrored copies,
+   registry entry, compatibility fixture and negative-shape schema test.
+4. Not started (optional): attach the sidecar to CryptoSec audits and reports
+   with assumptions/limitations; no hosted/network dependency.
+5. Verified: `cargo fmt`, clippy, workspace tests, fuzz check and coverage
+   gates.
 
 ## Phase 8 — capability matrix and fixture plan
 

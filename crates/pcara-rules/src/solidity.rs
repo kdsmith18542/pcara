@@ -14,6 +14,9 @@ use crate::{properties, Confidence, Hit, Severity};
 pub(crate) const SIG: &str = "SOL-SIG-001";
 pub(crate) const CALLDATA: &str = "SOL-CALLDATA-001";
 pub(crate) const ARRAYS: &str = "SOL-ARRAYS-001";
+pub(crate) const ECON: &str = "SOL-ECON-001";
+pub(crate) const DIVMUL: &str = "SOL-ECON-002";
+pub(crate) const VALUE_LOOP: &str = "SOL-ECON-003";
 
 /// secp256k1n / 2, the largest `s` a non-malleable signature may carry.
 const HALF_ORDER: &str = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0";
@@ -34,13 +37,18 @@ pub(crate) fn check(file: &FileRecord, source: &str) -> Vec<Hit> {
     let Some(tree) = parse(source, solidity_language()) else {
         return Vec::new();
     };
-    let functions = functions(tree.root_node(), source);
+    let root = tree.root_node();
+    let functions = functions(root, source);
+    let economic_vars = economic_state_variables(root, source);
     let mut hits = Vec::new();
     for function in &functions {
         compact_signatures(function.body, source, &mut hits);
         ecrecover_without_s_check(function.body, source, &mut hits);
         calldata_suffix(function.body, source, &mut hits);
         parallel_arrays(function, &functions, source, &mut hits);
+        unbounded_economic_setter(function, &economic_vars, source, &mut hits);
+        divide_before_multiply(function.body, source, &mut hits);
+        msg_value_in_loop(function, source, &mut hits);
     }
     hits
 }
@@ -48,6 +56,9 @@ pub(crate) fn check(file: &FileRecord, source: &str) -> Vec<Hit> {
 /// One function, modifier, constructor, fallback or receive with a body.
 struct Function<'t> {
     name: String,
+    /// True for `function` definitions only, not constructors, modifiers,
+    /// fallbacks or receives.
+    is_function: bool,
     /// Public, external or an implicit entry point; internal and private
     /// functions are only reached through a caller.
     entry_point: bool,
@@ -100,6 +111,7 @@ fn functions<'t>(root: Node<'t>, source: &str) -> Vec<Function<'t>> {
                 .child_by_field_name("name")
                 .map(|name| text(name, source).to_string())
                 .unwrap_or_default(),
+            is_function: node.kind() == "function_definition",
             entry_point,
             parameters,
             arrays,
@@ -617,6 +629,339 @@ fn is_assignment_target(node: Node<'_>) -> bool {
     false
 }
 
+/// Numeric state variables whose names describe economic parameters.
+fn economic_state_variables(root: Node<'_>, source: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    walk(root, |node, _| {
+        if node.kind() != "state_variable_declaration" {
+            return true;
+        }
+        let numeric = node.child_by_field_name("type").is_some_and(|kind| {
+            let kind = text(kind, source).trim();
+            kind.starts_with("uint") || kind.starts_with("int")
+        });
+        let name = node
+            .child_by_field_name("name")
+            .map(|name| text(name, source));
+        if numeric && name.is_some_and(is_economic_name) {
+            if let Some(name) = name {
+                names.insert(name.to_string());
+            }
+        }
+        true
+    });
+    names
+}
+
+fn is_economic_name(name: &str) -> bool {
+    words(name).iter().any(|word| {
+        matches!(
+            word.as_str(),
+            "fee"
+                | "fees"
+                | "rate"
+                | "rates"
+                | "ratio"
+                | "ratios"
+                | "bps"
+                | "percent"
+                | "percentage"
+                | "threshold"
+                | "thresholds"
+                | "quorum"
+                | "quorums"
+        )
+    })
+}
+
+fn strip_parens(mut node: Node<'_>) -> Node<'_> {
+    loop {
+        node = unwrap(node);
+        if node.kind() != "parenthesized_expression" {
+            return node;
+        }
+        match node.named_child(0) {
+            Some(inner) => node = inner,
+            None => return node,
+        }
+    }
+}
+
+fn unbounded_economic_setter(
+    function: &Function<'_>,
+    economic_vars: &BTreeSet<String>,
+    source: &str,
+    hits: &mut Vec<Hit>,
+) {
+    if !function.is_function || !function.entry_point || economic_vars.is_empty() {
+        return;
+    }
+    let mut local_names = BTreeSet::new();
+    walk(function.body, |node, _| {
+        if node.kind() == "variable_declaration" {
+            if let Some(name) = node.child_by_field_name("name") {
+                local_names.insert(text(name, source).to_string());
+            }
+            return false;
+        }
+        true
+    });
+    let mut assignments = Vec::new();
+    walk(function.body, |node, _| {
+        if !matches!(
+            node.kind(),
+            "assignment_expression" | "augmented_assignment_expression"
+        ) {
+            return true;
+        }
+        let Some(left) = node.child_by_field_name("left").map(strip_parens) else {
+            return true;
+        };
+        if left.kind() != "identifier" {
+            return true;
+        }
+        let name = text(left, source);
+        if !economic_vars.contains(name) || local_names.contains(name) {
+            return true;
+        }
+        if node
+            .child_by_field_name("right")
+            .is_some_and(|right| is_literal_expression(right))
+        {
+            return true;
+        }
+        assignments.push((node, name.to_string()));
+        true
+    });
+    for (node, name) in assignments {
+        let mut targets = BTreeSet::new();
+        targets.insert(name.clone());
+        if let Some(right) = node.child_by_field_name("right") {
+            walk(right, |child, _| {
+                if child.kind() == "identifier" {
+                    targets.insert(text(child, source).to_string());
+                }
+                true
+            });
+        }
+        if has_bound_check(function.body, &targets, source) {
+            continue;
+        }
+        hits.push(Hit {
+            rule_id: ECON,
+            severity: Severity::Medium,
+            confidence: Confidence::Candidate,
+            message: format!(
+                "`{name}` is a numeric economic parameter changed by an externally callable function without a bound check in this function. A configuration or governance mistake can set a fee, rate, threshold or quorum to an unintended level. Check the new value against explicit minimum and maximum bounds (and a timelock or governance delay where appropriate)."
+            ),
+            range: range_of(node),
+            snippet: snippet(node, source),
+            key: format!("unbounded-economic-setter: {name}"),
+            properties: properties([
+                ("pattern", "unbounded-economic-setter".to_string()),
+                ("parameter", name),
+            ]),
+        });
+    }
+}
+
+fn is_literal_expression(node: Node<'_>) -> bool {
+    matches!(
+        strip_parens(node).kind(),
+        "number_literal" | "boolean_literal" | "string_literal" | "hex_string_literal"
+    )
+}
+
+fn has_bound_check(body: Node<'_>, targets: &BTreeSet<String>, source: &str) -> bool {
+    let mut bounded = false;
+    walk(body, |node, _| {
+        if node.kind() == "binary_expression" && COMPARISONS.contains(&operator(node, source)) {
+            let mut names = Vec::new();
+            walk(node, |child, _| {
+                if child.kind() == "identifier" {
+                    names.push(text(child, source));
+                }
+                true
+            });
+            if names.iter().any(|name| targets.contains(*name)) {
+                bounded = true;
+                return false;
+            }
+        }
+        !bounded
+    });
+    bounded
+}
+
+fn divide_before_multiply(body: Node<'_>, source: &str, hits: &mut Vec<Hit>) {
+    walk(body, |node, _| {
+        if node.kind() != "binary_expression" || operator(node, source) != "*" {
+            return true;
+        }
+        let (Some(left), Some(right)) = (
+            node.child_by_field_name("left"),
+            node.child_by_field_name("right"),
+        ) else {
+            return true;
+        };
+        let division = [left, right]
+            .into_iter()
+            .map(strip_parens)
+            .find(|side| side.kind() == "binary_expression" && operator(*side, source) == "/");
+        let Some(_) = division else {
+            return true;
+        };
+        if !has_value_word(node, source) {
+            return true;
+        }
+        let text_snippet = snippet(node, source);
+        hits.push(Hit {
+            rule_id: DIVMUL,
+            severity: Severity::Low,
+            confidence: Confidence::Candidate,
+            message: "This fee, reward, share or amount expression multiplies a division result, so integer truncation in the division is magnified and can round a value to zero or underpay it. Multiply before dividing where the product fits the type, use fixed-point arithmetic with explicit precision, or document the intended rounding and minimum amount.".to_string(),
+            range: range_of(node),
+            snippet: text_snippet.clone(),
+            key: format!("divide-before-multiply: {text_snippet}"),
+            properties: properties([("pattern", "divide-before-multiply".to_string())]),
+        });
+        true
+    });
+}
+
+fn has_value_word(node: Node<'_>, source: &str) -> bool {
+    let mut found = false;
+    walk(node, |child, _| {
+        if child.kind() == "identifier"
+            && words(text(child, source)).iter().any(|word| {
+                matches!(
+                    word.as_str(),
+                    "amount"
+                        | "amounts"
+                        | "fee"
+                        | "fees"
+                        | "reward"
+                        | "rewards"
+                        | "share"
+                        | "shares"
+                        | "value"
+                        | "values"
+                        | "price"
+                        | "prices"
+                        | "balance"
+                        | "balances"
+                        | "rate"
+                        | "rates"
+                        | "bps"
+                        | "deposit"
+                        | "withdraw"
+                        | "payout"
+                        | "payouts"
+                        | "collateral"
+                        | "debt"
+                        | "supply"
+                        | "token"
+                        | "tokens"
+                        | "quota"
+                        | "allocation"
+                        | "allocations"
+                )
+            })
+        {
+            found = true;
+            return false;
+        }
+        !found
+    });
+    found
+}
+
+fn msg_value_in_loop(function: &Function<'_>, source: &str, hits: &mut Vec<Hit>) {
+    if !function_moves_value(function.body, source) {
+        return;
+    }
+    walk(function.body, |node, _| {
+        if !matches!(
+            node.kind(),
+            "for_statement" | "while_statement" | "do_while_statement"
+        ) {
+            return true;
+        }
+        let Some(loop_body) = node.child_by_field_name("body") else {
+            return true;
+        };
+        let mut references = Vec::new();
+        walk(loop_body, |child, _| {
+            if child.kind() == "member_expression" && is_msg_value(child, source) {
+                references.push(child);
+                return false;
+            }
+            true
+        });
+        for reference in references {
+            hits.push(Hit {
+                rule_id: VALUE_LOOP,
+                severity: Severity::Medium,
+                confidence: Confidence::Candidate,
+                message: "`msg.value` is read inside a loop in a function that also transfers or credits value. The call's total value is constant, so using it on every iteration can credit or forward more value than was received. Sum the loop amounts once, check them against `msg.value`, and pass the per-iteration amount explicitly."
+                    .to_string(),
+                range: range_of(reference),
+                snippet: snippet(reference, source),
+                key: format!("msg-value-in-loop: {}", function.name),
+                properties: properties([
+                    ("pattern", "msg-value-in-loop".to_string()),
+                    ("function", function.name.clone()),
+                ]),
+            });
+        }
+        true
+    });
+}
+
+fn is_msg_value(node: Node<'_>, source: &str) -> bool {
+    let object_is_msg = node
+        .child_by_field_name("object")
+        .map(strip_parens)
+        .is_some_and(|object| object.kind() == "identifier" && text(object, source) == "msg");
+    let property_is_value = node
+        .child_by_field_name("property")
+        .is_some_and(|property| text(property, source) == "value");
+    object_is_msg && property_is_value
+}
+
+fn function_moves_value(body: Node<'_>, source: &str) -> bool {
+    let mut moves = false;
+    walk(body, |node, _| {
+        match node.kind() {
+            "call_expression" => {
+                let call_text = text(node, source);
+                let callee = node
+                    .child_by_field_name("function")
+                    .map(strip_parens)
+                    .map(|callee| text(callee, source))
+                    .unwrap_or_default();
+                if callee.ends_with(".transfer")
+                    || callee.ends_with(".send")
+                    || (callee.contains(".call") && call_text.contains("value"))
+                    || (call_text.contains(".call{") && call_text.contains("value"))
+                {
+                    moves = true;
+                    return false;
+                }
+            }
+            "assignment_expression" | "augmented_assignment_expression"
+                if text(node, source).contains("msg.value") =>
+            {
+                moves = true;
+                return false;
+            }
+            _ => {}
+        }
+        !moves
+    });
+    moves
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,6 +1083,121 @@ mod tests {
             "contract C { function e(string[] memory signatures, bytes[] memory calldatas) public pure returns (bytes[] memory full) { full = new bytes[](calldatas.length); for (uint256 i = 0; i < full.length; ++i) { full[i] = calldatas[i]; signatures[i]; } } }",
         );
         assert!(local_bound.is_empty());
+    }
+
+    #[test]
+    fn unbounded_economic_setters_are_flagged() {
+        let open = run(
+            "contract C { uint256 public feeBps; function setFee(uint256 newFee) external { feeBps = newFee; } }",
+        );
+        assert_eq!(
+            rules(&open),
+            vec![(ECON, "unbounded-economic-setter: feeBps".to_string())]
+        );
+        let owner_only = run(
+            "contract C { uint256 public feeBps; modifier onlyOwner() { _; } function setFee(uint256 newFee) external onlyOwner { feeBps = newFee; } }",
+        );
+        assert_eq!(owner_only.len(), 1);
+        let require_bound = run(
+            "contract C { uint256 public feeBps; function setFee(uint256 newFee) external { require(newFee <= 1000); feeBps = newFee; } }",
+        );
+        assert!(require_bound.is_empty());
+        let revert_bound = run(
+            "contract C { uint256 public feeBps; function setFee(uint256 newFee) external { if (newFee > 1000) revert(); feeBps = newFee; } }",
+        );
+        assert!(revert_bound.is_empty());
+        let internal = run(
+            "contract C { uint256 public feeBps; function setFee(uint256 newFee) internal { feeBps = newFee; } }",
+        );
+        assert!(internal.is_empty());
+        let constructor = run(
+            "contract C { uint256 public feeBps; constructor(uint256 newFee) { feeBps = newFee; } }",
+        );
+        assert!(constructor.is_empty());
+        let literal = run(
+            "contract C { uint256 public feeBps; function reset() external { feeBps = 100; } }",
+        );
+        assert!(literal.is_empty());
+        let non_numeric = run(
+            "contract C { address public feeRecipient; function setFee(address recipient) external { feeRecipient = recipient; } }",
+        );
+        assert!(non_numeric.is_empty());
+        let unrelated = run(
+            "contract C { uint256 public counter; function setCounter(uint256 value) external { counter = value; } }",
+        );
+        assert!(unrelated.is_empty());
+        let threshold = run(
+            "contract C { uint256 public quorumPercent; function setQuorum(uint256 q) public { quorumPercent += q; } }",
+        );
+        assert_eq!(threshold.len(), 1);
+        let local = run(
+            "contract C { uint256 public feeBps; function f() external pure { uint256 feeBps = 1; feeBps = 2; } }",
+        );
+        assert!(local.is_empty());
+    }
+
+    #[test]
+    fn divide_before_multiply_value_arithmetic_is_flagged() {
+        let open = run(
+            "contract C { function fee(uint256 amount, uint256 feeBps) external pure returns (uint256) { return amount / 10_000 * feeBps; } }",
+        );
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].rule_id, DIVMUL);
+        assert_eq!(
+            open[0].key,
+            "divide-before-multiply: amount / 10_000 * feeBps"
+        );
+        let parenthesized = run(
+            "contract C { function payout(uint256 amount, uint256 total) external pure returns (uint256) { return (amount / total) * 100; } }",
+        );
+        assert_eq!(parenthesized.len(), 1);
+        let safe = run(
+            "contract C { function fee(uint256 amount, uint256 feeBps) external pure returns (uint256) { return (amount * feeBps) / 10_000; } }",
+        );
+        assert!(safe.is_empty());
+        let unrelated = run(
+            "contract C { function ratio(uint256 x, uint256 y, uint256 z) external pure returns (uint256) { return x / y * z; } }",
+        );
+        assert!(unrelated.is_empty());
+        let plain_division = run(
+            "contract C { function fee(uint256 amount, uint256 total) external pure returns (uint256) { return amount / total; } }",
+        );
+        assert!(plain_division.is_empty());
+    }
+
+    #[test]
+    fn msg_value_in_loop_is_flagged() {
+        let open = run(
+            "contract C { function airdrop(address[] calldata to) external payable { for (uint256 i = 0; i < to.length; i++) { payable(to[i]).transfer(msg.value); } } }",
+        );
+        assert_eq!(
+            rules(&open),
+            vec![(VALUE_LOOP, "msg-value-in-loop: airdrop".to_string())]
+        );
+        let while_loop = run(
+            "contract C { function airdrop(address[] calldata to) external payable { uint256 i; while (i < to.length) { payable(to[i]).transfer(msg.value); i++; } } }",
+        );
+        assert_eq!(while_loop.len(), 1);
+        let do_loop = run(
+            "contract C { function airdrop(address to) external payable { uint256 i; do { payable(to).transfer(msg.value); i++; } while (i < 1); } }",
+        );
+        assert_eq!(do_loop.len(), 1);
+        let credit = run(
+            "contract C { mapping(address => uint256) public balance; function deposit(uint256 n) external payable { for (uint256 i = 0; i < n; i++) { balance[msg.sender] += msg.value; } } }",
+        );
+        assert_eq!(credit.len(), 1);
+        let check_only = run(
+            "contract C { function loop(uint256 n) external payable { for (uint256 i = 0; i < n; i++) { if (msg.value == 0) revert(); } } }",
+        );
+        assert!(check_only.is_empty());
+        let outside = run(
+            "contract C { function send() external payable { uint256 value = msg.value; payable(msg.sender).transfer(msg.value); } }",
+        );
+        assert!(outside.is_empty());
+        let no_value = run(
+            "contract C { function airdrop(address[] calldata to, uint256 amount) external { for (uint256 i = 0; i < to.length; i++) { payable(to[i]).transfer(amount); } } }",
+        );
+        assert!(no_value.is_empty());
     }
 
     #[test]

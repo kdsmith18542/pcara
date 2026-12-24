@@ -1,0 +1,29 @@
+{
+  "schema": "cryptosec-economic-basic-labels-1.0.0",
+  "labels": [
+    {
+      "rule_id": "SOL-ECON-001",
+      "path": "contracts/Treasury.sol",
+      "start_line": 10,
+      "snippet": "feeBps = newFee"
+    },
+    {
+      "rule_id": "SOL-ECON-001",
+      "path": "contracts/Treasury.sol",
+      "start_line": 14,
+      "snippet": "quorumPercent = newQuorum"
+    },
+    {
+      "rule_id": "SOL-ECON-002",
+      "path": "contracts/Treasury.sol",
+      "start_line": 18,
+      "snippet": "amount / 10_000 * feeBps_"
+    },
+    {
+      "rule_id": "SOL-ECON-003",
+      "path": "contracts/Treasury.sol",
+      "start_line": 23,
+      "snippet": "msg.value"
+    }
+  ]
+}

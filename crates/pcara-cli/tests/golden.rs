@@ -4265,6 +4265,7 @@ fn schemas_command_writes_published_schema_files() {
         "cryptosec-bundle.schema.json",
         "cryptosec-dependencies.schema.json",
         "cryptosec-test-results.schema.json",
+        "cryptosec-economic-inputs.schema.json",
         "check-report.schema.json",
         "registry.json",
     ] {
