@@ -19,6 +19,10 @@ use pcara_cryptosec::{
     BUNDLE_HYBRID_SIGNATURE_ALGORITHM, MAX_AUDIT_SIDECAR_BYTES, MAX_TEST_RESULTS_BYTES,
 };
 use pcara_cryptosec::{
+    check_archive_against_sums, parse_release_signature, sign_release_file,
+    verify_release_signature, BundleSigningKey, ReleaseVerifyOptions,
+};
+use pcara_cryptosec::{
     load_worker_profile, plan_worker_command, run_worker, PlanInputs, WorkerPlatform,
     WorkerRunRequest, WorkerRunStatus, MAX_WORKER_PROFILE_BYTES,
 };
@@ -81,6 +85,9 @@ enum Command {
     /// Optional CryptoSec static-audit module (EVM contracts and Rust projects).
     #[command(name = "cryptosec")]
     CryptoSec(CryptoSecArgs),
+    /// Sign PCARA's own release checksums, or verify a downloaded release
+    /// (hybrid Ed25519 + ML-DSA-65, ADR-0030).
+    Release(ReleaseArgs),
     /// Inspect optional AI provider/egress status without making network calls.
     Ai(AiArgs),
     /// Compare two snapshots at file and symbol identity level.
@@ -255,6 +262,69 @@ enum SarifCommand {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+}
+
+#[derive(Debug, clap::Args)]
+struct ReleaseArgs {
+    #[command(subcommand)]
+    command: ReleaseCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum ReleaseCommand {
+    /// Sign a release's SHA256SUMS with a hybrid key (the release key's owner runs this).
+    Sign(ReleaseSignArgs),
+    /// Verify a release's SHA256SUMS signature against trusted keys, and
+    /// check downloaded archives against SHA256SUMS.
+    Verify(ReleaseVerifyArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct ReleaseSignArgs {
+    /// The release checksum file (normally SHA256SUMS).
+    file: PathBuf,
+    /// Release tag the signature is bound to, for example v0.3.0.
+    #[arg(long)]
+    tag: String,
+    /// Hybrid private key file written by `pcara cryptosec keygen`. Ed25519-only keys are refused.
+    #[arg(long, value_name = "FILE")]
+    signing_key: PathBuf,
+    /// Where to write the signature (normally SHA256SUMS.sig.json).
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
+    /// Overwrite an existing output file.
+    #[arg(long)]
+    force: bool,
+    /// Print a JSON summary to stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ReleaseVerifyArgs {
+    /// The release checksum file (normally SHA256SUMS).
+    file: PathBuf,
+    /// The signature file (normally SHA256SUMS.sig.json).
+    #[arg(long, value_name = "FILE")]
+    signature: PathBuf,
+    /// Trusted release public key file (hybrid key text).
+    #[arg(long, value_name = "FILE", required_unless_present = "trusted_keys")]
+    public_key: Option<PathBuf>,
+    /// Trusted release keys file, for example release-keys/trusted.txt.
+    #[arg(long, value_name = "FILE")]
+    trusted_keys: Option<PathBuf>,
+    /// Revoked keys file, for example release-keys/revoked.txt. Revocation wins over trust.
+    #[arg(long, value_name = "FILE")]
+    revoked_keys: Option<PathBuf>,
+    /// Require the signature to be for this release tag.
+    #[arg(long)]
+    tag: Option<String>,
+    /// Downloaded archive to check against its line in the checksum file (repeatable).
+    #[arg(long, value_name = "FILE")]
+    archive: Vec<PathBuf>,
+    /// Print a JSON summary to stdout.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -929,6 +999,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::AnalyzeV1(args) => run_analyze_v1(args),
         Command::Sarif(args) => run_sarif(args),
         Command::CryptoSec(args) => run_cryptosec(args),
+        Command::Release(args) => run_release(args),
         Command::Ai(args) => run_ai(args),
         Command::Compare(args) => run_compare(args),
         Command::Query(args) => run_query(args),
@@ -1856,6 +1927,138 @@ fn run_sarif(args: SarifArgs) -> Result<i32, CliError> {
             Ok(EXIT_OK)
         }
     }
+}
+
+fn run_release(args: ReleaseArgs) -> Result<i32, CliError> {
+    match args.command {
+        ReleaseCommand::Sign(args) => run_release_sign(args),
+        ReleaseCommand::Verify(args) => run_release_verify(args),
+    }
+}
+
+fn file_name_of(path: &Path, flag: &str) -> Result<String, CliError> {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| CliError::Usage(format!("{flag} {} has no file name", path.display())))
+}
+
+fn read_input(path: &Path, flag: &str) -> Result<Vec<u8>, CliError> {
+    std::fs::read(path)
+        .map_err(|error| CliError::Usage(format!("cannot read {flag} {}: {error}", path.display())))
+}
+
+fn run_release_sign(args: ReleaseSignArgs) -> Result<i32, CliError> {
+    let key = load_bundle_signing_key_file(&args.signing_key)
+        .map_err(|error| map_key_file_error(error, "--signing-key", &args.signing_key))?;
+    let BundleSigningKey::Hybrid(key) = key else {
+        return Err(CliError::Usage(
+            "--signing-key must be a hybrid ed25519+ml-dsa-65 key; release signatures are never Ed25519-only".to_string(),
+        ));
+    };
+    if args.output.is_dir() {
+        return Err(CliError::CryptoSec(CryptoSecError::OutputIsDirectory(
+            args.output.display().to_string(),
+        )));
+    }
+    if args.output.exists() && !args.force {
+        return Err(CliError::CryptoSec(CryptoSecError::OutputFileExists(
+            args.output.display().to_string(),
+        )));
+    }
+    let name = file_name_of(&args.file, "FILE")?;
+    let bytes = read_input(&args.file, "FILE")?;
+    let signature = sign_release_file(&bytes, &name, &args.tag, &key)?;
+    let text = format!("{}\n", serde_json::to_string_pretty(&signature)?);
+    write_bytes_file(&args.output, text.as_bytes())?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "ok": true,
+                "tag": signature.tag,
+                "file": signature.file,
+                "file_sha256": signature.file_sha256,
+                "key_id": signature.key_id,
+                "signature": args.output.display().to_string(),
+            }))?
+        );
+    } else {
+        eprintln!(
+            "pcara release sign: signed {} for {} with {}",
+            signature.file, signature.tag, signature.key_id
+        );
+        eprintln!("  wrote {}", args.output.display());
+    }
+    Ok(EXIT_OK)
+}
+
+fn run_release_verify(args: ReleaseVerifyArgs) -> Result<i32, CliError> {
+    let mut trusted_keys = Vec::new();
+    if let Some(path) = &args.public_key {
+        trusted_keys.push(
+            load_bundle_public_key_file(path)
+                .map_err(|error| map_key_file_error(error, "--public-key", path))?,
+        );
+    }
+    if let Some(path) = &args.trusted_keys {
+        trusted_keys.extend(
+            load_trusted_bundle_keys_file(path)
+                .map_err(|error| map_key_file_error(error, "--trusted-keys", path))?,
+        );
+    }
+    let revoked_key_ids = match &args.revoked_keys {
+        Some(path) => load_revoked_keys_file(path)
+            .map_err(|error| map_key_file_error(error, "--revoked-keys", path))?,
+        None => Vec::new(),
+    };
+    let name = file_name_of(&args.file, "FILE")?;
+    let sums = read_input(&args.file, "FILE")?;
+    let signature = parse_release_signature(&read_input(&args.signature, "--signature")?)?;
+    let verification = verify_release_signature(
+        &sums,
+        &name,
+        &signature,
+        &ReleaseVerifyOptions {
+            trusted_keys,
+            revoked_key_ids,
+            expected_tag: args.tag.clone(),
+        },
+    )?;
+    let mut archives = Vec::new();
+    for path in &args.archive {
+        let archive_name = file_name_of(path, "--archive")?;
+        let digest = pcara_semantic::sha256_hex(&read_input(path, "--archive")?);
+        check_archive_against_sums(&sums, &archive_name, &digest)?;
+        archives.push(serde_json::json!({ "file": archive_name, "sha256": digest }));
+    }
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "ok": true,
+                "tag": verification.tag,
+                "file": verification.file,
+                "file_sha256": verification.file_sha256,
+                "key_id": verification.key_id,
+                "ed25519_key_id": verification.ed25519_key_id,
+                "algorithm": BUNDLE_HYBRID_SIGNATURE_ALGORITHM,
+                "archives": archives,
+            }))?
+        );
+    } else {
+        eprintln!(
+            "pcara release verify: {} for {} is signed by trusted key {} (Ed25519 and ML-DSA-65 both verified)",
+            verification.file, verification.tag, verification.key_id
+        );
+        for archive in &archives {
+            eprintln!(
+                "  {} matches its checksum",
+                archive["file"].as_str().unwrap_or("")
+            );
+        }
+    }
+    Ok(EXIT_OK)
 }
 
 fn run_cryptosec(args: CryptoSecArgs) -> Result<i32, CliError> {

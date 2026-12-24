@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pcara.dev/schemas/1.0.0/pcara-release-signature.schema.json",
+  "title": "PCARA Release Signature",
+  "description": "Hybrid Ed25519 + ML-DSA-65 signature over one release file, normally SHA256SUMS (ADR-0030). Both halves sign the payload `pcara-release-v1-hybrid\\n{tag}\\n{file}\\n{file_sha256}\\n{ed25519 public hex}\\n{ml-dsa-65 public hex}`; ML-DSA-65 uses the FIPS 204 context string `pcara-release-v1`. A verifier accepts the signature only when both halves verify and the public key is one it already trusts; nothing in this file is trusted on its own.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "algorithm",
+    "tag",
+    "file",
+    "file_sha256",
+    "public_key",
+    "key_id",
+    "ed25519_signature",
+    "ml_dsa_65_signature"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "algorithm": {
+      "const": "ed25519+ml-dsa-65"
+    },
+    "tag": {
+      "type": "string",
+      "description": "Release tag the signature is bound to.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "file": {
+      "type": "string",
+      "description": "Name of the signed file, without a directory.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$"
+    },
+    "file_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "public_key": {
+      "type": "string",
+      "description": "Signer's hybrid public key text, as written by `pcara cryptosec keygen`.",
+      "pattern": "^ed25519\\+ml-dsa-65:[0-9a-f]{64}:[0-9a-f]{3904}$"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^key:sha256:[0-9a-f]{64}$"
+    },
+    "ed25519_signature": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "ml_dsa_65_signature": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{6618}$"
+    }
+  }
+}

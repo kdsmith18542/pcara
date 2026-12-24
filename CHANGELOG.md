@@ -5,6 +5,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — `pcara release sign` and `pcara release verify` (2026-12-24)
+- `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output SHA256SUMS.sig.json` signs a release's checksum file with a hybrid Ed25519 + ML-DSA-65 key from `pcara cryptosec keygen` (ADR-0030). The payload binds the tag, file name, digest and both public keys under its own domain (`pcara-release-v1-hybrid`, ML-DSA-65 context `pcara-release-v1`), so a report-bundle signature cannot stand in for it. Ed25519-only keys are refused.
+- `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...]` accepts the signature only from a trusted, unrevoked key with both halves verifying, then checks each archive against its line in `SHA256SUMS`.
+- New published schema `pcara-release-signature` `1.0.0` with a compatibility fixture. The release workflow and published keys follow in the next change; releases are unchanged until the owner creates a release key.
+
 ### Added — Design note for signing PCARA releases (2026-12-24)
 - ADR-0030 (Proposed): one hybrid Ed25519 + ML-DSA-65 signature per release over `SHA256SUMS`, with `pcara release sign` and `pcara release verify`, published public keys in `release-keys/`, and two options for where signing happens (offline by the owner, or in CI from a protected secret). The release key is the owner's to create and store; the ADR describes how, and how to rotate and revoke it.
 
