@@ -14,7 +14,7 @@ outside the ADR-0027 worker.
 
 | Phase | Choice | Status | Next prerequisite before code |
 |---|---|---|---|
-| 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. | Deferred: no PolyForge source, current output sample or pinned schema exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) and confirmation that the stale-risk v0.2 spec is still authoritative. |
+| 4 — PolyForge integration | Recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. Owner correction: the live domain is `polyglot.guru` (already up), not the spec's `polyrepo.solutions`. | Deferred: no PolyForge source, current output sample or pinned schema exists in this repository or in the owner's GitHub repositories, and no local checkout was found in the user directories searched. | A current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) and confirmation that the stale-risk v0.2 spec is still authoritative. |
 | 6 — CryptoSec laboratory depth | Conservative: no symbolic execution, fork RPC or exploit reproduction. Any future dynamic work reuses the ADR-0027 gVisor worker only. Existing Foundry/Cargo test evidence stays the supported path. | Deferred; design note and conformance plan below. | Accepted lab-policy ADR, extended escape/limit conformance tests, pinned toolchain/SBOM, approved corpus and cost budget. |
 | 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0 and unit/integration tests. | Optional next increment: attach the sidecar to CryptoSec audits/reports and add operator-assumption presentation. |
 | 8 — Ecosystem and additional-chain coverage | **Solana/Anchor (Rust) is the first candidate** if the phase is authorized, because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Deferred; capability matrix and fixture plan below. | Owner scheduling plus ADR for additive Solana/Anchor classification and fixture. |
@@ -51,6 +51,10 @@ Rust/Node/Python/Go, `polyforge graph --json` (`schema_version:
 contract, package-versioned schemas beyond v1 examples, or a recorded analysis
 results file. Until a current PolyForge repository/schema is available, these
 details are design input only and must not be hard-coded as a dependency.
+The owner also confirmed on 2026-12-24 that the live domain is
+`polyglot.guru` (already up), so the v0.2 spec's `polyrepo.solutions` domain
+(and its PolyRepo Solutions branding) is stale; keep brand/domain details out
+of any adapter contract until updated by PolyForge.
 
 ### PCARA outputs consumed read-only by PolyForge
 
