@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — Phase 8 Solana/Anchor static classification (2026-12-24)
+- `crates/pcara-cryptosec/src/project.rs` now passively detects `Anchor.toml` and `anchor-*`/`solana-*` Cargo dependencies, adding additive `anchor`/`solana` labels to `project.frameworks` for Rust projects while keeping `ecosystem: rust` and the existing schema version (`1.1.0`). No grammar, parser, repository execution or network access is added.
+- New synthetic `fixtures/cryptosec-solana-basic/` Anchor-style fixture and `crates/pcara-cryptosec/tests/phase8_solana.rs` classification/schema/report test.
+
 ### Changed — Phase 4/6–8 decisions approved, including Phase 6 sandbox policy (2026-12-24)
 - Delegated owner decisions are approved in `docs/PHASE-4-AND-6-8-DECISIONS.md`; no owner sign-off remains open for Phase 4/6/7/8. Phase 4 recorded-file design waits only for a current PolyForge schema/sample; Phase 7 is implemented; Phase 8 selects Solana/Anchor (Rust) as the first ecosystem increment.
 - The supplied original PolyForge Technical Specification v0.2 is saved at `docs/POLYFORGE-TECHNICAL-SPEC.md`, with the owner's identity correction (`polyglot.guru` is live; `polyrepo.solutions` and PolyRepo Solutions branding were stale) and a revision note that the technical content is unverified against current PolyForge code and has no PCARA import/export contract.

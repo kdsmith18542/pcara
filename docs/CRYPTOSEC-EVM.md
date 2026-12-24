@@ -14,7 +14,7 @@
 **AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `deepseek-v4.1-flash`; other providers need `--model`)
 **Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-economic-inputs.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-economic-basic/`; `fixtures/cryptosec-bundle-legacy/`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-solana-basic/`; `fixtures/cryptosec-economic-basic/`; `fixtures/cryptosec-bundle-legacy/`
 
 ## 1. Modular boundary
 
@@ -316,13 +316,16 @@ A repository with no Solidity sources but with Rust sources is audited as a
 Rust project. A repository with both is audited as EVM with its Rust part
 added (next section).
 
-- **Classification.** `project.ecosystem` is `rust`, `frameworks` is
-  `["cargo"]`, and `project.rust` records the toolchain channel from the root
+- **Classification.** `project.ecosystem` is `rust`, `frameworks` includes
+  `cargo`, and `project.rust` records the toolchain channel from the root
   `rust-toolchain.toml` or `rust-toolchain` (null when none is pinned) and the
-  Cargo packages the snapshot reads from `Cargo.toml` files. `Cargo.toml`,
-  `Cargo.lock` and `rust-toolchain(.toml)` are listed as configuration and
-  never executed; Cargo features, build scripts, procedural macros and
-  dependency sources are not resolved.
+  Cargo packages the snapshot reads from `Cargo.toml` files. Passive framework
+  detection adds additive `anchor` and/or `solana` labels when `Anchor.toml`
+  or `anchor-*`/`solana-*` dependencies are present (no grammar, execution or
+  schema-version change). `Cargo.toml`, `Cargo.lock`, `rust-toolchain(.toml)`
+  and `Anchor.toml` are listed as configuration and never executed; Cargo
+  features, build scripts, procedural macros and dependency sources are not
+  resolved.
 - **Scope.** `.rs` files under `tests/`, `benches/`, `examples/` or `fuzz/`,
   or ending in `_test.rs`, are test files; every other `.rs` file is a source
   file. `scope.rust_file_count` and `coverage.rust_files` (total, parsed,

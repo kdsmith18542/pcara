@@ -416,9 +416,7 @@ pub(crate) fn classify_project(
     let mut rust_info = None;
     if let Some(rust) = collect_rust(canonical_root, snapshot, &mut diagnostics) {
         rust_file_count = Some(rust.file_count());
-        if rust.has_cargo_manifest {
-            frameworks.insert("cargo".to_string());
-        }
+        frameworks.extend(rust.frameworks.iter().cloned());
         source_files.extend(rust.source_files);
         test_files.extend(rust.test_files);
         config_files.extend(rust.config_files);
@@ -482,7 +480,7 @@ fn is_rust_test_path(path: &str) -> bool {
 fn is_rust_config_path(path: &str) -> bool {
     matches!(
         file_name(path),
-        "Cargo.toml" | "Cargo.lock" | "rust-toolchain" | "rust-toolchain.toml"
+        "Cargo.toml" | "Cargo.lock" | "rust-toolchain" | "rust-toolchain.toml" | "Anchor.toml"
     )
 }
 
@@ -544,8 +542,81 @@ struct RustParts {
     test_files: Vec<ScopeFile>,
     config_files: Vec<ScopeFile>,
     config_paths: Vec<String>,
-    has_cargo_manifest: bool,
+    frameworks: BTreeSet<String>,
     info: RustProjectInfo,
+}
+
+/// Static, passive framework detection for Rust projects. `Anchor.toml` or an
+/// Anchor dependency labels a Solana Anchor program; `solana-program` and other
+/// `solana-*` dependencies label Solana without Anchor. No files are executed.
+fn detect_rust_frameworks(
+    canonical_root: &Path,
+    config_paths: &[String],
+    has_cargo_manifest: bool,
+) -> BTreeSet<String> {
+    let mut frameworks = BTreeSet::new();
+    if has_cargo_manifest {
+        frameworks.insert("cargo".to_string());
+    }
+    if config_paths
+        .iter()
+        .any(|path| file_name(path) == "Anchor.toml")
+    {
+        frameworks.insert("anchor".to_string());
+        frameworks.insert("solana".to_string());
+    }
+    for path in config_paths
+        .iter()
+        .filter(|path| file_name(path) == "Cargo.toml")
+    {
+        let Ok(bytes) = read_repo_file(canonical_root, path) else {
+            continue;
+        };
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let Ok(table) = text.parse::<toml::Table>() else {
+            continue;
+        };
+        let (anchor, solana) = cargo_dependency_frameworks(&table);
+        if anchor {
+            frameworks.insert("anchor".to_string());
+        }
+        if anchor || solana {
+            frameworks.insert("solana".to_string());
+        }
+    }
+    frameworks
+}
+
+fn cargo_dependency_frameworks(table: &toml::Table) -> (bool, bool) {
+    let mut anchor = false;
+    let mut solana = false;
+    let mut sections: Vec<&toml::Table> = Vec::new();
+    for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        if let Some(section) = table.get(key).and_then(TomlValue::as_table) {
+            sections.push(section);
+        }
+    }
+    if let Some(section) = table
+        .get("workspace")
+        .and_then(TomlValue::as_table)
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(TomlValue::as_table)
+    {
+        sections.push(section);
+    }
+    for section in sections {
+        for name in section.keys() {
+            if name == "anchor-lang" || name.starts_with("anchor-") {
+                anchor = true;
+            }
+            if name == "solana-program" || name.starts_with("solana-") {
+                solana = true;
+            }
+        }
+    }
+    (anchor, solana)
 }
 
 impl RustParts {
@@ -614,12 +685,13 @@ fn collect_rust(
         ));
     }
     let toolchain = rust_toolchain(canonical_root, &config_paths, diagnostics);
+    let frameworks = detect_rust_frameworks(canonical_root, &config_paths, has_cargo_manifest);
     Some(RustParts {
         source_files,
         test_files,
         config_files,
         config_paths,
-        has_cargo_manifest,
+        frameworks,
         info: RustProjectInfo {
             toolchain,
             packages,
@@ -640,11 +712,7 @@ fn classify_rust_project(
         ));
     };
     let rust_file_count = rust.file_count();
-    let frameworks = if rust.has_cargo_manifest {
-        vec!["cargo".to_string()]
-    } else {
-        Vec::new()
-    };
+    let frameworks = rust.frameworks.into_iter().collect();
     let project = ProjectInfo {
         ecosystem: ECOSYSTEM_RUST.to_string(),
         frameworks,

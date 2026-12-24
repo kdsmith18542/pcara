@@ -23,7 +23,7 @@ code outside the ADR-0027 worker.
 | 4 — PolyForge integration | **Approved (2026-12-24):** recorded-file contract using published PCARA schemas; no code import and no process adapter. Target fixture: `fixtures/polyglot-basic`. The owner supplied the original PolyForge Technical Specification v0.2 (may be stale): CLI `polyforge`, config `Forge.toml`, Rust/Node/Python/Go adapters, stable JSON (`polyforge.graph.v1`, `polyforge.context.v1`) and diagnostics, but no PCARA import/export contract yet. Owner correction: the live domain is `polyglot.guru` (already up), not the spec's `polyrepo.solutions`. | Approved; implementation waits only on an external current PolyForge schema/sample (none exists in this repository or in the owner's GitHub repositories, and no local checkout was found). | Current PolyForge schema/sample (`polyforge graph --json`, `polyforge diagnostics --json` or `Forge.toml` boundary) when available; no owner approval pending. |
 | 6 — CryptoSec laboratory depth | **Approved (2026-12-24, ADR-0031 Accepted):** gVisor-only sandbox, pinned images with SBOM/license review, approved corpus and resource budget; allow-listed test and pinned fuzzing profiles are approved; symbolic execution is not added initially; fork RPC and exploit reproduction are rejected for the local sandbox. | Policy accepted; existing ADR-0027 worker implements the sandbox. A specific new fuzzing profile still needs its pinned image digest, SBOM, license review and conformance run. | No owner approval pending; technical prerequisites per profile only. |
 | 7 — Economic and value-flow analysis | **Priority phase.** Deterministic Solidity rules over the existing snapshot/source path, additive `cryptosec-economic-inputs` 1.0.0 recorded sidecar schema, synthetic labeled fixture. | **Implemented (2026-12-24):** `SOL-ECON-001`, `SOL-ECON-002`, `SOL-ECON-003`, `fixtures/cryptosec-economic-basic/` with labels, published schema 1.0.0, unit/integration tests, and optional `cryptosec audit --economic-inputs` attachment with report rendering, bundle inclusion and verification. | Next increments only if requested: more economic rules or sidecar tooling; no hosted/network dependency. |
-| 8 — Ecosystem and additional-chain coverage | **Approved (2026-12-24): Solana/Anchor (Rust) is the first ecosystem increment** because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | Decision approved; implementation not started (capability matrix and fixture plan below). | No owner approval pending; schedule the additive Solana/Anchor fixture and ADR when implementing. |
+| 8 — Ecosystem and additional-chain coverage | **Approved (2026-12-24): Solana/Anchor (Rust) is the first ecosystem increment** because it reuses the existing Rust parser/audit path with no new grammar. EVM L2s need no separate ecosystem. Move/Sui/Aptos, Vyper and Cairo are deferred (new parser/tooling). | **Implemented first increment (2026-12-24):** passive Rust framework detection adds `anchor` and `solana` labels for `Anchor.toml` / Anchor or Solana dependencies; synthetic `fixtures/cryptosec-solana-basic/` and classification test added; Rust audit schema remains `1.1.0`. | Further ecosystems need a new ADR/fixture when scheduled; no owner approval pending for this increment. |
 
 ### Why Phase 7 is first
 
@@ -250,17 +250,20 @@ include/verify it. No source or chain data is fetched by the schema.
 | Candidate ecosystem | Existing parser / reuse | New dependency or schema cost | Choice |
 |---|---|---|---|
 | EVM L2s | Already `ecosystem: evm` / Solidity | None | Covered already |
-| Solana / Anchor (Rust) | Existing Rust adapter; add static framework/classification and Anchor-aware fixtures | Additive framework labels; no new grammar | **First candidate if authorized** |
+| Solana / Anchor (Rust) | Existing Rust adapter; passive `Anchor.toml` / `anchor-*` / `solana-*` detection and fixture | Additive framework labels; no new grammar | **Chosen and implemented first increment** |
 | CosmWasm / Substrate ink! (Rust) | Existing Rust adapter; framework detection | Additive framework labels | Second candidate |
 | Move / Sui / Aptos | None pinned (ADR-0011 notes no crates.io grammar) | New parser, capability tiers, audit schema fields | Deferred |
 | Vyper / Cairo | None pinned | New parser/toolchain | Deferred |
 
-**Fixture plan (if Solana/Anchor is scheduled):** add a synthetic
-`fixtures/cryptosec-solana-basic/` repository with a Cargo manifest and an
-Anchor-style Rust program (no third-party code), a static classification test
-that keeps `ecosystem: rust` and records an additive `anchor`/`solana`
-framework label, audit/check/report round trip and no repository execution.
-Changing EVM/Rust audit contracts incompatibly is out of scope.
+**Implemented Solana/Anchor increment (2026-12-24):** `crates/pcara-cryptosec/src/project.rs`
+now detects `Anchor.toml` and `anchor-*`/`solana-*` dependencies passively and
+records additive `anchor` and/or `solana` framework labels while keeping
+`ecosystem: rust`, schema `1.1.0`, and no execution. `fixtures/cryptosec-solana-basic/`
+contains the synthetic Anchor-style program and
+`crates/pcara-cryptosec/tests/phase8_solana.rs` asserts classification, schema
+validity, report rendering and no findings. Changing EVM/Rust audit contracts
+incompatibly remains out of scope; no new parser/toolchain or chain execution
+is added.
 
 ## Decision status and remaining prerequisites
 
@@ -274,9 +277,10 @@ Changing EVM/Rust audit contracts incompatibly is out of scope.
   worker; a specific new fuzzing profile requires its pinned image digest,
   SBOM, license review and gVisor conformance run before use. Fork/RPC
   simulation and exploit reproduction remain rejected for the local sandbox.
-- Phase 8's chosen first ecosystem is Solana/Anchor (Rust); implementation
-  starts with its additive fixture/ADR increment when scheduled, with no
-  speculative chain work.
+- Phase 8's first increment is implemented: Solana/Anchor (Rust) detection
+  and fixture keep `ecosystem: rust` with additive framework labels; further
+  ecosystems (CosmWasm/ink!, Move/Sui/Aptos, Vyper/Cairo) need a later
+  fixture/ADR and involve no speculative chain work.
 - Hosted multi-user review (Phase 9), external PKI/key distribution,
   monetization/licensing packaging, AI-review pricing and the release key
   remain product/owner-excluded from this delegation.
