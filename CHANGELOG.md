@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Changed — Releases are signed offline (2026-12-24)
+- ADR-0030 and `docs/RELEASE-SIGNING.md` record the owner's choice: the release key stays on the owner's machine and is not stored in CI. The ADR no longer says the release workflow checks signatures; it does not.
+
 ### Added — Release keys files and signing runbook (2026-12-24)
 - `release-keys/trusted.txt` and `release-keys/revoked.txt` (comments only for now) hold the public keys trusted to sign releases and revoked ones, in the existing trusted-keys and revoked-keys formats; a test checks they hold only hybrid keys and valid entries.
 - `docs/RELEASE-SIGNING.md` explains how to verify a download with `pcara release verify`, and how the owner creates, stores, publishes, uses, rotates and revokes the release key. The README links it. Releases are unchanged until a key is published.
