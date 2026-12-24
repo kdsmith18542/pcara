@@ -4,9 +4,12 @@
 //! supports both the modern 2026-07-28 protocol (per-request `_meta` and
 //! `server/discover`) and the legacy `initialize` handshake (`2025-11-25` and
 //! earlier). Tools invoke the same `pcara` binary with fixed, non-interactive
-//! arguments; no shell is used, no repository code is executed, and no network
-//! or AI provider is called. AI review, the worker, extensions, key operations
-//! and release signing are intentionally not exposed as MCP tools.
+//! arguments; no shell is used and no repository code is executed. The default
+//! tool set is offline. `pcara_ai_status` reports provider configuration
+//! without network calls, and the opt-in `pcara_cryptosec_ai_review` tool is
+//! listed only when the server is started with `--allow-ai-review`; it still
+//! requires explicit source-egress and budget arguments. The worker,
+//! extensions, key operations and release signing are not exposed as MCP tools.
 
 use std::io::{self, BufRead, Write};
 use std::process::{Command, Stdio};
@@ -22,9 +25,10 @@ const LEGACY_LATEST_PROTOCOL_VERSION: &str = "2025-11-25";
 const LEGACY_PROTOCOL_VERSIONS: [&str; 4] =
     ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
-const SERVER_INSTRUCTIONS: &str = "PCARA is a deterministic, local static-analysis engine for polyglot repositories. Prefer `pcara_languages` to see supported languages, `pcara_scan` or `pcara_check` to create JSON artifacts, `pcara_query` and `pcara_impact` for graph questions, and `pcara_cryptosec_audit` / `pcara_cryptosec_gate` / `pcara_cryptosec_compare` for EVM and Rust static audits. Paths resolve from the `pcara mcp` working directory (usually the project root). Scan, check and audit write artifacts only under their requested `output` directory; use `force` to overwrite. These tools never execute repository code, never call a model or network, and do not expose AI review, the gVisor worker, extensions, key operations or release signing (use the pcara CLI explicitly for those).";
+const SERVER_INSTRUCTIONS: &str = "PCARA is a deterministic, local static-analysis engine for polyglot repositories. Prefer `pcara_languages` to see supported languages, `pcara_scan` or `pcara_check` to create JSON artifacts, `pcara_query` and `pcara_impact` for graph questions, `pcara_ai_status` to inspect AI provider configuration without network calls, and `pcara_cryptosec_audit` / `pcara_cryptosec_gate` / `pcara_cryptosec_compare` for EVM and Rust static audits. Paths resolve from the `pcara mcp` working directory (usually the project root). Scan, check and audit write artifacts only under their requested `output` directory; use `force` to overwrite. These tools never execute repository code or call a network. The gVisor worker, extensions, key operations and release signing are not exposed (use the pcara CLI explicitly for those).";
+const AI_REVIEW_INSTRUCTIONS: &str = " AI review: use `pcara_cryptosec_ai_review` only when the user explicitly asks for an AI security review and understands that source will leave the machine. It requires `allow_source_egress` naming the provider and `max_tokens` or `max_cost`; the pcara-ai gateway enforces source-egress opt-in, redaction, budgets and request records. Default provider/model is opencodego/deepseek-v4.1-flash; OpenCode Go lists that model with 0-day retention under DeepSeek's ZDR agreement, renewed monthly and valid through 2026-12-31 at the time of writing. Recheck current retention terms before a live run.";
 
-pub fn run() -> Result<i32, CliError> {
+pub fn run(allow_ai_review: bool) -> Result<i32, CliError> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut writer = io::BufWriter::new(stdout.lock());
@@ -33,13 +37,24 @@ pub fn run() -> Result<i32, CliError> {
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(response) = handle_message(&line) {
+        if let Some(response) = handle_message(&line, allow_ai_review) {
             serde_json::to_writer(&mut writer, &response)?;
             writer.write_all(b"\n")?;
             writer.flush()?;
         }
     }
     Ok(crate::EXIT_OK)
+}
+
+fn server_instructions(allow_ai_review: bool) -> String {
+    let mut instructions = SERVER_INSTRUCTIONS.to_string();
+    if allow_ai_review {
+        instructions.push_str(AI_REVIEW_INSTRUCTIONS);
+    } else {
+        instructions
+            .push_str(" AI review is not exposed on this server; use the pcara CLI explicitly.");
+    }
+    instructions
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,7 +77,7 @@ fn rpc_error(code: i64, message: impl Into<String>) -> RpcError {
     }
 }
 
-fn handle_message(line: &str) -> Option<Value> {
+fn handle_message(line: &str, allow_ai_review: bool) -> Option<Value> {
     let message: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
@@ -121,7 +136,7 @@ fn handle_message(line: &str) -> Option<Value> {
         ));
     }
     if method == "initialize" {
-        return Some(match handle_initialize(&params) {
+        return Some(match handle_initialize(&params, allow_ai_review) {
             Ok(result) => success_response(id.clone(), result),
             Err(error) => error_response(id.clone(), error.code, error.message, error.data),
         });
@@ -137,7 +152,7 @@ fn handle_message(line: &str) -> Option<Value> {
             ))
         }
     };
-    match handle_request(method, &params, era) {
+    match handle_request(method, &params, era, allow_ai_review) {
         Ok(result) => Some(success_response(
             id.clone(),
             finish_result(result, era == Era::Modern),
@@ -182,7 +197,7 @@ fn finish_result(mut result: Value, modern: bool) -> Value {
     result
 }
 
-fn handle_initialize(params: &Value) -> Result<Value, RpcError> {
+fn handle_initialize(params: &Value, allow_ai_review: bool) -> Result<Value, RpcError> {
     let requested = params
         .get("protocolVersion")
         .and_then(Value::as_str)
@@ -196,7 +211,7 @@ fn handle_initialize(params: &Value) -> Result<Value, RpcError> {
         "protocolVersion": version,
         "capabilities": {"tools": {}},
         "serverInfo": server_info(),
-        "instructions": SERVER_INSTRUCTIONS,
+        "instructions": server_instructions(allow_ai_review),
     }))
 }
 
@@ -256,17 +271,22 @@ fn validate_modern_meta(params: &Value) -> Result<(), RpcError> {
     Ok(())
 }
 
-fn handle_request(method: &str, params: &Value, era: Era) -> Result<Value, RpcError> {
+fn handle_request(
+    method: &str,
+    params: &Value,
+    era: Era,
+    allow_ai_review: bool,
+) -> Result<Value, RpcError> {
     match method {
         "server/discover" if era == Era::Modern => Ok(json!({
             "supportedVersions": [MODERN_PROTOCOL_VERSION],
             "capabilities": {"tools": {}},
-            "instructions": SERVER_INSTRUCTIONS,
+            "instructions": server_instructions(allow_ai_review),
             "ttlMs": 3_600_000,
             "cacheScope": "public",
         })),
         "tools/list" => {
-            let mut result = json!({"tools": tools()});
+            let mut result = json!({"tools": tools(allow_ai_review)});
             if era == Era::Modern {
                 if let Some(object) = result.as_object_mut() {
                     object.insert("ttlMs".to_string(), json!(300_000));
@@ -275,13 +295,13 @@ fn handle_request(method: &str, params: &Value, era: Era) -> Result<Value, RpcEr
             }
             Ok(result)
         }
-        "tools/call" => call_tool(params),
+        "tools/call" => call_tool(params, allow_ai_review),
         "ping" => Ok(json!({})),
         other => Err(rpc_error(-32601, format!("Method not found: {other}"))),
     }
 }
 
-fn call_tool(params: &Value) -> Result<Value, RpcError> {
+fn call_tool(params: &Value, allow_ai_review: bool) -> Result<Value, RpcError> {
     let name = params
         .get("name")
         .and_then(Value::as_str)
@@ -296,7 +316,7 @@ fn call_tool(params: &Value) -> Result<Value, RpcError> {
             "Invalid params: tool arguments must be an object",
         ));
     };
-    if !is_known_tool(name) {
+    if !is_known_tool(name, allow_ai_review) {
         return Err(rpc_error(-32602, format!("Unknown tool: {name}")));
     }
     Ok(match execute_tool(name, args) {
@@ -318,12 +338,19 @@ fn tool_result(text: String, structured: Option<Value>, is_error: bool) -> Value
     Value::Object(result)
 }
 
-fn tools() -> Value {
-    json!([
+fn tools(allow_ai_review: bool) -> Value {
+    let mut list = vec![
         tool(
             "pcara_doctor",
             "Check PCARA readiness",
             "Check local PCARA readiness: embedded schemas, grammars, workspace writability and version. Offline; no network or repository code execution.",
+            json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            true,
+        ),
+        tool(
+            "pcara_ai_status",
+            "Inspect PCARA AI status",
+            "Report which AI provider adapters are configured, the default AI-review provider (`opencodego`) and model (`deepseek-v4.1-flash`), and the restrictive default egress policy. Offline; makes no network calls and prints no keys.",
             json!({"type": "object", "properties": {}, "additionalProperties": false}),
             true,
         ),
@@ -483,7 +510,33 @@ fn tools() -> Value {
             }),
             true,
         ),
-    ])
+    ];
+    if allow_ai_review {
+        list.push(tool(
+            "pcara_cryptosec_ai_review",
+            "Run an opt-in CryptoSec AI review",
+            "Run the opt-in CryptoSec AI review (ADR-0028) over a finished audit after checking that the repository still matches the audit snapshot. Listed only when the operator started `pcara mcp --allow-ai-review`. Sends source through the pcara-ai gateway only when `allow_source_egress` names the provider and `max_tokens` or `max_cost` is set; uses the explicit model or the opencodego default `deepseek-v4.1-flash`. Writes the review JSON to `output` and returns it. Use only when the user explicitly asks for an AI review and accepts the provider's retention terms.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "audit_dir": path_schema("Existing audit directory from `pcara cryptosec audit`."),
+                    "repo": path_schema("Repository the audit was built from; rescanned and checked against the audit snapshot."),
+                    "output": output_schema("ai-review.json", "Where to write the cryptosec-ai-review JSON."),
+                    "provider": {"type": "string", "minLength": 1, "description": "Model provider: opencodego (default), openrouter, openai, anthropic, muse, mimo, gemini, local or replay:FILE."},
+                    "model": {"type": "string", "minLength": 1, "description": "Model to request. Defaults to deepseek-v4.1-flash for the default opencodego provider; required for other providers."},
+                    "allow_source_egress": {"type": "string", "minLength": 1, "description": "Allow source code to leave the machine to this hosted provider; must name the provider."},
+                    "max_tokens": {"type": "integer", "minimum": 1, "description": "Stop when this many tokens are used (a hosted provider needs this or max_cost)."},
+                    "max_cost": {"type": "number", "exclusiveMinimum": 0, "description": "Stop when this cost is reached, in the provider's reported units."},
+                    "max_areas": {"type": "integer", "minimum": 1, "default": 25, "description": "Most risky areas to review."},
+                    "force": {"type": "boolean", "default": false, "description": "Overwrite an existing output file."},
+                },
+                "required": ["audit_dir", "repo", "output"],
+                "additionalProperties": false,
+            }),
+            false,
+        ));
+    }
+    Value::Array(list)
 }
 
 fn path_schema(description: &str) -> Value {
@@ -509,10 +562,11 @@ fn tool(name: &str, title: &str, description: &str, input_schema: Value, read_on
     })
 }
 
-fn is_known_tool(name: &str) -> bool {
+fn is_known_tool(name: &str, allow_ai_review: bool) -> bool {
     matches!(
         name,
         "pcara_doctor"
+            | "pcara_ai_status"
             | "pcara_languages"
             | "pcara_scan"
             | "pcara_check"
@@ -522,7 +576,7 @@ fn is_known_tool(name: &str) -> bool {
             | "pcara_cryptosec_audit"
             | "pcara_cryptosec_gate"
             | "pcara_cryptosec_compare"
-    )
+    ) || (allow_ai_review && name == "pcara_cryptosec_ai_review")
 }
 
 struct ToolOutput {
@@ -535,6 +589,10 @@ fn execute_tool(name: &str, args: &Map<String, Value>) -> Result<ToolOutput, Str
         "pcara_doctor" => {
             reject_unknown(args, &[])?;
             run_json_tool(&owned(&["doctor", "--json"]), &[0])
+        }
+        "pcara_ai_status" => {
+            reject_unknown(args, &[])?;
+            run_json_tool(&owned(&["ai", "status", "--json"]), &[0])
         }
         "pcara_languages" => {
             reject_unknown(args, &["path"])?;
@@ -579,6 +637,7 @@ fn execute_tool(name: &str, args: &Map<String, Value>) -> Result<ToolOutput, Str
         }
         "pcara_cryptosec_audit" => run_cryptosec_audit(args),
         "pcara_cryptosec_gate" => run_cryptosec_gate(args),
+        "pcara_cryptosec_ai_review" => run_cryptosec_ai_review(args),
         "pcara_cryptosec_compare" => {
             reject_unknown(args, &["baseline", "current"])?;
             let baseline = require_string(args, "baseline")?;
@@ -721,6 +780,74 @@ fn run_cryptosec_gate(args: &Map<String, Value>) -> Result<ToolOutput, String> {
     run_json_tool(&command, &[0, 3])
 }
 
+fn run_cryptosec_ai_review(args: &Map<String, Value>) -> Result<ToolOutput, String> {
+    reject_unknown(
+        args,
+        &[
+            "audit_dir",
+            "repo",
+            "output",
+            "provider",
+            "model",
+            "allow_source_egress",
+            "max_tokens",
+            "max_cost",
+            "max_areas",
+            "force",
+        ],
+    )?;
+    let audit_dir = require_string(args, "audit_dir")?;
+    let repo = require_string(args, "repo")?;
+    let output = require_string(args, "output")?;
+    let mut command = vec![
+        "cryptosec".to_string(),
+        "ai-review".to_string(),
+        audit_dir,
+        "--repo".to_string(),
+        repo,
+        "--output".to_string(),
+        output,
+        "--json".to_string(),
+    ];
+    if let Some(provider) = optional_string(args, "provider")? {
+        command.push("--provider".to_string());
+        command.push(provider);
+    }
+    if let Some(model) = optional_string(args, "model")? {
+        command.push("--model".to_string());
+        command.push(model);
+    }
+    if let Some(egress) = optional_string(args, "allow_source_egress")? {
+        command.push("--allow-source-egress".to_string());
+        command.push(egress);
+    }
+    if let Some(max_tokens) = optional_u64(args, "max_tokens")? {
+        if max_tokens == 0 {
+            return Err("max_tokens must be at least 1".to_string());
+        }
+        command.push("--max-tokens".to_string());
+        command.push(max_tokens.to_string());
+    }
+    if let Some(max_cost) = optional_f64(args, "max_cost")? {
+        if !max_cost.is_finite() || max_cost <= 0.0 {
+            return Err("max_cost must be greater than 0".to_string());
+        }
+        command.push("--max-cost".to_string());
+        command.push(max_cost.to_string());
+    }
+    if let Some(max_areas) = optional_u64(args, "max_areas")? {
+        if max_areas == 0 {
+            return Err("max_areas must be at least 1".to_string());
+        }
+        command.push("--max-areas".to_string());
+        command.push(max_areas.to_string());
+    }
+    if optional_bool(args, "force", false)? {
+        command.push("--force".to_string());
+    }
+    run_json_tool(&command, &[0])
+}
+
 fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_string()).collect()
 }
@@ -775,6 +902,17 @@ fn optional_u64(args: &Map<String, Value>, key: &str) -> Result<Option<u64>, Str
             .map(Some)
             .ok_or_else(|| format!("{key} must be a non-negative integer")),
         Some(_) => Err(format!("{key} must be a non-negative integer")),
+    }
+}
+
+fn optional_f64(args: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("{key} must be a finite number")),
+        Some(_) => Err(format!("{key} must be a number")),
     }
 }
 

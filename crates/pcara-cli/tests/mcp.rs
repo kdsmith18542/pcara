@@ -33,9 +33,10 @@ fn modern_meta() -> Value {
     })
 }
 
-fn run_mcp_raw(input: &str) -> (Vec<Value>, String, i32) {
+fn run_mcp_raw_with_flags(input: &str, flags: &[&str]) -> (Vec<Value>, String, i32) {
     let mut child = Command::new(pcara_bin())
         .arg("mcp")
+        .args(flags)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -64,13 +65,21 @@ fn run_mcp_raw(input: &str) -> (Vec<Value>, String, i32) {
     (responses, stderr, output.status.code().unwrap_or(-1))
 }
 
-fn run_mcp(requests: &[Value]) -> (Vec<Value>, String, i32) {
+fn run_mcp_raw(input: &str) -> (Vec<Value>, String, i32) {
+    run_mcp_raw_with_flags(input, &[])
+}
+
+fn run_mcp_with_flags(requests: &[Value], flags: &[&str]) -> (Vec<Value>, String, i32) {
     let mut input = String::new();
     for request in requests {
         input.push_str(&serde_json::to_string(request).expect("request JSON"));
         input.push('\n');
     }
-    run_mcp_raw(&input)
+    run_mcp_raw_with_flags(&input, flags)
+}
+
+fn run_mcp(requests: &[Value]) -> (Vec<Value>, String, i32) {
+    run_mcp_with_flags(requests, &[])
 }
 
 #[test]
@@ -134,6 +143,7 @@ fn mcp_legacy_handshake_lists_tools_and_runs_check_and_doctor() {
         names,
         vec![
             "pcara_doctor",
+            "pcara_ai_status",
             "pcara_languages",
             "pcara_scan",
             "pcara_check",
@@ -223,7 +233,9 @@ fn mcp_modern_discover_lists_tools_and_calls_languages() {
     );
     assert!(discover["result"]["instructions"]
         .as_str()
-        .is_some_and(|text| text.contains("pcara_check")));
+        .is_some_and(
+            |text| text.contains("pcara_check") && text.contains("AI review is not exposed")
+        ));
 
     let list = &responses[1];
     assert_eq!(list["id"], 2);
@@ -234,7 +246,7 @@ fn mcp_modern_discover_lists_tools_and_calls_languages() {
         list["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
         "pcara"
     );
-    assert_eq!(list["result"]["tools"].as_array().expect("tools").len(), 10);
+    assert_eq!(list["result"]["tools"].as_array().expect("tools").len(), 11);
 
     let call = &responses[2];
     assert_eq!(call["id"], 3);
@@ -401,4 +413,125 @@ fn mcp_cryptosec_audit_and_gate_tools_work_offline() {
         .expect("gate text");
     let parsed: Value = serde_json::from_str(text).expect("gate text is JSON");
     assert_eq!(&parsed, gate_json);
+}
+
+#[test]
+fn mcp_ai_status_is_available_and_ai_review_requires_opt_in() {
+    let default_requests = vec![
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "pcara_ai_status", "arguments": {}}
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "pcara_cryptosec_ai_review",
+                "arguments": {
+                    "audit_dir": "missing",
+                    "repo": "missing",
+                    "output": "missing.json"
+                }
+            }
+        }),
+    ];
+    let (responses, stderr, code) = run_mcp(&default_requests);
+    assert_eq!(code, 0);
+    assert!(stderr.is_empty(), "unexpected stderr: {stderr}");
+    assert_eq!(responses.len(), 3);
+    let names: Vec<&str> = responses[0]["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert!(names.contains(&"pcara_ai_status"));
+    assert!(!names.contains(&"pcara_cryptosec_ai_review"));
+
+    let status = &responses[1]["result"];
+    assert_eq!(status["isError"], false, "{status}");
+    let config = &status["structuredContent"];
+    assert_eq!(config["offline_default"], true);
+    assert_eq!(config["no_network_calls_made"], true);
+    assert_eq!(config["default_review_provider"], "opencodego");
+    assert_eq!(config["default_review_model"], "deepseek-v4.1-flash");
+    assert!(config["providers"].is_object(), "{status}");
+
+    assert_eq!(responses[2]["id"], 3);
+    assert_eq!(responses[2]["error"]["code"], -32602);
+    assert!(responses[2]["error"]["message"]
+        .as_str()
+        .is_some_and(|message| message.contains("Unknown tool")));
+
+    let meta = modern_meta();
+    let opt_in_requests = vec![
+        json!({
+            "jsonrpc": "2.0",
+            "id": "opt-in-discover",
+            "method": "server/discover",
+            "params": {"_meta": meta.clone()}
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/list",
+            "params": {"_meta": meta.clone()}
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "pcara_cryptosec_ai_review",
+                "arguments": {
+                    "audit_dir": "missing",
+                    "repo": "missing",
+                    "output": "missing.json"
+                },
+                "_meta": meta.clone()
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "pcara_cryptosec_ai_review",
+                "arguments": {"audit_dir": "missing"},
+                "_meta": meta
+            }
+        }),
+    ];
+    let (responses, stderr, code) = run_mcp_with_flags(&opt_in_requests, &["--allow-ai-review"]);
+    assert_eq!(code, 0);
+    assert!(stderr.is_empty(), "unexpected stderr: {stderr}");
+    assert_eq!(responses.len(), 4);
+    assert!(responses[0]["result"]["instructions"]
+        .as_str()
+        .is_some_and(|text| text.contains("pcara_cryptosec_ai_review")
+            && text.contains("allow_source_egress")
+            && text.contains("max_tokens")));
+    let names: Vec<&str> = responses[1]["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert_eq!(names.len(), 12);
+    assert_eq!(names.last(), Some(&"pcara_cryptosec_ai_review"));
+    assert_eq!(responses[2]["id"], 5);
+    assert_eq!(responses[2]["result"]["isError"], true, "{}", responses[2]);
+    assert!(responses[2]["result"].get("structuredContent").is_none());
+    assert!(responses[2]["result"]["content"][0]["text"]
+        .as_str()
+        .is_some_and(|message| message.contains("failed (exit code")));
+    assert_eq!(responses[3]["id"], 6);
+    assert_eq!(responses[3]["result"]["isError"], true);
+    assert!(responses[3]["result"]["content"][0]["text"]
+        .as_str()
+        .is_some_and(|message| message.contains("missing required argument `repo`")));
 }

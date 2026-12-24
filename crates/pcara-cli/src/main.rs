@@ -109,7 +109,7 @@ enum Command {
     /// Check local readiness: schemas, grammars, workspace and version.
     Doctor(DoctorArgs),
     /// Run a local stdio Model Context Protocol (MCP) server for AI harnesses.
-    Mcp,
+    Mcp(McpArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -868,6 +868,14 @@ struct DoctorArgs {
     json: bool,
 }
 
+#[derive(Debug, clap::Args)]
+struct McpArgs {
+    /// Expose the opt-in `pcara_cryptosec_ai_review` MCP tool. It still requires
+    /// explicit source-egress and token/cost budget arguments.
+    #[arg(long)]
+    allow_ai_review: bool,
+}
+
 #[derive(Debug)]
 enum CliError {
     Engine(EngineError),
@@ -1022,7 +1030,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::Impact(args) => run_impact(args),
         Command::Workspace(args) => run_workspace(args),
         Command::Doctor(args) => run_doctor(args),
-        Command::Mcp => mcp::run(),
+        Command::Mcp(args) => mcp::run(args.allow_ai_review),
     }
 }
 

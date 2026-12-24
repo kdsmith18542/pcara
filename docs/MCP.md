@@ -74,13 +74,16 @@ args = ["mcp"]
 ### Generic stdio MCP client
 
 Use command `pcara` with argument `mcp` over stdin/stdout (newline-delimited
-JSON-RPC 2.0). Do not add shell wrappers or extra flags.
+JSON-RPC 2.0). Do not add shell wrappers or extra flags. Add
+`--allow-ai-review` after `mcp` only when you want the opt-in AI review tool
+(see below).
 
 ## Tools
 
 | Tool | What it does | Writes artifacts |
 |---|---|---|
 | `pcara_doctor` | Check embedded schemas, grammars, workspace and version. | No |
+| `pcara_ai_status` | Report configured AI providers, default provider/model and egress policy. Offline; no network calls or keys printed. | No |
 | `pcara_languages` | Detect languages and achieved capability tiers. | No |
 | `pcara_scan` | Write `snapshot.json` and `graph.json` (default `pcara-out`). | Yes |
 | `pcara_check` | Scan and run the open rules; write `findings.json`, `findings.sarif`, `check.json`. | Yes |
@@ -90,21 +93,62 @@ JSON-RPC 2.0). Do not add shell wrappers or extra flags.
 | `pcara_cryptosec_audit` | Build a CryptoSec static audit (`audit.json`, `findings.json`, `findings.sarif`, `report.md`, `cbom.json`). | Yes |
 | `pcara_cryptosec_gate` | Evaluate CryptoSec audit gate criteria. | No |
 | `pcara_cryptosec_compare` | Compare two CryptoSec audits as a retest diff. | No |
+| `pcara_cryptosec_ai_review` | **Opt-in:** run the ADR-0028 AI review over an audit. Listed only with `--allow-ai-review`. | Yes (`output`) |
 
 All tools return JSON as text and, when the CLI prints a JSON object, the same
 object in MCP `structuredContent`. Tool output is capped at 256 KiB per call.
 `pcara_cryptosec_gate` returns a normal tool result (`isError: false`) for a
 policy failure (CLI exit 3), with the gate JSON showing `ok: false`.
 
-The MCP surface deliberately does **not** expose:
+The default MCP surface deliberately does **not** expose:
 
-- `cryptosec ai-review` (hosted source egress and provider spend);
 - `cryptosec worker run` (executes toolchains, opt-in Linux gVisor only);
 - `extension run` (runs external processes);
 - `keygen`, `inspect-key`, bundle signing, `release sign` and `release verify`;
 - the loopback review server.
 
 Use the `pcara` CLI directly and explicitly for those operations.
+
+## AI review over MCP (opt-in)
+
+`cryptosec ai-review` is available as `pcara_cryptosec_ai_review` only when the
+server is started explicitly with the flag:
+
+```sh
+pcara mcp --allow-ai-review
+```
+
+Without that flag the tool is absent from `tools/list` and rejected as an
+unknown tool. When enabled, the MCP server instructions tell the harness to use
+it only when the user explicitly asks for an AI review and accepts the
+provider's retention terms.
+
+Even with the flag, every call still needs:
+
+- `audit_dir`, `repo` and `output` paths;
+- `allow_source_egress` naming the hosted provider (for example `opencodego`);
+- `max_tokens` or `max_cost` (the budget cap).
+
+The call goes through the `pcara-ai` gateway, so source-egress opt-in,
+redaction, structured-output validation, budgets and content-free request
+records apply. The default provider is `opencodego` and its default model is
+`deepseek-v4.1-flash` (explicit `model` is required for other providers).
+OpenCode Go lists that model with 0-day retention under DeepSeek's ZDR
+agreement, which is renewed monthly and was valid through 2026-12-31 at the
+time of writing; recheck current terms before a live run. The live provider
+must be configured in the environment (`OPENCODE_API_KEY` for `opencodego`,
+for example). Pricing remains deferred until longer testing and a measured live
+benchmark.
+
+To enable it in a client configuration, append the flag to the server command,
+for example OpenCode:
+
+```jsonc
+"command": ["pcara", "mcp", "--allow-ai-review"]
+```
+
+or Claude Code / Codex arguments `["mcp", "--allow-ai-review"]`. Remove the flag
+to return to the offline-only tool set.
 
 ## Protocol support
 
@@ -129,10 +173,14 @@ Use the `pcara` CLI directly and explicitly for those operations.
 
 - Analysis is passive: PCARA parses repository files and recorded analyzer
   inputs; it does not build, run or install repository code.
-- No network requests and no AI providers are called by any MCP tool.
-- `scan`, `check` and `cryptosec_audit` write only under the requested `output`
-  directory (defaults `pcara-out` / `cryptosec-out` in the server working
-  directory); use `force: true` to overwrite a non-empty output directory.
+- By default no network requests and no AI providers are called by any MCP tool.
+  `pcara_ai_status` is offline. Only the opt-in
+  `pcara_cryptosec_ai_review` tool, exposed with `--allow-ai-review`, can send
+  source to a hosted provider and only with explicit `allow_source_egress` and
+  budget arguments.
+- `scan`, `check`, `cryptosec_audit` and `cryptosec_ai_review` write only under
+  the requested `output` directory/file; use `force: true` where supported to
+  overwrite existing output.
 - The harness must still apply its own tool-approval policy. Tool annotations
   mark filesystem-writing tools as non-read-only and all tools as non-open-world.
 
@@ -144,7 +192,8 @@ The stdio server is tested end to end in `crates/pcara-cli/tests/mcp.rs`:
 cargo test -p pcara-cli --test mcp --locked
 ```
 
-The tests cover the legacy handshake, modern discovery, tool listing, offline
-`pcara_check`, `pcara_doctor`, `pcara_languages`, `pcara_cryptosec_audit`,
-`pcara_cryptosec_gate`, protocol errors, invalid arguments, unknown tools and
-malformed JSON.
+The five tests cover the legacy handshake, modern discovery, tool listing,
+steering instructions, offline `pcara_check`, `pcara_doctor`, `pcara_languages`,
+`pcara_ai_status`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate`, the
+`--allow-ai-review` opt-in gate for `pcara_cryptosec_ai_review`, protocol
+errors, invalid arguments, unknown tools and malformed JSON.
