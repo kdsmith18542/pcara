@@ -4797,3 +4797,41 @@ fn release_sign_and_verify_bind_the_tag_trusted_keys_and_archives() {
         .status
         .success());
 }
+
+#[test]
+fn release_keys_files_hold_only_hybrid_keys_and_valid_revocations() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let entries = |name: &str| -> Vec<String> {
+        fs::read_to_string(root.join("release-keys").join(name))
+            .expect("release keys file")
+            .lines()
+            .map(|line| line.split('#').next().unwrap_or("").trim().to_string())
+            .filter(|line| !line.is_empty())
+            .collect()
+    };
+    for line in entries("trusted.txt") {
+        let key = pcara_cryptosec::parse_bundle_public_key_text(&line).expect("trusted key parses");
+        assert!(
+            key.is_post_quantum(),
+            "release keys must be hybrid ed25519+ml-dsa-65"
+        );
+    }
+    let revoked = entries("revoked.txt");
+    if !revoked.is_empty() {
+        pcara_cryptosec::parse_revoked_keys_bytes(revoked.join("\n").as_bytes())
+            .expect("revoked entries parse");
+    }
+    // No private key text may ever be committed there.
+    for name in ["trusted.txt", "revoked.txt"] {
+        let text = fs::read_to_string(root.join("release-keys").join(name)).expect("file");
+        for line in text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+        {
+            assert!(
+                pcara_cryptosec::parse_bundle_signing_key_bytes(line.trim().as_bytes()).is_err(),
+                "{name} must not contain a private key"
+            );
+        }
+    }
+}

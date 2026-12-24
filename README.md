@@ -242,7 +242,11 @@ contains the `pcara` binary, all published schemas and registry, `LICENSE`,
 `NOTICE`, `THIRD_PARTY.md`, `sbom.cdx.json`, `CHANGELOG.md` and `README.md`;
 per-archive `.sha256` files and a combined `SHA256SUMS` are attached. Verify
 the checksum (`sha256sum -c` or `shasum -a 256 -c`) before installing and run
-`pcara doctor` after installation.
+`pcara doctor` after installation. Once a release key is published in
+[`release-keys/trusted.txt`](release-keys/trusted.txt), releases also carry a
+hybrid Ed25519 + ML-DSA-65 signature over `SHA256SUMS`; check it with
+`pcara release verify` as described in
+[docs/RELEASE-SIGNING.md](docs/RELEASE-SIGNING.md).
 
 ```sh
 git clone https://github.com/kdsmith18542/pcara.git
