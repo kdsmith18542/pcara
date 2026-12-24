@@ -1,6 +1,6 @@
 # ADR-0030 — Post-quantum signatures for PCARA's own release files
 
-**Status:** Proposed — 2026-12-24 (work started on the owner's request "start release signing", 2026-12-24)  
+**Status:** Accepted — 2026-12-24 (owner approval: "Accept ADR-0030", 2026-12-24; proposed the same day)  
 **Related:** [ADR-0023](ADR-0023-cryptosec-hybrid-post-quantum-signing.md) (hybrid Ed25519 + ML-DSA-65 keys and signatures), [ADR-0016](ADR-0016-cryptosec-key-management.md) (key files, key IDs, trusted keys), [ADR-0021](ADR-0021-cryptosec-key-revocation.md) (revocation), `.github/workflows/release.yml`, `scripts/package_release.py`, roadmap Doc "CryptoSec on PCARA: roadmap" ("Post-quantum readiness": hybrid signing for PCARA releases and reports)
 
 ## Context
