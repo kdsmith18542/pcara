@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl-openai-1",
+  "model": "gpt-6-luna-2026-12",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"summary\":\"OpenAI explanation.\",\"confidence\":\"high\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 9,
+    "completion_tokens_details": {
+      "reasoning_tokens": 3
+    }
+  }
+}

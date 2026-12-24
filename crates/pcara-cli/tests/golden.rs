@@ -1075,7 +1075,12 @@ fn ai_status_is_offline_by_default_and_makes_no_provider_call() {
         .arg("ai")
         .arg("status")
         .arg("--json")
+        .env_remove("OPENCODE_API_KEY")
         .env_remove("OPENROUTER_API_KEY")
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("MODEL_API_KEY")
+        .env_remove("MIMO_API_KEY")
         .env_remove("GEMINI_API_KEY")
         .env_remove("PCARA_LOCAL_AI_URL")
         .output()
@@ -1089,10 +1094,46 @@ fn ai_status_is_offline_by_default_and_makes_no_provider_call() {
     assert_eq!(status["provider_configured"], false);
     assert_eq!(status["offline_default"], true);
     assert_eq!(status["no_network_calls_made"], true);
+    assert_eq!(status["providers"]["opencodego"], false);
     assert_eq!(status["providers"]["openrouter"], false);
+    assert_eq!(status["providers"]["openai"], false);
+    assert_eq!(status["providers"]["anthropic"], false);
+    assert_eq!(status["providers"]["muse"], false);
+    assert_eq!(status["providers"]["mimo"], false);
     assert_eq!(status["providers"]["gemini"], false);
     assert_eq!(status["providers"]["local_openai"], false);
+    assert_eq!(status["default_review_provider"], "opencodego");
+    assert_eq!(status["default_review_model"], "glm-5.3-flash");
     assert_eq!(status["policy_id"], "default");
+
+    // Reporting a configured environment variable never contacts the provider
+    // or prints the key.
+    let key = "oc_sk_test_not_a_real_key_1234567890";
+    let output = pcara()
+        .arg("ai")
+        .arg("status")
+        .arg("--json")
+        .env_remove("OPENROUTER_API_KEY")
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("MODEL_API_KEY")
+        .env_remove("MIMO_API_KEY")
+        .env_remove("GEMINI_API_KEY")
+        .env_remove("PCARA_LOCAL_AI_URL")
+        .env("OPENCODE_API_KEY", key)
+        .output()
+        .expect("ai status configured");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let status: serde_json::Value = serde_json::from_slice(&output.stdout).expect("status JSON");
+    assert_eq!(status["provider_configured"], true);
+    assert_eq!(status["providers"]["opencodego"], true);
+    assert_eq!(status["providers"]["openrouter"], false);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(key));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(key));
 }
 
 #[test]
@@ -4277,49 +4318,122 @@ fn cryptosec_ai_review_is_opt_in_and_attaches_to_audits_and_bundles() {
     )
     .expect("replay");
     let review_path = temp.path().join("ai-review.json");
-    let review = |provider: &str, extra: &[&str], envs: &[(&str, &str)]| {
-        let mut command = pcara();
-        command
-            .arg("cryptosec")
-            .arg("ai-review")
-            .arg(&audit_dir)
-            .arg("--repo")
-            .arg(&repo)
-            .arg("--output")
-            .arg(&review_path)
-            .arg("--provider")
-            .arg(provider)
-            .arg("--model")
-            .arg("some-model")
-            .args(extra)
-            .env_remove("OPENROUTER_API_KEY")
-            .env_remove("GEMINI_API_KEY")
-            .env_remove("PCARA_LOCAL_AI_URL");
-        for (key, value) in envs {
-            command.env(key, value);
-        }
-        command.output().expect("ai-review")
-    };
-    // Hosted providers: refused without a key, then without source egress,
-    // then without a cap. Nothing is written and nothing is sent.
-    let output = review("openrouter", &[], &[]);
+    let review =
+        |provider: Option<&str>, model: Option<&str>, extra: &[&str], envs: &[(&str, &str)]| {
+            let mut command = pcara();
+            command
+                .arg("cryptosec")
+                .arg("ai-review")
+                .arg(&audit_dir)
+                .arg("--repo")
+                .arg(&repo)
+                .arg("--output")
+                .arg(&review_path);
+            if let Some(provider) = provider {
+                command.arg("--provider").arg(provider);
+            }
+            if let Some(model) = model {
+                command.arg("--model").arg(model);
+            }
+            command
+                .args(extra)
+                .env_remove("OPENCODE_API_KEY")
+                .env_remove("OPENROUTER_API_KEY")
+                .env_remove("OPENAI_API_KEY")
+                .env_remove("ANTHROPIC_API_KEY")
+                .env_remove("MODEL_API_KEY")
+                .env_remove("MIMO_API_KEY")
+                .env_remove("GEMINI_API_KEY")
+                .env_remove("PCARA_LOCAL_AI_URL");
+            for (key, value) in envs {
+                command.env(key, value);
+            }
+            command.output().expect("ai-review")
+        };
+    // Every hosted provider and the local runtime is refused without its env var.
+    for (provider, env_name) in [
+        ("opencodego", "OPENCODE_API_KEY"),
+        ("openrouter", "OPENROUTER_API_KEY"),
+        ("openai", "OPENAI_API_KEY"),
+        ("anthropic", "ANTHROPIC_API_KEY"),
+        ("muse", "MODEL_API_KEY"),
+        ("mimo", "MIMO_API_KEY"),
+        ("gemini", "GEMINI_API_KEY"),
+        ("local", "PCARA_LOCAL_AI_URL"),
+    ] {
+        let output = review(Some(provider), Some("some-model"), &[], &[]);
+        assert_eq!(output.status.code(), Some(2), "{provider}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(env_name), "{provider}: {stderr}");
+        assert!(!review_path.exists());
+    }
+
+    // Default provider: opencodego with its default model, still refused
+    // without a key, without explicit source egress and without a cap.
+    let output = review(None, None, &[], &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("OPENCODE_API_KEY"));
+    let go_key = [("OPENCODE_API_KEY", "oc_sk_not_a_real_key_1234567890")];
+    let output = review(None, None, &[], &go_key);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--allow-source-egress opencodego"));
+    let output = review(
+        None,
+        None,
+        &["--allow-source-egress", "opencodego"],
+        &go_key,
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--max-tokens or --max-cost"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("oc_sk_not_a_real_key_1234567890"));
+    assert!(!review_path.exists());
+
+    // Other providers have no default model: with a key set they are refused
+    // until --model is given.
+    for (provider, env_name) in [
+        ("openai", "OPENAI_API_KEY"),
+        ("anthropic", "ANTHROPIC_API_KEY"),
+        ("muse", "MODEL_API_KEY"),
+        ("mimo", "MIMO_API_KEY"),
+        ("gemini", "GEMINI_API_KEY"),
+        ("local", "PCARA_LOCAL_AI_URL"),
+    ] {
+        let envs = [(env_name, "not-a-real-key")];
+        let output = review(Some(provider), None, &[], &envs);
+        assert_eq!(output.status.code(), Some(2), "{provider}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("needs --model"), "{provider}: {stderr}");
+        assert!(!stderr.contains("not-a-real-key"), "{provider}: {stderr}");
+    }
+
+    // Explicit hosted provider: refused without a key, then without source
+    // egress, then without a cap. Nothing is written and nothing is sent.
+    let output = review(Some("openrouter"), Some("some-model"), &[], &[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("OPENROUTER_API_KEY"));
     let key = [("OPENROUTER_API_KEY", "sk-or-not-a-real-key")];
-    let output = review("openrouter", &[], &key);
+    let output = review(Some("openrouter"), None, &[], &key);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("needs --model"));
+    let output = review(Some("openrouter"), Some("some-model"), &[], &key);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--allow-source-egress openrouter"));
-    let output = review("openrouter", &["--allow-source-egress", "openrouter"], &key);
+    let output = review(
+        Some("openrouter"),
+        Some("some-model"),
+        &["--allow-source-egress", "openrouter"],
+        &key,
+    );
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--max-tokens or --max-cost"));
     assert!(!String::from_utf8_lossy(&output.stderr).contains("sk-or-not-a-real-key"));
     assert!(!review_path.exists());
-    let output = review("nonsense", &[], &[]);
+    let output = review(Some("nonsense"), Some("some-model"), &[], &[]);
     assert_eq!(output.status.code(), Some(2));
 
     // Recorded answers: no network.
     let replay_provider = format!("replay:{}", replay.display());
-    let output = review(&replay_provider, &[], &[]);
+    let output = review(Some(replay_provider.as_str()), Some("replay"), &[], &[]);
     assert!(
         output.status.success(),
         "{}",
@@ -4328,7 +4442,7 @@ fn cryptosec_ai_review_is_opt_in_and_attaches_to_audits_and_bundles() {
     let document = read_json(&review_path);
     assert_eq!(document["summary"]["confirmed"], 1);
     assert_eq!(document["provider"]["local"], true);
-    let output = review(&replay_provider, &[], &[]);
+    let output = review(Some(replay_provider.as_str()), Some("replay"), &[], &[]);
     assert_eq!(output.status.code(), Some(2), "refuses to overwrite");
 
     let attached_dir = temp.path().join("audit-with-review");

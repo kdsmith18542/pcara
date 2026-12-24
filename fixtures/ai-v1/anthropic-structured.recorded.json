@@ -1,0 +1,24 @@
+{
+  "id": "msg_anthropic_1",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5-2026-12",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "Internal reasoning is not returned as content."
+    },
+    {
+      "type": "text",
+      "text": "{\"summary\":\"Anthropic explanation.\",\"confidence\":\"medium\"}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 18,
+    "output_tokens": 11,
+    "cache_read_input_tokens": 2,
+    "cache_creation_input_tokens": 0
+  }
+}

@@ -67,7 +67,8 @@ const STANDARD_CATEGORIES: &[&str] = &[
 /// Settings for one review run.
 #[derive(Clone, Debug)]
 pub struct AiReviewOptions {
-    /// Model requested from the provider. Required; there is no default.
+    /// Model requested from the provider. Required; the engine has no default
+    /// (the CLI supplies `glm-5.3-flash` for the default `opencodego` provider).
     pub model: String,
     pub max_areas: usize,
     pub max_slice_lines: usize,

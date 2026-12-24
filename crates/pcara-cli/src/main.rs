@@ -2,7 +2,10 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
-use pcara_ai::{EgressPolicy, GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
+use pcara_ai::{
+    AnthropicProvider, EgressPolicy, GeminiProvider, LocalOpenAiProvider, MiMoProvider,
+    MuseProvider, OpenAiProvider, OpenCodeGoProvider, OpenRouterProvider,
+};
 use pcara_analyzers::{analyze_python_directory, export_sarif, import_sarif};
 use pcara_core::{language_inventory, scan, scan_with_cache, EngineError, ScanConfig, ScanResult};
 use pcara_cryptosec::{
@@ -46,6 +49,9 @@ const EXIT_ERROR: i32 = 1;
 const EXIT_USAGE: i32 = 2;
 const EXIT_GATE_FAILED: i32 = 3;
 const EXIT_PARTIAL: i32 = 4;
+
+const DEFAULT_AI_REVIEW_PROVIDER: &str = "opencodego";
+const DEFAULT_OPENCODE_GO_MODEL: &str = "glm-5.3-flash";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -377,14 +383,20 @@ struct CryptoSecAiReviewArgs {
     /// Where to write the `cryptosec-ai-review` JSON; attach it with `cryptosec audit --ai-review`.
     #[arg(long, value_name = "FILE")]
     output: PathBuf,
-    /// Model provider: `local` (PCARA_LOCAL_AI_URL), `openrouter` (OPENROUTER_API_KEY),
-    /// `gemini` (GEMINI_API_KEY) or `replay:FILE` (recorded answers, no network). No default.
-    #[arg(long, value_name = "PROVIDER")]
+    /// Model provider: `opencodego` (OPENCODE_API_KEY, default), `openrouter`
+    /// (OPENROUTER_API_KEY), `openai` (OPENAI_API_KEY), `anthropic`
+    /// (ANTHROPIC_API_KEY), `muse` (MODEL_API_KEY), `mimo` (MIMO_API_KEY),
+    /// `gemini` (GEMINI_API_KEY), `local` (PCARA_LOCAL_AI_URL) or `replay:FILE`
+    /// (recorded answers, no network).
+    #[arg(long, value_name = "PROVIDER", default_value = "opencodego")]
     provider: String,
-    /// Model to request. No default.
+    /// Model to request. Defaults to `glm-5.3-flash` for the default `opencodego`
+    /// provider; required for every other provider.
     #[arg(long, value_name = "MODEL")]
-    model: String,
-    /// Allow source code to be sent to this hosted provider (zero-retention routing).
+    model: Option<String>,
+    /// Allow source code to be sent to this hosted provider (the operator must
+    /// choose a zero-retention model/account where the provider has no per-request
+    /// zero-retention flag).
     #[arg(long, value_name = "PROVIDER")]
     allow_source_egress: Option<String>,
     /// Stop when this many tokens are used (a hosted provider needs this or --max-cost).
@@ -1838,10 +1850,22 @@ fn run_analyze_v1(args: AnalyzeV1Args) -> Result<i32, CliError> {
 fn run_ai(args: AiArgs) -> Result<i32, CliError> {
     match args.command {
         AiCommand::Status { json } => {
+            let opencodego = OpenCodeGoProvider::from_env().is_some();
             let openrouter = OpenRouterProvider::from_env().is_some();
+            let openai = OpenAiProvider::from_env().is_some();
+            let anthropic = AnthropicProvider::from_env().is_some();
+            let muse = MuseProvider::from_env().is_some();
+            let mimo = MiMoProvider::from_env().is_some();
             let gemini = GeminiProvider::from_env().is_some();
             let local_openai = LocalOpenAiProvider::from_env().is_some();
-            let configured = openrouter || gemini || local_openai;
+            let configured = opencodego
+                || openrouter
+                || openai
+                || anthropic
+                || muse
+                || mimo
+                || gemini
+                || local_openai;
             let policy = EgressPolicy::default();
             if json {
                 println!(
@@ -1851,10 +1875,17 @@ fn run_ai(args: AiArgs) -> Result<i32, CliError> {
                         "offline_default": true,
                         "no_network_calls_made": true,
                         "providers": {
+                            "opencodego": opencodego,
                             "openrouter": openrouter,
+                            "openai": openai,
+                            "anthropic": anthropic,
+                            "muse": muse,
+                            "mimo": mimo,
                             "gemini": gemini,
                             "local_openai": local_openai,
                         },
+                        "default_review_provider": DEFAULT_AI_REVIEW_PROVIDER,
+                        "default_review_model": DEFAULT_OPENCODE_GO_MODEL,
                         "policy_id": policy.policy_id(),
                         "data_classes": ["public", "metadata", "excerpt", "full-source", "sensitive"],
                     }))?
@@ -3178,15 +3209,31 @@ fn run_cryptosec_ai_review(args: CryptoSecAiReviewArgs) -> Result<i32, CliError>
             scan_result.snapshot.snapshot_id, manifest.snapshot_id
         )));
     }
-    let provider: Box<dyn pcara_ai::ModelProvider> = match args.provider.as_str() {
-        "local" => Box::new(LocalOpenAiProvider::from_env().ok_or_else(|| {
-            CliError::Usage("--provider local needs PCARA_LOCAL_AI_URL".to_string())
+    let provider_name = args.provider.as_str();
+    let provider: Box<dyn pcara_ai::ModelProvider> = match provider_name {
+        "opencodego" => Box::new(OpenCodeGoProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider opencodego needs OPENCODE_API_KEY".to_string())
         })?),
         "openrouter" => Box::new(OpenRouterProvider::from_env().ok_or_else(|| {
             CliError::Usage("--provider openrouter needs OPENROUTER_API_KEY".to_string())
         })?),
+        "openai" => Box::new(OpenAiProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider openai needs OPENAI_API_KEY".to_string())
+        })?),
+        "anthropic" => Box::new(AnthropicProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider anthropic needs ANTHROPIC_API_KEY".to_string())
+        })?),
+        "muse" => Box::new(MuseProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider muse needs MODEL_API_KEY".to_string())
+        })?),
+        "mimo" => Box::new(MiMoProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider mimo needs MIMO_API_KEY".to_string())
+        })?),
         "gemini" => Box::new(GeminiProvider::from_env().ok_or_else(|| {
             CliError::Usage("--provider gemini needs GEMINI_API_KEY".to_string())
+        })?),
+        "local" => Box::new(LocalOpenAiProvider::from_env().ok_or_else(|| {
+            CliError::Usage("--provider local needs PCARA_LOCAL_AI_URL".to_string())
         })?),
         other => match other.strip_prefix("replay:") {
             Some(path) => {
@@ -3197,12 +3244,23 @@ fn run_cryptosec_ai_review(args: CryptoSecAiReviewArgs) -> Result<i32, CliError>
             }
             None => {
                 return Err(CliError::Usage(format!(
-                    "unknown --provider {other}; use local, openrouter, gemini or replay:FILE"
+                    "unknown --provider {other}; use opencodego, openrouter, openai, anthropic, muse, mimo, gemini, local or replay:FILE"
                 )))
             }
         },
     };
-    let mut options = pcara_cryptosec::AiReviewOptions::new(args.model.clone());
+    let model = match args.model {
+        Some(model) => model,
+        None if provider_name == DEFAULT_AI_REVIEW_PROVIDER => {
+            DEFAULT_OPENCODE_GO_MODEL.to_string()
+        }
+        None => {
+            return Err(CliError::Usage(format!(
+                "--provider {provider_name} needs --model; only {DEFAULT_AI_REVIEW_PROVIDER} has a default model ({DEFAULT_OPENCODE_GO_MODEL})"
+            )))
+        }
+    };
+    let mut options = pcara_cryptosec::AiReviewOptions::new(model);
     options.max_areas = args.max_areas;
     options.allow_source_egress = args.allow_source_egress.clone();
     options.budget = pcara_ai::RunBudget {

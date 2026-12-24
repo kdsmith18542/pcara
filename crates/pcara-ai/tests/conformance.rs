@@ -8,10 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use pcara_ai::{
-    AiError, AiGateway, BudgetTracker, ChatMessage, DataClass, EgressPolicy, GeminiProvider,
-    LocalOpenAiProvider, MemoryRecorder, ModelCapabilities, ModelProvider, ModelRequest,
-    ModelResponse, OpenRouterProvider, ProviderError, RequestRecord, RoutingDirectives, RunBudget,
-    TokenUsage,
+    AiError, AiGateway, AnthropicProvider, BudgetTracker, ChatMessage, DataClass, EgressPolicy,
+    GeminiProvider, LocalOpenAiProvider, MemoryRecorder, MiMoProvider, ModelCapabilities,
+    ModelProvider, ModelRequest, ModelResponse, MuseProvider, OpenAiProvider, OpenCodeGoProvider,
+    OpenRouterProvider, ProviderError, RequestRecord, RoutingDirectives, RunBudget, TokenUsage,
 };
 use serde_json::{json, Value};
 
@@ -191,6 +191,15 @@ fn user_message(content: &str) -> Vec<ChatMessage> {
         role: "user".to_string(),
         content: content.to_string(),
     }]
+}
+
+fn classification_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"summary": {"type": "string"}, "confidence": {"enum": ["high", "medium", "low"]}},
+        "required": ["summary", "confidence"],
+        "additionalProperties": false
+    })
 }
 
 fn no_secret(record_json: &str, secret: &str) {
@@ -845,6 +854,372 @@ fn provider_retries_429_and_failures_are_recorded_with_redaction() {
         .is_some_and(|reason| reason.contains("[REDACTED]")));
     let record_json = serde_json::to_string(&records[0]).expect("record JSON");
     no_secret(&record_json, "sk-live-fail-secret-123456");
+}
+
+#[test]
+fn opencodego_adapter_uses_session_headers_and_retains_billing_metadata() {
+    let server = MockServer::start(vec![
+        MockResponse::ok(fixture("opencodego-chat.recorded.json")),
+        MockResponse::ok(fixture("opencodego-chat.recorded.json")),
+    ]);
+    let key = "oc_sk_live_supersecret_1234567890";
+    let provider = OpenCodeGoProvider::new(key)
+        .with_base_url(format!("{}/v1", server.base_url))
+        .with_retries(0, 0);
+    let recorder = Arc::new(MemoryRecorder::new());
+    let gateway = AiGateway::new(
+        EgressPolicy::default().configure_provider("opencodego"),
+        recorder.clone(),
+        Arc::new(BudgetTracker::unlimited()),
+    );
+    let request = ModelRequest::new(
+        "glm-5.3-flash",
+        user_message(
+            "Explain with key oc_sk_secret_in_prompt_1234567890 and Authorization: Bearer supersecrettoken123",
+        ),
+    )
+    .with_data_class(DataClass::Excerpt)
+    .with_max_output_tokens(64)
+    .with_temperature(0.25);
+    let response = gateway
+        .complete(&provider, &request, "corr-go-1")
+        .expect("OpenCode Go response");
+    assert_eq!(response.content, "Grounded Go explanation.");
+    assert_eq!(response.model_used, "glm-5.3-flash");
+    assert_eq!(response.upstream_provider, None);
+    assert_eq!(response.finish_reason.as_deref(), Some("stop"));
+    assert_eq!(response.usage.input_tokens, 15);
+    assert_eq!(response.usage.output_tokens, 7);
+    assert_eq!(response.usage.cost, Some(0.0));
+    assert_eq!(
+        response.provider_metadata["usage_opencode"]["billing_source"],
+        "go"
+    );
+    assert_eq!(
+        response.provider_metadata["usage_opencode"]["allowance"],
+        0.000012
+    );
+    gateway
+        .complete(
+            &provider,
+            &ModelRequest::new("glm-5.3-flash", user_message("second"))
+                .with_data_class(DataClass::Excerpt),
+            "corr-go-2",
+        )
+        .expect("second OpenCode Go response");
+
+    let requests = server.requests();
+    server.join();
+    assert_eq!(requests.len(), 2);
+    let sent = &requests[0];
+    assert_eq!(sent.path, "/v1/chat/completions");
+    assert_eq!(
+        sent.headers.get("authorization").map(String::as_str),
+        Some("Bearer oc_sk_live_supersecret_1234567890")
+    );
+    assert!(sent
+        .headers
+        .get("user-agent")
+        .is_some_and(|agent| agent.starts_with("pcara-ai/")));
+    let session = sent
+        .headers
+        .get("x-opencode-session")
+        .expect("session header");
+    assert!(session.starts_with("ses_"));
+    assert_eq!(requests[1].headers.get("x-opencode-session"), Some(session));
+    assert_eq!(sent.body["model"], "glm-5.3-flash");
+    assert_eq!(sent.body["max_tokens"], 64);
+    assert_eq!(sent.body["temperature"], 0.25);
+    assert_eq!(sent.body["stream"], false);
+    let outbound = sent.body.to_string();
+    assert!(!outbound.contains("oc_sk_secret_in_prompt_1234567890"));
+    assert!(!outbound.contains("supersecrettoken123"));
+    assert!(outbound.contains("[REDACTED]"));
+    let records = recorder.records();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].provider.adapter, "opencodego");
+    assert_eq!(records[0].policy.decision, "allowed");
+    assert_eq!(records[0].usage, response.usage);
+    let record_json = serde_json::to_string(&records[0]).expect("record JSON");
+    no_secret(&record_json, "oc_sk_live_supersecret_1234567890");
+    assert!(!record_json.contains("Explain with key"));
+    let debug = format!("{provider:?}");
+    assert!(!debug.contains("oc_sk_live_supersecret_1234567890"));
+    assert!(debug.contains("[REDACTED]"));
+}
+
+#[test]
+fn openai_adapter_uses_max_completion_tokens_and_omits_sampling_for_reasoning_models() {
+    let server = MockServer::start(vec![MockResponse::ok(fixture(
+        "openai-structured.recorded.json",
+    ))]);
+    let key = "sk-live-openai-secret-1234567890";
+    let provider = OpenAiProvider::new(key)
+        .with_base_url(format!("{}/v1", server.base_url))
+        .with_retries(0, 0);
+    let recorder = Arc::new(MemoryRecorder::new());
+    let gateway = AiGateway::new(
+        EgressPolicy::default().configure_provider("openai"),
+        recorder.clone(),
+        Arc::new(BudgetTracker::unlimited()),
+    );
+    let request = ModelRequest::new("gpt-6-luna", user_message("structured openai review"))
+        .with_data_class(DataClass::Metadata)
+        .with_max_output_tokens(200)
+        .with_temperature(0.0)
+        .with_response_schema(classification_schema());
+    let response = gateway
+        .complete(&provider, &request, "corr-openai-1")
+        .expect("OpenAI response");
+    assert_eq!(
+        response.structured_output,
+        Some(json!({"summary": "OpenAI explanation.", "confidence": "high"}))
+    );
+    assert_eq!(response.model_used, "gpt-6-luna-2026-12");
+    assert_eq!(response.upstream_provider.as_deref(), Some("openai"));
+    assert_eq!(response.usage.input_tokens, 20);
+    assert_eq!(response.usage.output_tokens, 9);
+    assert_eq!(response.usage.cost, None);
+    let requests = server.requests();
+    server.join();
+    assert_eq!(requests.len(), 1);
+    let sent = &requests[0];
+    assert_eq!(sent.path, "/v1/chat/completions");
+    assert_eq!(
+        sent.headers.get("authorization").map(String::as_str),
+        Some("Bearer sk-live-openai-secret-1234567890")
+    );
+    assert_eq!(sent.body["model"], "gpt-6-luna");
+    assert_eq!(sent.body["max_completion_tokens"], 200);
+    assert!(sent.body.get("max_tokens").is_none());
+    assert!(sent.body.get("temperature").is_none());
+    assert_eq!(sent.body["response_format"]["type"], "json_schema");
+    assert_eq!(sent.body["response_format"]["json_schema"]["strict"], true);
+    assert_eq!(
+        sent.body["response_format"]["json_schema"]["schema"]["required"][0],
+        "summary"
+    );
+    let records = recorder.records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].provider.adapter, "openai");
+    assert_eq!(records[0].policy.decision, "allowed");
+    let record_json = serde_json::to_string(&records[0]).expect("record JSON");
+    no_secret(&record_json, key);
+    assert!(!record_json.contains("structured openai review"));
+    assert!(!format!("{provider:?}").contains(key));
+}
+
+#[test]
+fn anthropic_adapter_maps_messages_schema_usage_and_refuses_tools() {
+    let server = MockServer::start(vec![MockResponse::ok(fixture(
+        "anthropic-structured.recorded.json",
+    ))]);
+    let key = "sk-ant-live-secret-1234567890";
+    let provider = AnthropicProvider::new(key)
+        .with_base_url(format!("{}/v1", server.base_url))
+        .with_retries(0, 0);
+    let recorder = Arc::new(MemoryRecorder::new());
+    let gateway = AiGateway::new(
+        EgressPolicy::default().configure_provider("anthropic"),
+        recorder.clone(),
+        Arc::new(BudgetTracker::unlimited()),
+    );
+    let request = ModelRequest::new(
+        "claude-haiku-5-5",
+        vec![
+            ChatMessage {
+                role: "system".to_string(),
+                content: "You are a reviewer.".to_string(),
+            },
+            ChatMessage {
+                role: "user".to_string(),
+                content: "Review this snippet.".to_string(),
+            },
+        ],
+    )
+    .with_data_class(DataClass::Excerpt)
+    .with_max_output_tokens(128)
+    .with_temperature(0.0)
+    .with_response_schema(classification_schema());
+    let response = gateway
+        .complete(&provider, &request, "corr-anthropic-1")
+        .expect("Anthropic response");
+    assert_eq!(
+        response.structured_output,
+        Some(json!({"summary": "Anthropic explanation.", "confidence": "medium"}))
+    );
+    assert_eq!(response.model_used, "claude-haiku-5-5-2026-12");
+    assert_eq!(response.upstream_provider.as_deref(), Some("anthropic"));
+    assert_eq!(response.finish_reason.as_deref(), Some("end_turn"));
+    assert_eq!(response.usage.input_tokens, 20);
+    assert_eq!(response.usage.output_tokens, 11);
+    assert_eq!(response.usage.cost, None);
+
+    let tools_request = ModelRequest::new("claude-haiku-5-5", user_message("tools"))
+        .with_data_class(DataClass::Excerpt)
+        .with_tools(json!([{"type": "function", "function": {"name": "lookup"}}]));
+    let error = gateway
+        .complete(&provider, &tools_request, "corr-anthropic-tools")
+        .expect_err("Anthropic tool mapping is not implemented");
+    assert!(
+        matches!(error, AiError::Provider(ProviderError::Unsupported(_))),
+        "{error}"
+    );
+
+    let requests = server.requests();
+    server.join();
+    assert_eq!(requests.len(), 1, "unsupported tools must not reach HTTP");
+    let sent = &requests[0];
+    assert_eq!(sent.path, "/v1/messages");
+    assert_eq!(sent.headers.get("x-api-key").map(String::as_str), Some(key));
+    assert_eq!(
+        sent.headers.get("anthropic-version").map(String::as_str),
+        Some("2026-10-21")
+    );
+    assert!(!sent.headers.contains_key("authorization"));
+    assert_eq!(sent.body["model"], "claude-haiku-5-5");
+    assert_eq!(sent.body["max_tokens"], 128);
+    assert_eq!(sent.body["system"], "You are a reviewer.");
+    assert_eq!(sent.body["messages"].as_array().expect("messages").len(), 1);
+    assert_eq!(sent.body["messages"][0]["role"], "user");
+    assert_eq!(sent.body["messages"][0]["content"], "Review this snippet.");
+    assert_eq!(sent.body["temperature"], 0.0);
+    assert_eq!(sent.body["output_config"]["format"]["type"], "json_schema");
+    assert_eq!(
+        sent.body["output_config"]["format"]["schema"]["required"][0],
+        "summary"
+    );
+    let records = recorder.records();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].provider.adapter, "anthropic");
+    assert_eq!(records[0].policy.decision, "allowed");
+    assert_eq!(records[1].policy.decision, "failed");
+    let record_json = serde_json::to_string(&records[0]).expect("record JSON");
+    no_secret(&record_json, key);
+    assert!(!record_json.contains("Review this snippet"));
+    assert!(!format!("{provider:?}").contains(key));
+}
+
+#[test]
+fn muse_adapter_uses_meta_chat_completions_contract() {
+    let server = MockServer::start(vec![MockResponse::ok(fixture("muse-chat.recorded.json"))]);
+    let key = "sk-live-muse-secret-1234567890";
+    let provider = MuseProvider::new(key)
+        .with_base_url(format!("{}/v1", server.base_url))
+        .with_retries(0, 0);
+    let recorder = Arc::new(MemoryRecorder::new());
+    let gateway = AiGateway::new(
+        EgressPolicy::default().configure_provider("muse"),
+        recorder.clone(),
+        Arc::new(BudgetTracker::unlimited()),
+    );
+    let request = ModelRequest::new("muse-spark-1.3", user_message("muse review"))
+        .with_data_class(DataClass::Metadata)
+        .with_max_output_tokens(96)
+        .with_temperature(0.5)
+        .with_response_schema(classification_schema());
+    let response = gateway
+        .complete(&provider, &request, "corr-muse-1")
+        .expect("Muse response");
+    assert_eq!(
+        response.structured_output,
+        Some(json!({"summary": "Muse explanation.", "confidence": "medium"}))
+    );
+    assert_eq!(response.model_used, "muse-spark-1.3");
+    assert_eq!(response.upstream_provider.as_deref(), Some("meta"));
+    assert_eq!(response.usage.input_tokens, 14);
+    assert_eq!(response.usage.output_tokens, 6);
+    assert_eq!(response.usage.cost, None);
+    let requests = server.requests();
+    server.join();
+    assert_eq!(requests.len(), 1);
+    let sent = &requests[0];
+    assert_eq!(sent.path, "/v1/chat/completions");
+    assert_eq!(
+        sent.headers.get("authorization").map(String::as_str),
+        Some("Bearer sk-live-muse-secret-1234567890")
+    );
+    assert_eq!(sent.body["model"], "muse-spark-1.3");
+    assert_eq!(sent.body["max_completion_tokens"], 96);
+    assert!(sent.body.get("max_tokens").is_none());
+    assert_eq!(sent.body["temperature"], 0.5);
+    assert_eq!(sent.body["response_format"]["type"], "json_schema");
+    assert_eq!(
+        sent.body["response_format"]["json_schema"]["name"],
+        "pcara_response"
+    );
+    assert!(sent.body["response_format"]["json_schema"]
+        .get("strict")
+        .is_none());
+    assert_eq!(
+        sent.body["response_format"]["json_schema"]["schema"]["required"][0],
+        "summary"
+    );
+    let records = recorder.records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].provider.adapter, "muse");
+    assert_eq!(records[0].policy.decision, "allowed");
+    let record_json = serde_json::to_string(&records[0]).expect("record JSON");
+    no_secret(&record_json, key);
+    assert!(!record_json.contains("muse review"));
+    assert!(!format!("{provider:?}").contains(key));
+}
+
+#[test]
+fn mimo_adapter_uses_json_object_mode_and_gateway_validates_schema() {
+    let server = MockServer::start(vec![MockResponse::ok(fixture(
+        "mimo-structured.recorded.json",
+    ))]);
+    let key = "sk-live-mimo-secret-1234567890";
+    let provider = MiMoProvider::new(key)
+        .with_base_url(format!("{}/v1", server.base_url))
+        .with_retries(0, 0);
+    assert!(!provider.capabilities().structured_output);
+    let recorder = Arc::new(MemoryRecorder::new());
+    let gateway = AiGateway::new(
+        EgressPolicy::default().configure_provider("mimo"),
+        recorder.clone(),
+        Arc::new(BudgetTracker::unlimited()),
+    );
+    let request = ModelRequest::new("mimo-v2.6-flash", user_message("mimo review"))
+        .with_data_class(DataClass::Metadata)
+        .with_max_output_tokens(80)
+        .with_temperature(0.0)
+        .with_response_schema(classification_schema());
+    let response = gateway
+        .complete(&provider, &request, "corr-mimo-1")
+        .expect("MiMo response");
+    assert_eq!(
+        response.structured_output,
+        Some(json!({"summary": "MiMo explanation.", "confidence": "low"}))
+    );
+    assert_eq!(response.model_used, "mimo-v2.6-flash");
+    assert_eq!(response.upstream_provider.as_deref(), Some("xiaomi"));
+    assert_eq!(response.usage.input_tokens, 13);
+    assert_eq!(response.usage.output_tokens, 5);
+    assert_eq!(response.usage.cost, None);
+    let requests = server.requests();
+    server.join();
+    assert_eq!(requests.len(), 1);
+    let sent = &requests[0];
+    assert_eq!(sent.path, "/v1/chat/completions");
+    assert_eq!(
+        sent.headers.get("authorization").map(String::as_str),
+        Some("Bearer sk-live-mimo-secret-1234567890")
+    );
+    assert_eq!(sent.body["model"], "mimo-v2.6-flash");
+    assert_eq!(sent.body["max_completion_tokens"], 80);
+    assert!(sent.body.get("max_tokens").is_none());
+    assert_eq!(sent.body["temperature"], 0.0);
+    assert_eq!(sent.body["response_format"], json!({"type": "json_object"}));
+    let records = recorder.records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].provider.adapter, "mimo");
+    assert_eq!(records[0].policy.decision, "allowed");
+    let record_json = serde_json::to_string(&records[0]).expect("record JSON");
+    no_secret(&record_json, key);
+    assert!(!record_json.contains("mimo review"));
+    assert!(!format!("{provider:?}").contains(key));
 }
 
 #[test]

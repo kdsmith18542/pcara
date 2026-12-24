@@ -1,0 +1,18 @@
+{
+  "id": "mimo-1",
+  "model": "mimo-v2.6-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"summary\":\"MiMo explanation.\",\"confidence\":\"low\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 13,
+    "completion_tokens": 5
+  }
+}

@@ -19,7 +19,10 @@ use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
 mod providers;
-pub use providers::{GeminiProvider, LocalOpenAiProvider, OpenRouterProvider};
+pub use providers::{
+    AnthropicProvider, GeminiProvider, LocalOpenAiProvider, MiMoProvider, MuseProvider,
+    OpenAiProvider, OpenCodeGoProvider, OpenRouterProvider,
+};
 
 pub const RECORD_SCHEMA_VERSION: &str = "1.0";
 pub const DEFAULT_POLICY_ID: &str = "default";
@@ -667,6 +670,11 @@ fn redaction_patterns() -> &'static [(Regex, &'static str)] {
             ),
             (
                 Regex::new(r"sk-[A-Za-z0-9_-]{8,}")
+                    .unwrap_or_else(|_| Regex::new("$^").expect("valid empty regex")),
+                "[REDACTED]",
+            ),
+            (
+                Regex::new(r"oc_sk_[A-Za-z0-9_]{8,}")
                     .unwrap_or_else(|_| Regex::new("$^").expect("valid empty regex")),
                 "[REDACTED]",
             ),
