@@ -25,6 +25,7 @@ pcara-cryptosec.workspace = true
 pcara-export.workspace = true
 pcara-extension.workspace = true
 pcara-graph.workspace = true
+pcara-polyforge.workspace = true
 pcara-project.workspace = true
 pcara-rules.workspace = true
 pcara-semantic.workspace = true

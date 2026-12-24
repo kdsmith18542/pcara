@@ -6,6 +6,7 @@ members = [
     "crates/pcara-bridges",
     "crates/pcara-core",
     "crates/pcara-cryptosec",
+    "crates/pcara-polyforge",
     "crates/pcara-rules",
     "crates/pcara-project",
     "crates/pcara-language",
@@ -37,6 +38,7 @@ pcara-extension = { version = "0.1.0", path = "crates/pcara-extension" }
 pcara-graph = { version = "0.1.0", path = "crates/pcara-graph" }
 pcara-language = { version = "0.1.0", path = "crates/pcara-language" }
 pcara-parser-ts = { version = "0.1.0", path = "crates/pcara-parser-ts" }
+pcara-polyforge = { version = "0.1.0", path = "crates/pcara-polyforge" }
 pcara-project = { version = "0.1.0", path = "crates/pcara-project" }
 pcara-rules = { version = "0.1.0", path = "crates/pcara-rules" }
 pcara-semantic = { version = "0.1.0", path = "crates/pcara-semantic" }

@@ -1121,6 +1121,7 @@ dependencies = [
  "pcara-export",
  "pcara-extension",
  "pcara-graph",
+ "pcara-polyforge",
  "pcara-project",
  "pcara-rules",
  "pcara-semantic",
@@ -1225,6 +1226,20 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-solidity",
  "tree-sitter-typescript",
+]
+
+[[package]]
+name = "pcara-polyforge"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "ignore",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

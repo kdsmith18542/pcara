@@ -1,0 +1,36 @@
+[workspace]
+name = "polyforge-demo"
+members = ["crates/*", "apps/*", "services/*", "tools/*"]
+exclude = ["target", "node_modules", ".venv", "dist"]
+
+[tools]
+rust = "stable"
+node = "22"
+python = "3.12"
+go = "1.23"
+
+[cache]
+enabled = true
+path = ".polyforge/cache"
+mode = "local"
+
+[tasks.build]
+description = "Build all packages"
+depends_on = ["^build"]
+cache = true
+
+[tasks.test]
+description = "Run tests"
+depends_on = ["build"]
+cache = true
+
+[tasks.audit-static]
+description = "Recorded static audit task (never executed by this slice)"
+cmd = "pcara check . --allow-partial --output pcara-out"
+depends_on = ["build"]
+cache = false
+sandbox = true
+network = "none"
+
+[dependencies]
+"services/worker" = ["crates/core"]

@@ -1,0 +1,8 @@
+[package]
+name = "api-server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+core-lib = { path = "../core" }
+serde = "1"

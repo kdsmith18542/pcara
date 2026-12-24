@@ -1,0 +1,10 @@
+[project]
+name = "worker-py"
+version = "0.1.0"
+dependencies = [
+  "core-lib>=0.1",
+  "requests>=2",
+]
+
+[tool.ruff]
+line-length = 100

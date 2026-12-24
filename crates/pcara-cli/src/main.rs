@@ -46,6 +46,7 @@ use serde_json::Value;
 
 mod config;
 mod mcp;
+mod polyforge;
 mod ui;
 
 const EXIT_OK: i32 = 0;
@@ -95,6 +96,9 @@ enum Command {
     /// Optional CryptoSec static-audit module (EVM contracts and Rust projects).
     #[command(name = "cryptosec")]
     CryptoSec(CryptoSecArgs),
+    /// PolyForge passive workspace, graph, task plan, affected, lockfile and CI helper.
+    #[command(name = "polyforge")]
+    PolyForge(polyforge::PolyForgeArgs),
     /// Sign PCARA's own release checksums, or verify a downloaded release
     /// (hybrid Ed25519 + ML-DSA-65, ADR-0030).
     Release(ReleaseArgs),
@@ -1052,6 +1056,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::AnalyzeV1(args) => run_analyze_v1(args),
         Command::Sarif(args) => run_sarif(args),
         Command::CryptoSec(args) => run_cryptosec(args),
+        Command::PolyForge(args) => polyforge::run(args),
         Command::Release(args) => run_release(args),
         Command::Ai(args) => run_ai(args),
         Command::Compare(args) => run_compare(args),
