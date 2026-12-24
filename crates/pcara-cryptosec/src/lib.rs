@@ -13,6 +13,7 @@ mod compare;
 mod dependencies;
 mod gate;
 mod project;
+mod release;
 mod report;
 mod review;
 mod sidecars;
@@ -72,6 +73,11 @@ pub use dependencies::{
 pub use ed25519_dalek::{SigningKey, VerifyingKey};
 pub use gate::{
     evaluate_gate, render_gate_text, GateOptions, GateResult, GateSummary, GateViolation,
+};
+pub use release::{
+    check_archive_against_sums, parse_release_signature, sign_release_file,
+    verify_release_signature, ReleaseSignature, ReleaseVerification, ReleaseVerifyOptions,
+    RELEASE_ML_DSA_CONTEXT, RELEASE_SIGNATURE_DOMAIN, RELEASE_SIGNATURE_SCHEMA_VERSION,
 };
 pub use report::{render_html, render_markdown};
 pub use review::ReviewServer;
@@ -206,6 +212,8 @@ pub enum CryptoSecError {
     InvalidBundle(String),
     #[error("invalid bundle signature: {0}")]
     InvalidSignature(String),
+    #[error("invalid release signature: {0}")]
+    InvalidReleaseSignature(String),
     #[error("review server error: {0}")]
     Review(String),
     #[error("I/O error for {path}: {message}")]

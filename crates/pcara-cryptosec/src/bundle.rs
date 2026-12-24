@@ -313,6 +313,54 @@ impl HybridSigningKey {
     pub fn key_id(&self) -> String {
         self.public.key_id()
     }
+
+    /// Sign `message` with both halves (ML-DSA-65 deterministically, with the
+    /// FIPS 204 `context`) and check both signatures before returning them.
+    pub(crate) fn sign_hybrid(
+        &self,
+        message: &[u8],
+        context: &[u8],
+    ) -> Result<([u8; 64], Vec<u8>), String> {
+        let ed25519_signature = self.ed25519.sign(message);
+        let ml_dsa_signature = self
+            .ml_dsa_65
+            .try_sign_with_seed(&ML_DSA_DETERMINISTIC_RND, message, context)
+            .map_err(|error| format!("ML-DSA-65 signing failed: {error}"))?;
+        if !verify_hybrid(
+            &self.public,
+            message,
+            context,
+            &ed25519_signature.to_bytes(),
+            &ml_dsa_signature,
+        ) {
+            return Err("hybrid signature failed its own verification".to_string());
+        }
+        Ok((ed25519_signature.to_bytes(), ml_dsa_signature.to_vec()))
+    }
+}
+
+/// True when both halves of a hybrid signature verify over `message`.
+pub(crate) fn verify_hybrid(
+    public: &HybridPublicKey,
+    message: &[u8],
+    context: &[u8],
+    ed25519_signature: &[u8],
+    ml_dsa_65_signature: &[u8],
+) -> bool {
+    let Ok(ed25519_bytes) = <[u8; 64]>::try_from(ed25519_signature) else {
+        return false;
+    };
+    let Ok(ml_dsa_bytes) = <[u8; ML_DSA_65_SIGNATURE_BYTES]>::try_from(ml_dsa_65_signature) else {
+        return false;
+    };
+    let Ok(ml_dsa_public) = parse_ml_dsa_65_public_key(&public.ml_dsa_65) else {
+        return false;
+    };
+    public
+        .ed25519
+        .verify_strict(message, &Signature::from_bytes(&ed25519_bytes))
+        .is_ok()
+        && ml_dsa_public.verify(message, &ml_dsa_bytes, context)
 }
 
 /// A report-bundle signing key: Ed25519 alone or hybrid Ed25519 + ML-DSA-65.

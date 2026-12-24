@@ -4620,3 +4620,180 @@ fn cryptosec_audit_writes_a_cyclonedx_cbom_of_the_post_quantum_inventory() {
         .iter()
         .any(|file| file == "cbom.json"));
 }
+
+#[test]
+fn release_sign_and_verify_bind_the_tag_trusted_keys_and_archives() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let dir = temp.path();
+    // Throwaway keys for this test only.
+    for (name, algorithm) in [
+        ("release", "hybrid"),
+        ("other", "hybrid"),
+        ("classic", "ed25519"),
+    ] {
+        let keygen = pcara()
+            .arg("cryptosec")
+            .arg("keygen")
+            .arg("--private-key")
+            .arg(dir.join(format!("{name}.key")))
+            .arg("--public-key")
+            .arg(dir.join(format!("{name}.pub")))
+            .arg("--algorithm")
+            .arg(algorithm)
+            .output()
+            .expect("keygen");
+        assert!(
+            keygen.status.success(),
+            "{}",
+            String::from_utf8_lossy(&keygen.stderr)
+        );
+    }
+    let dist = dir.join("dist");
+    fs::create_dir(&dist).expect("dist");
+    let archive = dist.join("pcara-v9.9.9-x86_64-unknown-linux-gnu.tar.gz");
+    fs::write(&archive, b"pretend archive").expect("archive");
+    let digest = pcara_semantic::sha256_hex(&fs::read(&archive).expect("archive bytes"));
+    let sums = dist.join("SHA256SUMS");
+    fs::write(
+        &sums,
+        format!("{digest}  pcara-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n"),
+    )
+    .expect("sums");
+    let signature = dist.join("SHA256SUMS.sig.json");
+    let sign = |key: &str, output: &Path| {
+        pcara()
+            .arg("release")
+            .arg("sign")
+            .arg(&sums)
+            .arg("--tag")
+            .arg("v9.9.9")
+            .arg("--signing-key")
+            .arg(dir.join(key))
+            .arg("--output")
+            .arg(output)
+            .arg("--json")
+            .output()
+            .expect("release sign")
+    };
+    let signed = sign("release.key", &signature);
+    assert!(
+        signed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed.stderr)
+    );
+    let first = fs::read(&signature).expect("signature");
+    let signature_json = read_json(&signature);
+    let errors = pcara_export::schema_errors(
+        pcara_export::PCARA_RELEASE_SIGNATURE_SCHEMA,
+        &signature_json,
+    )
+    .expect("schema compiles");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(signature_json["tag"], "v9.9.9");
+    assert_eq!(signature_json["file"], "SHA256SUMS");
+    // Refuses to overwrite, and is deterministic with --force.
+    assert!(!sign("release.key", &signature).status.success());
+    let again = pcara()
+        .arg("release")
+        .arg("sign")
+        .arg(&sums)
+        .arg("--tag")
+        .arg("v9.9.9")
+        .arg("--signing-key")
+        .arg(dir.join("release.key"))
+        .arg("--output")
+        .arg(&signature)
+        .arg("--force")
+        .output()
+        .expect("re-sign");
+    assert!(again.status.success());
+    assert_eq!(fs::read(&signature).expect("signature"), first);
+    // Ed25519-only keys never sign releases.
+    let classic = sign("classic.key", &dir.join("classic.sig.json"));
+    assert_eq!(classic.status.code(), Some(2));
+
+    let verify = |extra: &[&std::ffi::OsStr]| {
+        let mut command = pcara();
+        command
+            .arg("release")
+            .arg("verify")
+            .arg(&sums)
+            .arg("--signature")
+            .arg(&signature);
+        for argument in extra {
+            command.arg(argument);
+        }
+        command.output().expect("release verify")
+    };
+    let trusted = dir.join("release.pub");
+    let other = dir.join("other.pub");
+    let ok = verify(&[
+        "--public-key".as_ref(),
+        trusted.as_os_str(),
+        "--tag".as_ref(),
+        "v9.9.9".as_ref(),
+        "--archive".as_ref(),
+        archive.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&ok.stdout).expect("verify JSON");
+    assert_eq!(result["algorithm"], "ed25519+ml-dsa-65");
+    assert_eq!(result["archives"][0]["sha256"], digest);
+    // A trust anchor is required.
+    assert!(!verify(&[]).status.success());
+    // Another key, another tag, a revoked key and a changed archive all fail.
+    assert!(!verify(&["--public-key".as_ref(), other.as_os_str()])
+        .status
+        .success());
+    assert!(!verify(&[
+        "--public-key".as_ref(),
+        trusted.as_os_str(),
+        "--tag".as_ref(),
+        "v9.9.8".as_ref()
+    ])
+    .status
+    .success());
+    let revoked = dir.join("revoked.txt");
+    fs::copy(&trusted, &revoked).expect("revoked list");
+    assert!(!verify(&[
+        "--public-key".as_ref(),
+        trusted.as_os_str(),
+        "--revoked-keys".as_ref(),
+        revoked.as_os_str()
+    ])
+    .status
+    .success());
+    let trusted_list = dir.join("trusted.txt");
+    fs::write(
+        &trusted_list,
+        format!(
+            "# release keys\n{}{}",
+            fs::read_to_string(&other).expect("other"),
+            fs::read_to_string(&trusted).expect("trusted")
+        ),
+    )
+    .expect("trusted list");
+    assert!(
+        verify(&["--trusted-keys".as_ref(), trusted_list.as_os_str()])
+            .status
+            .success()
+    );
+    fs::write(&archive, b"tampered archive").expect("tamper archive");
+    let tampered = verify(&[
+        "--public-key".as_ref(),
+        trusted.as_os_str(),
+        "--archive".as_ref(),
+        archive.as_os_str(),
+    ]);
+    assert!(!tampered.status.success());
+    assert!(String::from_utf8_lossy(&tampered.stderr).contains("does not match its checksum"));
+    fs::write(&sums, b"changed\n").expect("tamper sums");
+    assert!(!verify(&["--public-key".as_ref(), trusted.as_os_str()])
+        .status
+        .success());
+}

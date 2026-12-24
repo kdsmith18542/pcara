@@ -106,6 +106,13 @@
       "file": "cryptosec-ai-review.schema.json",
       "id": "https://pcara.dev/schemas/1.0.0/cryptosec-ai-review.schema.json",
       "status": "stable"
+    },
+    {
+      "name": "pcara-release-signature",
+      "version": "1.0.0",
+      "file": "pcara-release-signature.schema.json",
+      "id": "https://pcara.dev/schemas/1.0.0/pcara-release-signature.schema.json",
+      "status": "stable"
     }
   ]
 }
