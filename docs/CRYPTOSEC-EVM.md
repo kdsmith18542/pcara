@@ -475,6 +475,28 @@ section and candidates in an appendix. Bundles carry `ai-review.json` first in
 canonical order, so `bundle_id` and signatures cover it; reloads, triage and
 `verify-bundle` refuse an edited review.
 
+### Post-quantum exposure and the crypto inventory (ADR-0029, Proposed)
+
+Every `PQC-INV-001` finding carries an exposure tier, most exposed first:
+consensus or validator, transaction or wallet, long-lived published, P2P
+handshake, session, unclassified, dev or build only. `exposure_basis` names
+the function, caller, path or package that decided it and `exposure_method`
+is `heuristic`: the tier is read from names, paths and calls, not proved.
+
+Every audit also writes `cbom.json`, a CycloneDX 1.7 crypto inventory built
+from those findings: one `cryptographic-asset` component per algorithm with
+`nistQuantumSecurityLevel: 0` and the algorithm properties pcara can state
+unambiguously, every use as an occurrence with its exposure, the best
+exposure and the NIST replacement as `pcara:` properties, and Cargo or npm
+libraries linked to the algorithms they provide. It has no timestamp and its
+serial number comes from `audit_id`, so the same audit gives the same bytes.
+The manifest lists it as the `cbom-json` artifact; reloads, triage, bundles
+and `verify-bundle` rebuild it from the findings and refuse a copy that
+differs. Audits written before it, with no `cbom-json` artifact, stay valid.
+Reports gain a "Quantum readiness" table when the audit has inventory
+findings. The CBOM lists algorithms the code imports, calls or depends on;
+it does not find keys, certificates or protocols in the running system.
+
 ## 3. Usage
 
 The module imports analyzer results; it does not run Slither itself. Run your

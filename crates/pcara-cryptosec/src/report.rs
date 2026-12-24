@@ -616,6 +616,30 @@ pub fn render_markdown(manifest: &AuditManifest, findings: &[Value]) -> String {
     }
     let _ = writeln!(out);
 
+    let readiness = crate::cbom::readiness_rows(findings);
+    if !readiness.is_empty() {
+        let _ = writeln!(out, "## Quantum readiness");
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "Quantum-vulnerable algorithms this code uses (`PQC-INV-001`), most exposed first. Exposure is a heuristic read from names, paths and calls (ADR-0029); `cbom.json` lists every use as a CycloneDX 1.7 crypto inventory."
+        );
+        let _ = writeln!(out);
+        let _ = writeln!(out, "| Algorithm | Exposure | Uses | Replacement |");
+        let _ = writeln!(out, "|---|---|---:|---|");
+        for row in &readiness {
+            let _ = writeln!(
+                out,
+                "| {} | `{}` | {} | {} |",
+                cell(&row.algorithm),
+                cell(&row.exposure),
+                row.uses,
+                cell(&row.replacement)
+            );
+        }
+        let _ = writeln!(out);
+    }
+
     let _ = writeln!(out, "## Findings");
     let _ = writeln!(out);
     if findings.is_empty() {
@@ -1722,6 +1746,22 @@ pub fn render_html(manifest: &AuditManifest, findings: &[Value]) -> String {
         );
     }
     out.push_str("</tbody></table>\n</div>\n");
+
+    let readiness = crate::cbom::readiness_rows(findings);
+    if !readiness.is_empty() {
+        out.push_str("<h2>Quantum readiness</h2>\n<div class=\"card\">\n<p>Quantum-vulnerable algorithms this code uses (<code>PQC-INV-001</code>), most exposed first. Exposure is a heuristic read from names, paths and calls (ADR-0029); <code>cbom.json</code> lists every use as a CycloneDX 1.7 crypto inventory.</p>\n<table><thead><tr><th>Algorithm</th><th>Exposure</th><th>Uses</th><th>Replacement</th></tr></thead><tbody>\n");
+        for row in &readiness {
+            let _ = writeln!(
+                out,
+                "<tr><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                html_escape(&row.algorithm),
+                html_escape(&row.exposure),
+                row.uses,
+                html_escape(&row.replacement)
+            );
+        }
+        out.push_str("</tbody></table>\n</div>\n");
+    }
 
     out.push_str("<h2>Findings</h2>\n");
     out.push_str("<div class=\"filters\">\n<label>Status<select id=\"filter-status\"><option value=\"\">All statuses</option>");

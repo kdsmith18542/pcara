@@ -15,7 +15,8 @@ use pcara_cryptosec::{
     public_key_id, render_html, render_markdown, verify_bundle_bytes,
     verify_bundle_bytes_with_trusted_keys, verify_bundle_file, write_audit, write_bundle_file,
     AnalyzerInput, AuditOptions, AuditStatus, CryptoSecError, InputFormat, BUNDLE_ARTIFACT_FILES,
-    BUNDLE_SCHEMA_VERSION, MAX_BUNDLE_COMPRESSED_BYTES, MAX_BUNDLE_ENTRY_BYTES,
+    BUNDLE_SCHEMA_VERSION, CBOM_FILE, CBOM_KIND, MAX_BUNDLE_COMPRESSED_BYTES,
+    MAX_BUNDLE_ENTRY_BYTES,
 };
 use pcara_export::{
     schema_errors, CRYPTOSEC_AUDIT_SCHEMA, CRYPTOSEC_BUNDLE_SCHEMA, FINDING_SCHEMA,
@@ -189,7 +190,13 @@ fn builds_manifest_findings_report_and_artifacts_from_slither_json() {
     assert!(product.report_markdown.contains("0.11.5"));
 
     let artifacts = &product.manifest.artifacts;
-    assert_eq!(artifacts.len(), 3);
+    assert_eq!(artifacts.len(), 4);
+    assert_eq!(artifacts[3].file, CBOM_FILE);
+    assert_eq!(artifacts[3].kind, CBOM_KIND);
+    assert_eq!(
+        artifacts[3].sha256,
+        sha256_hex(product.cbom_json.as_bytes())
+    );
     assert_eq!(artifacts[0].file, "findings.json");
     assert_eq!(artifacts[1].file, "findings.sarif");
     assert_eq!(artifacts[2].file, "report.md");
@@ -209,7 +216,11 @@ fn builds_manifest_findings_report_and_artifacts_from_slither_json() {
     let temp = tempfile::tempdir().expect("temp dir");
     let output = temp.path().join("audit");
     let written = write_audit(&output, &product, false).expect("audit writes");
-    assert_eq!(written.len(), 4);
+    assert_eq!(written.len(), 5);
+    assert_eq!(
+        fs::read_to_string(output.join(CBOM_FILE)).expect("cbom.json"),
+        product.cbom_json
+    );
     assert_eq!(
         fs::read_to_string(output.join("audit.json")).expect("audit.json"),
         product.manifest_json
@@ -1038,11 +1049,15 @@ fn repack_entries(entries: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     gzip_deterministic(&tar_bytes)
 }
 
+/// Bundle files for an audit written today: the canonical artifacts with the
+/// crypto inventory (`cbom.json`) after `audit.json`.
 fn artifact_names() -> Vec<String> {
-    BUNDLE_ARTIFACT_FILES
+    let mut names: Vec<String> = BUNDLE_ARTIFACT_FILES
         .iter()
         .map(|name| (*name).to_string())
-        .collect()
+        .collect();
+    names.insert(1, CBOM_FILE.to_string());
+    names
 }
 
 #[test]
@@ -1147,6 +1162,7 @@ fn builds_and_verifies_deterministic_signed_report_bundle() {
         vec![
             "audit.json",
             "bundle.json",
+            "cbom.json",
             "findings.json",
             "findings.sarif",
             "report.html",

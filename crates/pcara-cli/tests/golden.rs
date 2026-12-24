@@ -2068,6 +2068,7 @@ fn cryptosec_keygen_bundle_and_verify_bundle_round_trip() {
         unsigned_verification["files"],
         serde_json::json!([
             "audit.json",
+            "cbom.json",
             "findings.json",
             "findings.sarif",
             "report.html",
@@ -2435,7 +2436,13 @@ fn cryptosec_gate_compare_decisions_and_repeated_inputs_commands_work_end_to_end
 
     let baseline_dir = temp.path().join("baseline");
     fs::create_dir(&baseline_dir).expect("baseline dir");
-    for name in ["audit.json", "findings.json", "findings.sarif", "report.md"] {
+    for name in [
+        "audit.json",
+        "cbom.json",
+        "findings.json",
+        "findings.sarif",
+        "report.md",
+    ] {
         fs::copy(audit_dir.join(name), baseline_dir.join(name)).expect("copy baseline artifact");
     }
 
@@ -2814,6 +2821,7 @@ fn cryptosec_audit_sidecar_bundle_and_triage_commands_work_end_to_end() {
             "findings-json",
             "findings-sarif",
             "report-markdown",
+            "cbom-json",
             "dependencies-json",
             "test-results-json"
         ]
@@ -2943,6 +2951,7 @@ fn cryptosec_audit_sidecar_bundle_and_triage_commands_work_end_to_end() {
         files,
         vec![
             "audit.json",
+            "cbom.json",
             "dependencies.json",
             "findings.json",
             "findings.sarif",
@@ -4359,4 +4368,255 @@ fn cryptosec_ai_review_is_opt_in_and_attaches_to_audits_and_bundles() {
         .expect("verify")
         .status
         .success());
+}
+
+/// A validator for CycloneDX 1.7 documents from the vendored official
+/// schemas (release 1.7.2), resolving their relative references offline.
+fn cyclonedx_validator() -> jsonschema::Validator {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cyclonedx-1.7.2");
+    let load = |name: &str| read_json(&dir.join(name));
+    let mut registry = jsonschema::Registry::new();
+    for name in [
+        "spdx.schema.json",
+        "jsf-0.82.schema.json",
+        "cryptography-defs.schema.json",
+    ] {
+        registry = registry
+            .add(format!("http://cyclonedx.org/schema/{name}"), load(name))
+            .expect("register CycloneDX schema");
+    }
+    let registry = registry.prepare().expect("prepare CycloneDX schemas");
+    jsonschema::options()
+        .with_registry(&registry)
+        .build(&load("bom-1.7.schema.json"))
+        .expect("CycloneDX 1.7 schema compiles")
+}
+
+#[test]
+fn cryptosec_audit_writes_a_cyclonedx_cbom_of_the_post_quantum_inventory() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let check_dir = temp.path().join("check");
+    let check = run_check("rust-crypto", &check_dir, &[]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let audit = |output: &Path| {
+        let run = pcara()
+            .arg("cryptosec")
+            .arg("audit")
+            .arg(fixture("rust-crypto"))
+            .arg("--output")
+            .arg(output)
+            .arg("--sarif")
+            .arg(check_dir.join("findings.sarif"))
+            .output()
+            .expect("run audit");
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+    };
+    let audit_dir = temp.path().join("audit");
+    audit(&audit_dir);
+    let again = temp.path().join("again");
+    audit(&again);
+    let cbom_bytes = fs::read(audit_dir.join("cbom.json")).expect("cbom.json");
+    assert_eq!(
+        cbom_bytes,
+        fs::read(again.join("cbom.json")).expect("second cbom.json"),
+        "the CBOM is deterministic"
+    );
+
+    let cbom: serde_json::Value = serde_json::from_slice(&cbom_bytes).expect("cbom JSON");
+    let validator = cyclonedx_validator();
+    let errors: Vec<String> = validator
+        .iter_errors(&cbom)
+        .map(|error| format!("{}: {error}", error.instance_path()))
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "cbom.json is not CycloneDX 1.7: {errors:?}"
+    );
+    // The schemas do check the crypto properties: an unknown curve fails.
+    let mut broken = cbom.clone();
+    broken["components"][0]["cryptoProperties"]["algorithmProperties"]["ellipticCurve"] =
+        serde_json::json!("made/up-curve");
+    assert!(!validator.is_valid(&broken));
+    assert_eq!(cbom["bomFormat"], "CycloneDX");
+    assert_eq!(cbom["specVersion"], "1.7");
+
+    let manifest = read_json(&audit_dir.join("audit.json"));
+    let cbom_artifact = manifest["artifacts"]
+        .as_array()
+        .expect("artifacts")
+        .iter()
+        .find(|artifact| artifact["kind"] == "cbom-json")
+        .expect("cbom-json artifact");
+    assert_eq!(cbom_artifact["file"], "cbom.json");
+    let property = |component: &serde_json::Value, name: &str| {
+        component["properties"]
+            .as_array()
+            .expect("properties")
+            .iter()
+            .find(|property| property["name"] == name)
+            .map(|property| property["value"].as_str().expect("value").to_string())
+    };
+    assert!(cbom["metadata"]["properties"]
+        .as_array()
+        .expect("metadata properties")
+        .iter()
+        .any(|property| property["name"] == "pcara:audit_id"
+            && property["value"] == manifest["audit_id"]));
+
+    // One algorithm per inventory entry, most exposed first, covering every
+    // PQC-INV-001 finding.
+    let components = cbom["components"].as_array().expect("components");
+    let algorithms: Vec<&serde_json::Value> = components
+        .iter()
+        .filter(|component| component["type"] == "cryptographic-asset")
+        .collect();
+    let ranks: Vec<u64> = algorithms
+        .iter()
+        .map(|component| {
+            property(component, "pcara:exposure_rank")
+                .expect("rank")
+                .parse()
+                .expect("numeric rank")
+        })
+        .collect();
+    assert!(ranks.windows(2).all(|pair| pair[0] <= pair[1]), "{ranks:?}");
+    assert_eq!(
+        property(algorithms[0], "pcara:exposure").as_deref(),
+        Some("consensus-or-validator")
+    );
+    for component in &algorithms {
+        assert_eq!(
+            component["cryptoProperties"]["algorithmProperties"]["nistQuantumSecurityLevel"],
+            0
+        );
+    }
+    let findings = read_json(&audit_dir.join("findings.json"));
+    let inventory = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| finding["rule_id"] == "PQC-INV-001")
+        .count();
+    assert!(inventory > 0);
+    let uses: usize = algorithms
+        .iter()
+        .map(|component| {
+            property(component, "pcara:uses")
+                .expect("uses")
+                .parse::<usize>()
+                .expect("count")
+        })
+        .sum();
+    assert_eq!(uses, inventory);
+    // Cargo libraries provide the algorithms they implement.
+    let k256 = cbom["dependencies"]
+        .as_array()
+        .expect("dependencies")
+        .iter()
+        .find(|dependency| dependency["ref"] == "pkg:cargo/k256")
+        .expect("k256 provides an algorithm");
+    assert!(!k256["provides"].as_array().expect("provides").is_empty());
+
+    let report = fs::read_to_string(audit_dir.join("report.md")).expect("report");
+    assert!(report.contains("## Quantum readiness"));
+    assert!(report.contains("`consensus-or-validator`"));
+
+    // Bundles carry and verify the CBOM.
+    let bundle_path = temp.path().join("bundle.tar.gz");
+    let bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(&bundle_path)
+        .output()
+        .expect("bundle");
+    assert!(
+        bundle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bundle.stderr)
+    );
+    let verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&bundle_path)
+        .arg("--json")
+        .output()
+        .expect("verify bundle");
+    assert!(
+        verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let verification: serde_json::Value =
+        serde_json::from_slice(&verify.stdout).expect("verification JSON");
+    assert_eq!(verification["files"][1], "cbom.json");
+
+    // A CBOM that no longer matches the audit is refused.
+    let mut tampered = cbom_bytes.clone();
+    tampered.extend_from_slice(b" ");
+    fs::write(audit_dir.join("cbom.json"), &tampered).expect("tamper cbom");
+    let refused = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&audit_dir)
+        .arg("--output")
+        .arg(temp.path().join("tampered.tar.gz"))
+        .output()
+        .expect("bundle tampered");
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("cbom.json"));
+
+    // Audits written before ADR-0029 have no CBOM and still bundle.
+    let mut old_manifest = manifest.clone();
+    old_manifest["artifacts"]
+        .as_array_mut()
+        .expect("artifacts")
+        .retain(|artifact| artifact["kind"] != "cbom-json");
+    fs::write(
+        again.join("audit.json"),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&old_manifest).expect("manifest")
+        ),
+    )
+    .expect("write old manifest");
+    fs::remove_file(again.join("cbom.json")).expect("remove cbom");
+    let old_bundle_path = temp.path().join("old.tar.gz");
+    let old_bundle = pcara()
+        .arg("cryptosec")
+        .arg("bundle")
+        .arg(&again)
+        .arg("--output")
+        .arg(&old_bundle_path)
+        .output()
+        .expect("bundle old audit");
+    assert!(
+        old_bundle.status.success(),
+        "{}",
+        String::from_utf8_lossy(&old_bundle.stderr)
+    );
+    let old_verify = pcara()
+        .arg("cryptosec")
+        .arg("verify-bundle")
+        .arg(&old_bundle_path)
+        .arg("--json")
+        .output()
+        .expect("verify old bundle");
+    assert!(old_verify.status.success());
+    let old_verification: serde_json::Value =
+        serde_json::from_slice(&old_verify.stdout).expect("old verification JSON");
+    assert!(!old_verification["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .any(|file| file == "cbom.json"));
 }

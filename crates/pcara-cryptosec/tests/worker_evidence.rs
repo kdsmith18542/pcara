@@ -193,6 +193,7 @@ fn written_audits_and_bundles_carry_and_verify_the_worker_result() {
         paths,
         [
             "audit.json",
+            "cbom.json",
             "findings.json",
             "findings.sarif",
             "report.html",

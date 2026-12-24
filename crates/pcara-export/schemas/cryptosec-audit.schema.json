@@ -909,7 +909,7 @@
     "artifacts": {
       "type": "array",
       "minItems": 3,
-      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json, ai-review-json -> ai-review.json).",
+      "description": "Canonical report artifacts plus optional attached sidecar artifacts (dependencies-json -> dependencies.json, test-results-json -> test-results.json, worker-result-json -> worker-result.json, ai-review-json -> ai-review.json) and, from ADR-0029, the cbom-json CycloneDX 1.7 crypto inventory (cbom.json); audits written before it have no cbom-json entry.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -928,7 +928,8 @@
               "dependencies-json",
               "test-results-json",
               "worker-result-json",
-              "ai-review-json"
+              "ai-review-json",
+              "cbom-json"
             ]
           },
           "file": {
