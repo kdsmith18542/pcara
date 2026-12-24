@@ -28,7 +28,11 @@ constructs a provider adapter and passes it to `AiGateway`.
   `GeminiProvider::from_env()` (`GEMINI_API_KEY`) and
   `LocalOpenAiProvider::from_env()` (`PCARA_LOCAL_AI_URL`).
   `EgressPolicy::default()` has no configured providers and denies every
-  request.
+  request. The `pcara` CLI also loads optional saved provider keys from
+  `%APPDATA%\pcara\credentials.json` / `~/.config/pcara/credentials.json` (or
+  `PCARA_CONFIG_DIR`) before dispatch; existing environment variables take
+  precedence, and `pcara ui` Settings can save or clear these keys without
+  displaying them.
 - `pcara ai status --json` reports environment configuration state, the
   default AI-review provider (`opencodego`) and its default model
   (`deepseek-v4.1-flash`), without contacting any provider or printing any key.

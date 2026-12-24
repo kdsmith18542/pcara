@@ -27,7 +27,7 @@ minimal Phase 4 and Phases 6–8 scope notes in
 [`PHASE-4-AND-6-8-SCOPE.md`](PHASE-4-AND-6-8-SCOPE.md); pricing is deferred
 until longer testing, the measured live AI benchmark remains an owner decision,
 as does creating the release key. No locally actionable backlog item remains.
-See §0d–§0k.
+See §0d–§0l.
 **Method:** source inspection plus local verification, not status-document review.
 Four independent audits covered the Rust engine, spec/ADR conformance, the v1
 stack, and CI/release hygiene. All Cargo commands ran under
@@ -238,12 +238,20 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Local MCP server (`pcara mcp`) | Done | New `crates/pcara-cli/src/mcp.rs` and `pcara mcp` subcommand. Newline-delimited JSON-RPC 2.0 over stdio; supports modern MCP `2026-07-28` (`server/discover`, per-request `_meta`, `resultType`, `ttlMs`/`cacheScope`, server info metadata) and legacy `initialize` (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`); stdout carries only protocol messages and stdin EOF exits cleanly. Eleven default tools wrap fixed `pcara` CLI argument vectors with no shell: `pcara_doctor`, `pcara_ai_status` (offline provider/default status), `pcara_languages`, `pcara_scan`, `pcara_check`, `pcara_validate`, `pcara_query`, `pcara_impact`, `pcara_cryptosec_audit`, `pcara_cryptosec_gate`, `pcara_cryptosec_compare`. `pcara_cryptosec_ai_review` is listed and callable only with `pcara mcp --allow-ai-review`, and still requires explicit `allow_source_egress` plus `max_tokens`/`max_cost`; it goes through the `pcara-ai` gateway (default `opencodego`/`deepseek-v4.1-flash`). Dynamic server instructions steer the harness: AI review is not exposed by default; with the flag it is only for explicit user-requested reviews. No gVisor worker, extension, key or signing tool is exposed; default tools make no network calls and no repository code executes. 256 KiB output cap; JSON objects mirrored as `structuredContent`; tool errors `isError: true`; protocol errors for malformed metadata/unknown tools/versions. Client configs for OpenCode, Claude Code and Codex in `docs/MCP.md`; README links it. Local setup: installed `pcara` to `~/.cargo/bin`, registered `pcara mcp --allow-ai-review` globally in OpenCode and added global steering (see chat/setup, 2026-12-24). Tests: `crates/pcara-cli/tests/mcp.rs` (5). |
 | Verification (2026-12-24, Windows) | Pass | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast` (308 passed, 0 failed, 0 ignored), `cargo check --manifest-path fuzz/Cargo.toml --locked` pass; `cargo test -p pcara-cli --test mcp --locked` 5 passed. |
 
+## 0l. Progress update — 2026-12-24 (local browser dashboard and API key settings)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Local browser dashboard (`pcara ui`) | Done | New `crates/pcara-cli/src/ui.rs`, `Ui(UiArgs)` subcommand, and `config.rs` local credential loader. Loopback-only HTTP server on `127.0.0.1` with random per-session URL token, strict CSP/security headers, self-contained HTML/CSS, no external assets/scripts/network/AI calls and no repository code execution. Pages: Overview, Findings (coverage), CryptoSec (audit findings, limitations/unknowns, sidecars, CBOM, generated `report.html`), AI status, Settings. Read-only analysis pages; API key settings write only the local credentials file. Request head/body caps 16 KiB, JSON reads 64 MiB, HTML escaping everywhere, render caps. `--json` prints the bound URL; default discovery of `pcara-out` and `cryptosec-out`. |
+| API key settings | Done | Settings page can save/clear `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `MODEL_API_KEY`, `MIMO_API_KEY`, `GEMINI_API_KEY` in `%APPDATA%\pcara\credentials.json` / `~/.config/pcara/credentials.json` (`PCARA_CONFIG_DIR` override), mode 0600 on Unix. Environment variables take precedence; keys are never echoed and only configured/source state is shown. Tokenized same-origin form POST with Origin check, known key names, 16 KiB body cap; no read-back endpoint. `pcara` loads saved keys at startup so new CLI/MCP-spawned AI review calls use them. Tests: `crates/pcara-cli/tests/ui.rs` (3), `ui.rs` unit tests (2), isolation via `PCARA_CONFIG_DIR` in CLI/MCP test helpers. Docs: `docs/UI.md`, README, `P3-AI.md`. |
+| Verification (2026-12-24, Windows) | Pass | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast` (313 passed, 0 failed, 0 ignored), `cargo check --manifest-path fuzz/Cargo.toml --locked` pass; `cargo test -p pcara-cli --test ui --locked` 3 passed. |
+
 ## 1. Verdict
 | Area | State |
 |---|---|
 | Phase 0/1 gates | G0 and G1 passed (2026-12-05); evidence in `docs/G0-G1-REVIEW.md` |
 | Phase 1 hardening + Phase 2 bridge graph | P1-02…P1-10 and P2-01…P2-13 done; G2 passed (2026-12-15) with HTTP/gRPC/FFI real corpora |
-| Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md` |
+| Phase 3 contracts/extensions/AI/UI | P3-01…P3-06 done; signed UI parity matrix in `docs/P3-UI-PARITY-MATRIX.md`; additional read-only local browser dashboard (`pcara ui`) with API key settings in `docs/UI.md` |
 | v1 Python stack | Legacy opt-in behind the `legacy` Compose profile; V1-01…V1-09 done; FastAPI remains a compatibility layer |
 | CryptoSec EVM module | Optional modular add-on (`pcara-cryptosec`; schemas `cryptosec-audit` 1.0.0/1.1.0/1.2.0, `cryptosec-bundle` 1.1.0 with `1.0.0` still verifying, `cryptosec-dependencies` 1.0.0, `cryptosec-test-results` 1.0.0/1.1.0, `cryptosec-worker-profile` 1.0.0, `cryptosec-worker-result` 1.0.0, `cryptosec-ai-review` 1.0.0; SARIF/Slither import, graph-linked candidates, Rust-only and mixed Rust/Solidity audits, threat model input, human triage manual-review workflow, loopback-only local interactive review server, offline HTML/Markdown report export, signed/unsigned report bundles with Ed25519 or hybrid Ed25519 + ML-DSA-65 signatures, derived key IDs, trusted-key sets, offline revocation lists and offline verification, gate/compare/decisions, audit sidecars, static dependency metadata, recorded Forge/cargo test-result normalization, opt-in Linux-only gVisor worker with executed-worker evidence, opt-in AI review with `ai-review.json` sidecar (ADR-0028 accepted 2026-12-24; default provider `opencodego`, default model `deepseek-v4.1-flash`; other hosted providers selectable), post-quantum exposure ranking and CycloneDX 1.7 CBOM, honest reports); hosted/remote auth and lab depth open, the measured live AI-review benchmark remains to be run, and pricing is deferred until longer testing |
 | Release signing (ADR-0030) | `pcara release sign` and `pcara release verify` with the `pcara-release-signature` `1.0.0` schema implemented; offline hybrid signing by the owner; no release key exists yet, so releases carry checksums only and the release workflow does not verify signatures |
@@ -251,7 +259,7 @@ monetization. Recorded in [ADR-0013](adr/ADR-0013-cryptosec-module.md).
 | Remaining backlog | Gated/blocked only: pricing of AI review (ADR-0010), deferred until longer testing, the measured live AI-review benchmark (ADR-0028 §7), creating/publishing the PCARA release key and signing releases offline (ADR-0030), authenticated remote/hosted multi-user review (Phase 9), external key distribution/PKI service, monetization/licensing packaging (ADR-0010 business decisions), Phase 4 PolyForge integration and Phases 6–8 exploratory work (scope notes done; implementation gated), and a third-party audit of `fips204`. All locally actionable items are complete. |
 
 Earlier sections below preserve the original audit baseline for history; the
-current execution status is recorded in §0a–§0k.
+current execution status is recorded in §0a–§0l.
 
 ## 2. Verified current state
 

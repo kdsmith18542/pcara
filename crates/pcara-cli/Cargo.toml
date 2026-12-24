@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+getrandom.workspace = true
+hex.workspace = true
 pcara-ai.workspace = true
 pcara-analyzers.workspace = true
 pcara-core.workspace = true

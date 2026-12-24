@@ -6,7 +6,12 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
 fn pcara() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_pcara"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pcara"));
+    command.env(
+        "PCARA_CONFIG_DIR",
+        std::env::temp_dir().join(format!("pcara-test-config-empty-{}", std::process::id())),
+    );
+    command
 }
 
 fn fixture(name: &str) -> PathBuf {

@@ -44,7 +44,9 @@ use pcara_store::{StoreError, Workspace};
 use serde::Serialize;
 use serde_json::Value;
 
+mod config;
 mod mcp;
+mod ui;
 
 const EXIT_OK: i32 = 0;
 const EXIT_ERROR: i32 = 1;
@@ -110,6 +112,8 @@ enum Command {
     Doctor(DoctorArgs),
     /// Run a local stdio Model Context Protocol (MCP) server for AI harnesses.
     Mcp(McpArgs),
+    /// Serve a read-only local browser dashboard for PCARA exports and CryptoSec audits.
+    Ui(UiArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -876,6 +880,26 @@ struct McpArgs {
     allow_ai_review: bool,
 }
 
+#[derive(Debug, clap::Args)]
+struct UiArgs {
+    /// Repository directory to inspect.
+    #[arg(value_name = "PATH", default_value = ".")]
+    root: PathBuf,
+    /// PCARA export directory containing snapshot.json, graph.json, check.json
+    /// and findings.json (default: `<root>/pcara-out` when it exists).
+    #[arg(long, value_name = "DIR")]
+    export: Option<PathBuf>,
+    /// CryptoSec audit directory (default: `<root>/cryptosec-out` when it exists).
+    #[arg(long, value_name = "DIR")]
+    audit: Option<PathBuf>,
+    /// Loopback port; 0 picks an ephemeral port.
+    #[arg(long, default_value_t = 0)]
+    port: u16,
+    /// Print the bound URL as JSON and flush it before serving.
+    #[arg(long)]
+    json: bool,
+}
+
 #[derive(Debug)]
 enum CliError {
     Engine(EngineError),
@@ -984,6 +1008,7 @@ const CLI_STACK_SIZE_BYTES: usize = 32 * 1024 * 1024;
 
 fn main() {
     let cli = Cli::parse();
+    config::apply_stored_credentials_to_env();
     let worker = std::thread::Builder::new()
         .name("pcara-main".to_string())
         .stack_size(CLI_STACK_SIZE_BYTES)
@@ -1031,6 +1056,7 @@ fn run(cli: Cli) -> Result<i32, CliError> {
         Command::Workspace(args) => run_workspace(args),
         Command::Doctor(args) => run_doctor(args),
         Command::Mcp(args) => mcp::run(args.allow_ai_review),
+        Command::Ui(args) => ui::run(args),
     }
 }
 
@@ -1860,50 +1886,46 @@ fn run_analyze_v1(args: AnalyzeV1Args) -> Result<i32, CliError> {
     Ok(EXIT_OK)
 }
 
+fn ai_status_value() -> Value {
+    let opencodego = config::provider_configured("opencodego");
+    let openrouter = config::provider_configured("openrouter");
+    let openai = config::provider_configured("openai");
+    let anthropic = config::provider_configured("anthropic");
+    let muse = config::provider_configured("muse");
+    let mimo = config::provider_configured("mimo");
+    let gemini = config::provider_configured("gemini");
+    let local_openai = LocalOpenAiProvider::from_env().is_some();
+    let configured =
+        opencodego || openrouter || openai || anthropic || muse || mimo || gemini || local_openai;
+    let policy = EgressPolicy::default();
+    serde_json::json!({
+        "provider_configured": configured,
+        "offline_default": true,
+        "no_network_calls_made": true,
+        "providers": {
+            "opencodego": opencodego,
+            "openrouter": openrouter,
+            "openai": openai,
+            "anthropic": anthropic,
+            "muse": muse,
+            "mimo": mimo,
+            "gemini": gemini,
+            "local_openai": local_openai,
+        },
+        "default_review_provider": DEFAULT_AI_REVIEW_PROVIDER,
+        "default_review_model": DEFAULT_OPENCODE_GO_MODEL,
+        "policy_id": policy.policy_id(),
+        "data_classes": ["public", "metadata", "excerpt", "full-source", "sensitive"],
+    })
+}
+
 fn run_ai(args: AiArgs) -> Result<i32, CliError> {
     match args.command {
         AiCommand::Status { json } => {
-            let opencodego = OpenCodeGoProvider::from_env().is_some();
-            let openrouter = OpenRouterProvider::from_env().is_some();
-            let openai = OpenAiProvider::from_env().is_some();
-            let anthropic = AnthropicProvider::from_env().is_some();
-            let muse = MuseProvider::from_env().is_some();
-            let mimo = MiMoProvider::from_env().is_some();
-            let gemini = GeminiProvider::from_env().is_some();
-            let local_openai = LocalOpenAiProvider::from_env().is_some();
-            let configured = opencodego
-                || openrouter
-                || openai
-                || anthropic
-                || muse
-                || mimo
-                || gemini
-                || local_openai;
-            let policy = EgressPolicy::default();
+            let status = ai_status_value();
             if json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&serde_json::json!({
-                        "provider_configured": configured,
-                        "offline_default": true,
-                        "no_network_calls_made": true,
-                        "providers": {
-                            "opencodego": opencodego,
-                            "openrouter": openrouter,
-                            "openai": openai,
-                            "anthropic": anthropic,
-                            "muse": muse,
-                            "mimo": mimo,
-                            "gemini": gemini,
-                            "local_openai": local_openai,
-                        },
-                        "default_review_provider": DEFAULT_AI_REVIEW_PROVIDER,
-                        "default_review_model": DEFAULT_OPENCODE_GO_MODEL,
-                        "policy_id": policy.policy_id(),
-                        "data_classes": ["public", "metadata", "excerpt", "full-source", "sensitive"],
-                    }))?
-                );
-            } else if configured {
+                println!("{}", serde_json::to_string_pretty(&status)?);
+            } else if status["provider_configured"] == true {
                 println!("AI providers configured by environment; no calls were made.");
             } else {
                 println!(

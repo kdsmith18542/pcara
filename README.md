@@ -233,6 +233,22 @@ Claude Code: `claude mcp add --transport stdio pcara -- pcara mcp`. Codex:
 `[mcp_servers.pcara]` with `command = "pcara"`, `args = ["mcp"]`. See
 [`docs/MCP.md`](docs/MCP.md) for client setup, the tool list and safety limits.
 
+## Local browser dashboard
+
+`pcara ui` serves a read-only local dashboard for existing PCARA exports and
+CryptoSec audits, with no desktop runtime, external assets or network calls:
+
+```sh
+pcara check . --allow-partial --output pcara-out
+pcara cryptosec audit . --output cryptosec-out --force
+pcara ui . --export pcara-out --audit cryptosec-out
+```
+
+It prints a loopback URL with a random per-session token. Pages cover
+Overview, Findings, CryptoSec (including the CBOM), AI status and Settings.
+Settings can save or clear provider API keys locally (never displayed back;
+environment variables take precedence). See [`docs/UI.md`](docs/UI.md).
+
 ## Features
 
 > The list below describes the retained v1 application. The Phase 1 Rust engine
@@ -370,6 +386,7 @@ UI/auth reuse. Do not deploy the legacy stack as the supported product.
 - [docs/P3-SARIF.md](docs/P3-SARIF.md) — SARIF 2.1.0 importer/exporter and round-trip fixtures
 - [docs/P3-AI.md](docs/P3-AI.md) — optional AI provider/egress layer, request records, budgets and structured output
 - [docs/MCP.md](docs/MCP.md) — local stdio MCP server (`pcara mcp`) and client setup for OpenCode, Claude Code and Codex
+- [docs/UI.md](docs/UI.md) — local browser dashboard (`pcara ui`), pages, API key settings and security limits
 - [docs/P3-UI-PARITY-MATRIX.md](docs/P3-UI-PARITY-MATRIX.md) — signed FastAPI parity matrix and React UI normalized-contract migration
 - [docs/CRYPTOSEC-EVM.md](docs/CRYPTOSEC-EVM.md) — optional modular CryptoSec EVM static-audit slice, schema, CLI, fixtures and non-claims
 - [docs/CRYPTOSEC-EVM-WORKFLOW.md](docs/CRYPTOSEC-EVM-WORKFLOW.md) — end-to-end audit, review, gate, signed-bundle and retest-comparison workflow

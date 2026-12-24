@@ -37,6 +37,10 @@ fn run_mcp_raw_with_flags(input: &str, flags: &[&str]) -> (Vec<Value>, String, i
     let mut child = Command::new(pcara_bin())
         .arg("mcp")
         .args(flags)
+        .env(
+            "PCARA_CONFIG_DIR",
+            std::env::temp_dir().join(format!("pcara-test-config-empty-{}", std::process::id())),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
