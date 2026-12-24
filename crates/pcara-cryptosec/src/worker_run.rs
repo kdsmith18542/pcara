@@ -153,6 +153,7 @@ fn unavailable(message: impl Into<String>) -> CryptoSecError {
     CryptoSecError::WorkerUnavailable(message.into())
 }
 
+#[cfg(target_os = "linux")]
 fn run_error(message: impl Into<String>) -> CryptoSecError {
     CryptoSecError::WorkerRun(message.into())
 }

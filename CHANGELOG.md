@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Fixed — Windows clippy build of Linux-only worker paths (2026-12-24)
+- The worker's `run_error` helper in `pcara-cryptosec` and the rootless user-namespace marker in `pcara-cli` are now gated to Linux, so `cargo clippy --workspace --all-targets --locked -- -D warnings` passes on Windows. No behavior changes on Linux.
+
 ### Changed — ADR-0030 accepted (2026-12-24)
 - The owner accepted the design for post-quantum release signing.
 

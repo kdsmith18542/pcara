@@ -2246,6 +2246,7 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
 }
 
 /// Set on the copy of `pcara` that runs inside the worker's user namespace.
+#[cfg(target_os = "linux")]
 const WORKER_USERNS_ENV: &str = "PCARA_WORKER_USERNS";
 
 /// Without root, run this same command again inside a new user, mount and
