@@ -72,7 +72,9 @@ channels.
 
 ### Sign a release
 
-ADR-0030 lists two options; the default here is offline signing.
+Releases are signed offline (ADR-0030): the private key never goes to CI or
+GitHub. The release workflow does not check the signature, so verify it
+yourself before publishing.
 
 1. Push the tag. The release workflow builds the archives and `SHA256SUMS`
    and creates a draft release.

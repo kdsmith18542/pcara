@@ -59,24 +59,19 @@ logs or chat ever contains a release private key.
    reviewed pull request, and also on polyglot.guru and in the release notes
    (key ID), so a downloader can compare it across channels. The README
    tells downloaders where to find it and how to verify.
-7. **Where signing happens.** Two options, both supported by the commands;
-   the owner picks one:
-   - **A. Offline, by the owner (recommended).** The release workflow builds
-     the draft release as today. The owner downloads `SHA256SUMS`, runs
-     `pcara release sign` on their own machine, uploads `SHA256SUMS.sig.json`
-     to the draft, checks it with `pcara release verify`, then publishes.
-     The private key never reaches CI or GitHub.
-   - **B. In CI, from a protected secret.** The key file's contents are stored
-     as the secret `PCARA_RELEASE_SIGNING_KEY` in a GitHub environment named
-     `release` that requires the owner's approval for each run. The release
-     job signs `SHA256SUMS` only when the secret is present and verifies the
-     result against `release-keys/trusted.txt` before attaching it. This is
-     faster but means anyone who can approve a release run, or who
-     compromises a workflow that has the secret, can sign.
-   In both options the release workflow verifies any attached signature
-   against `release-keys/trusted.txt`, and once that file lists a key, a
-   release without a valid signature fails the workflow rather than being
-   published unsigned.
+7. **Where signing happens: offline, by the owner** (chosen by the owner,
+   2026-12-24). The release workflow builds the draft release as today. The
+   owner downloads `SHA256SUMS`, runs `pcara release sign` on their own
+   machine, checks the result with `pcara release verify` against
+   `release-keys/trusted.txt`, uploads `SHA256SUMS.sig.json` to the draft,
+   then publishes. The private key never reaches CI or GitHub.
+   The workflow has finished before the signature exists, so nothing in it
+   stops a draft being published unsigned or with a wrong signature; the
+   owner's verify step is the check. An automated check of published releases
+   would be a separate change.
+   The alternative, signing in CI from a secret in a protected environment,
+   was not chosen: anyone who could approve a release run, or who compromised
+   a workflow holding the secret, could sign.
 8. **Creating the key (the owner's step).** On a machine they trust,
    preferably offline: `pcara cryptosec keygen --private-key
    pcara-release.key --public-key pcara-release.pub` (hybrid by default).
@@ -105,9 +100,8 @@ logs or chat ever contains a release private key.
   sound if either Ed25519 or ML-DSA-65 is broken.
 - Nothing changes for releases until the owner creates a key and publishes
   it; until then releases ship with checksums only, as today.
-- Option A keeps the key off GitHub but adds a manual step to every release.
-  Option B automates signing at the cost of trusting GitHub's secret storage
-  and the approval gate.
+- Offline signing keeps the key off GitHub but adds a manual step to every
+  release.
 - The signature file adds about 10.5 KB per release (both public key and
   signature halves, hex-encoded).
 - `fips204` has not had a third-party audit (ADR-0023); that limitation
@@ -118,7 +112,5 @@ logs or chat ever contains a release private key.
 
 ## Open questions for the owner
 
-- Option A (offline signing) or option B (CI secret in a protected
-  environment)?
 - Which channels publish the public key besides the repository: the
   polyglot.guru site, release notes, both?
