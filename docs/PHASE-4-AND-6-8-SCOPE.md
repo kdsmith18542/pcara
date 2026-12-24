@@ -32,7 +32,7 @@ Phase 4 PolyForge and CryptoSec Phases 6–8 on 2026-12-24.
 
 ## Phase 4 — PolyForge integration
 
-**Status:** Decision approved (recorded-file design); implementation waits only for a current PolyForge schema/sample. See [`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md) and [`POLYFORGE-TECHNICAL-SPEC.md`](POLYFORGE-TECHNICAL-SPEC.md).  
+**Status:** Decision approved (recorded-file design); implementation waits only for a current PolyForge schema/sample. See [`PHASE-4-AND-6-8-DECISIONS.md`](PHASE-4-AND-6-8-DECISIONS.md) and [`POLYFORGE-TECHNICAL-SPEC.md`](POLYFORGE-TECHNICAL-SPEC.md).
 **Goal:** Let PolyForge consume PCARA's published contracts and contribute
 recorded analysis results without shared internals or code execution.
 
@@ -58,7 +58,7 @@ interface mapping and fixture plan, not production code.
 
 ## Phase 6 — CryptoSec laboratory depth (fuzzing, symbolic execution, fork/exploit evidence)
 
-**Status:** Policy accepted in [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) (gVisor-only sandbox, corpus/budget approved; new profiles need SBOM/license review and conformance).  
+**Status:** Policy accepted in [ADR-0031](adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md) (gVisor-only sandbox, corpus/budget approved; new profiles need SBOM/license review and conformance).
 **Goal:** Decide whether fuzzing, symbolic execution, private-chain/fork
 simulation or exploit reproduction should become opt-in laboratory evidence.
 
@@ -83,7 +83,7 @@ plan, not implementation.
 
 ## Phase 7 — CryptoSec economic and value-flow analysis
 
-**Status:** Implemented (rules, fixture, `cryptosec-economic-inputs` 1.0.0 schema, optional audit/report/bundle sidecar).  
+**Status:** Implemented (rules, fixture, `cryptosec-economic-inputs` 1.0.0 schema, optional audit/report/bundle sidecar).
 **Goal:** Explore deterministic analysis of value flows, fee/governance
 parameters and economic risk patterns with explicit assumptions.
 
@@ -104,7 +104,7 @@ deliverable:** rule/input inventory and schema sketch.
 
 ## Phase 8 — CryptoSec ecosystem and additional-chain coverage
 
-**Status:** First increment implemented (Solana/Anchor Rust passive classification and fixture); further ecosystems need later fixture/ADR work.  
+**Status:** First increment implemented (Solana/Anchor Rust passive classification and fixture); further ecosystems need later fixture/ADR work.
 **Goal:** Explore extending the optional CryptoSec module beyond EVM and Rust
 without enlarging core or destabilizing existing contracts.
 
