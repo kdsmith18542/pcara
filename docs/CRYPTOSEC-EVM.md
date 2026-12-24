@@ -475,7 +475,7 @@ section and candidates in an appendix. Bundles carry `ai-review.json` first in
 canonical order, so `bundle_id` and signatures cover it; reloads, triage and
 `verify-bundle` refuse an edited review.
 
-### Post-quantum exposure and the crypto inventory (ADR-0029, Proposed)
+### Post-quantum exposure and the crypto inventory (ADR-0029)
 
 Every `PQC-INV-001` finding carries an exposure tier, most exposed first:
 consensus or validator, transaction or wallet, long-lived published, P2P
