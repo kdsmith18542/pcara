@@ -1,6 +1,6 @@
 {
   "id": "gen-go-123",
-  "model": "glm-5.3-flash",
+  "model": "deepseek-v4.1-flash",
   "choices": [
     {
       "index": 0,

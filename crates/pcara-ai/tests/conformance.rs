@@ -873,7 +873,7 @@ fn opencodego_adapter_uses_session_headers_and_retains_billing_metadata() {
         Arc::new(BudgetTracker::unlimited()),
     );
     let request = ModelRequest::new(
-        "glm-5.3-flash",
+        "deepseek-v4.1-flash",
         user_message(
             "Explain with key oc_sk_secret_in_prompt_1234567890 and Authorization: Bearer supersecrettoken123",
         ),
@@ -885,7 +885,7 @@ fn opencodego_adapter_uses_session_headers_and_retains_billing_metadata() {
         .complete(&provider, &request, "corr-go-1")
         .expect("OpenCode Go response");
     assert_eq!(response.content, "Grounded Go explanation.");
-    assert_eq!(response.model_used, "glm-5.3-flash");
+    assert_eq!(response.model_used, "deepseek-v4.1-flash");
     assert_eq!(response.upstream_provider, None);
     assert_eq!(response.finish_reason.as_deref(), Some("stop"));
     assert_eq!(response.usage.input_tokens, 15);
@@ -902,7 +902,7 @@ fn opencodego_adapter_uses_session_headers_and_retains_billing_metadata() {
     gateway
         .complete(
             &provider,
-            &ModelRequest::new("glm-5.3-flash", user_message("second"))
+            &ModelRequest::new("deepseek-v4.1-flash", user_message("second"))
                 .with_data_class(DataClass::Excerpt),
             "corr-go-2",
         )
@@ -927,7 +927,7 @@ fn opencodego_adapter_uses_session_headers_and_retains_billing_metadata() {
         .expect("session header");
     assert!(session.starts_with("ses_"));
     assert_eq!(requests[1].headers.get("x-opencode-session"), Some(session));
-    assert_eq!(sent.body["model"], "glm-5.3-flash");
+    assert_eq!(sent.body["model"], "deepseek-v4.1-flash");
     assert_eq!(sent.body["max_tokens"], 64);
     assert_eq!(sent.body["temperature"], 0.25);
     assert_eq!(sent.body["stream"], false);

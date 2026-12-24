@@ -1103,7 +1103,7 @@ fn ai_status_is_offline_by_default_and_makes_no_provider_call() {
     assert_eq!(status["providers"]["gemini"], false);
     assert_eq!(status["providers"]["local_openai"], false);
     assert_eq!(status["default_review_provider"], "opencodego");
-    assert_eq!(status["default_review_model"], "glm-5.3-flash");
+    assert_eq!(status["default_review_model"], "deepseek-v4.1-flash");
     assert_eq!(status["policy_id"], "default");
 
     // Reporting a configured environment variable never contacts the provider

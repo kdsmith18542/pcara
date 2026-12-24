@@ -51,7 +51,7 @@ const EXIT_GATE_FAILED: i32 = 3;
 const EXIT_PARTIAL: i32 = 4;
 
 const DEFAULT_AI_REVIEW_PROVIDER: &str = "opencodego";
-const DEFAULT_OPENCODE_GO_MODEL: &str = "glm-5.3-flash";
+const DEFAULT_OPENCODE_GO_MODEL: &str = "deepseek-v4.1-flash";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -390,8 +390,8 @@ struct CryptoSecAiReviewArgs {
     /// (recorded answers, no network).
     #[arg(long, value_name = "PROVIDER", default_value = "opencodego")]
     provider: String,
-    /// Model to request. Defaults to `glm-5.3-flash` for the default `opencodego`
-    /// provider; required for every other provider.
+    /// Model to request. Defaults to `deepseek-v4.1-flash` for the default
+    /// `opencodego` provider; required for every other provider.
     #[arg(long, value_name = "MODEL")]
     model: Option<String>,
     /// Allow source code to be sent to this hosted provider (the operator must
