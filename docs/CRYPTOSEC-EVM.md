@@ -11,7 +11,7 @@
 **Workflow CLI:** `pcara cryptosec gate <audit-dir> [--fail-on-severity LEVEL] [--fail-on-status STATUS]... [--require-reviewed] [--json]`; `pcara cryptosec compare <baseline-audit-dir> <current-audit-dir> [--format json|markdown] [--output FILE]`; `pcara cryptosec decisions <audit-dir> [--output FILE]`
 **Metadata CLI:** `pcara cryptosec dependencies <path> [--output FILE]`; `pcara cryptosec test-results <INPUT> [--format forge-json|cargo-test] [--from-worker] [--stderr FILE] [--tool-version VERSION] [--output FILE]`
 **Worker CLI:** `pcara cryptosec worker validate-profile PROFILE [--json]`; `pcara cryptosec worker plan PROFILE --command ID --rootfs DIR --repo DIR [--dependency NAME=DIR]...`; `pcara cryptosec worker run PROFILE --command ID --image ROOTFS.tar --repo DIR [--dependency NAME=ARCHIVE]... [--out DIR] [--runsc PATH] [--work-dir DIR] [--json]`; `pcara cryptosec worker prepare-image EXPORT.tar --output ROOTFS.tar [--force] [--json]`
-**AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE --provider PROVIDER --model MODEL [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]`
+**AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `glm-5.3-flash`; other providers need `--model`)
 **Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
 **Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-bundle-legacy/`
@@ -440,22 +440,31 @@ of a small limit.
 
 ### Opt-in AI review (ADR-0028, Proposed)
 
-`pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE --provider
-PROVIDER --model MODEL [--allow-source-egress PROVIDER] [--max-tokens N]
+`pcara cryptosec ai-review AUDIT_DIR --repo DIR --output FILE [--provider
+PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N]
 [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` reviews a finished
 audit with a model. It rescans `--repo` and refuses to run unless the
 snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
 
-- **Providers.** `local` (an OpenAI-compatible runtime at
-  `PCARA_LOCAL_AI_URL`), `openrouter` (`OPENROUTER_API_KEY`), `gemini`
-  (`GEMINI_API_KEY`) or `replay:FILE` (recorded answers, no network). There is
-  no default provider or model.
+- **Providers.** `opencodego` (`OPENCODE_API_KEY`) is the default and starting
+  AI reviewer; for it only, `--model` defaults to `glm-5.3-flash`. Other
+  choices are `openrouter` (`OPENROUTER_API_KEY`), `openai`
+  (`OPENAI_API_KEY`), `anthropic` (`ANTHROPIC_API_KEY`), `muse`
+  (`MODEL_API_KEY`), `mimo` (`MIMO_API_KEY`), `gemini` (`GEMINI_API_KEY`),
+  `local` (an OpenAI-compatible runtime at `PCARA_LOCAL_AI_URL`) and
+  `replay:FILE` (recorded answers, no network). Every provider other than
+  `opencodego` needs an explicit `--model`.
 - **Egress.** Every request is `full-source` through the `pcara-ai` gateway
   (`docs/P3-AI.md`). A hosted provider is refused, with nothing sent, unless
   `--allow-source-egress` names that provider and `--max-tokens` or
-  `--max-cost` is set; allowed requests use zero-retention routing with data
-  collection denied. Secrets are redacted before egress. The output lists the
-  request records, which hold content hashes and usage, never prompts or keys.
+  `--max-cost` is set; allowed requests use data collection denied and record
+  `zdr` where the gateway policy sets it. Only OpenRouter has per-request
+  retention routing; for the other hosted providers the operator must choose a
+  zero-retention model and account. The default OpenCode Go model
+  `glm-5.3-flash` was listed with 0-day retention on 2026-12-24; other Go
+  models can retain data for 30 days or more. Secrets are redacted before
+  egress. The output lists the request records, which hold content hashes and
+  usage, never prompts or keys.
 - **Areas.** Functions holding audit findings, state-changing Solidity entry
   points (`external`/`public`, not `view`/`pure`), and Rust functions in RPC,
   peer, consensus or key-handling code (by symbol or path word: the rules'
@@ -737,9 +746,9 @@ This slice does **not**:
   refute pass, never validated findings, and the review is not a substitute
   for a professional audit or a guarantee of recall;
 - send source code to a hosted AI provider without explicit
-  `--allow-source-egress` for that provider and a token or cost cap; there is
-  no default provider or model, and live provider quality is not yet measured
-  by the benchmark;
+  `--allow-source-egress` for that provider and a token or cost cap; the
+  default provider `opencodego` and model `glm-5.3-flash` are starting choices
+  only, and live provider quality is not yet measured by the benchmark;
 - prove quantum readiness, key compromise or runtime exposure from the CBOM or
   exposure tiers: exposure is a heuristic from names, calls, paths and
   packages, and `cbom.json` lists algorithms the audited source imports, calls
@@ -920,7 +929,8 @@ ranking and the CycloneDX 1.7 CBOM (ADR-0029), and offline hybrid signing and
 verification of PCARA release checksums (`pcara release sign|verify`, ADR-0030).
 
 Remaining work is **gated/blocked on owner decisions**, not actionable local
-code work: live AI provider/model choice (D-10) and pricing (ADR-0010),
+code work: pricing of AI review (ADR-0010) (the starting provider/model is
+`opencodego`/`glm-5.3-flash`; other providers need explicit flags),
 acceptance of ADR-0028, and a measured live AI-review benchmark (ADR-0028 §7);
 creating, storing and publishing the PCARA release private key and signing
 releases offline (ADR-0030; until then releases carry checksums only and the
@@ -933,4 +943,6 @@ local path is passive import of recorded analyzer output
 (`--sarif`/`--slither-json`, `test-results`, `--dependencies`) or, when a
 project's toolchain must run, the explicit opt-in worker. PolyForge integration
 (Phase 4), broader CryptoSec laboratory/economic/ecosystem work (Phases 6–8)
-and hosted product hardening (Phase 9) remain gated or exploratory.
+and hosted product hardening (Phase 9) remain gated or exploratory; minimal
+design/scope notes for Phase 4 and Phases 6–8 are in
+[PHASE-4-AND-6-8-SCOPE.md](PHASE-4-AND-6-8-SCOPE.md).

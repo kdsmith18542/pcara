@@ -5,6 +5,15 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — AI review providers and OpenCode Go default (2026-12-24)
+- `pcara cryptosec ai-review` adds five hosted provider adapters: `opencodego` (`OPENCODE_API_KEY`), `openai` (`OPENAI_API_KEY`), `anthropic` (`ANTHROPIC_API_KEY`), `muse` (`MODEL_API_KEY`) and `mimo` (`MIMO_API_KEY`), alongside the existing `openrouter`, `gemini`, `local` and `replay:FILE` choices. `opencodego` is the default provider and `glm-5.3-flash` its default model; every other provider needs an explicit `--model`. Hosted egress still requires `--allow-source-egress <provider>` and `--max-tokens` or `--max-cost`.
+- `pcara-ai` gains `OpenCodeGoProvider`, `OpenAiProvider`, `AnthropicProvider`, `MuseProvider` and `MiMoProvider`. OpenCode Go sends a non-generic `User-Agent` and a stable `x-opencode-session`, and keeps `usage.opencode` billing metadata; OpenAI and Meta use `max_completion_tokens` (OpenAI omits `temperature` for reasoning families); Anthropic Messages uses `x-api-key`, `anthropic-version: 2026-10-21`, top-level `system`, required `max_tokens`, `output_config` JSON schema and refuses tools; MiMo uses JSON-object mode and relies on the gateway schema check. `oc_sk_*` keys are redacted before egress.
+- `pcara ai status --json` reports the new provider flags plus the default AI-review provider and model, without network calls. Only OpenRouter accepts per-request retention routing; for other hosted providers the operator must choose a zero-retention model/account. The default `glm-5.3-flash` was listed with 0-day retention on OpenCode Go on 2026-12-24; pricing and the measured live benchmark remain open.
+- Tests: `crates/pcara-ai/tests/conformance.rs` (13 tests) and one unit test for the OpenAI reasoning-model classifier; CLI golden tests cover the default provider/model and every provider's required env var.
+
+### Added — Scope notes for Phase 4 PolyForge and CryptoSec Phases 6–8 (2026-12-24)
+- `docs/PHASE-4-AND-6-8-SCOPE.md` records minimal design/scope notes for Phase 4 PolyForge integration and CryptoSec Phases 6–8 (laboratory depth, economic/value-flow analysis, ecosystem/additional-chain coverage). All remain gated/exploratory; no implementation or execution is authorized by the notes. Hosted multi-user review, external PKI and monetization packaging stay out of scope.
+
 ### Added — AI review selects Rust risk areas (2026-12-24)
 - `pcara cryptosec ai-review` now also reviews Rust functions in RPC, peer, consensus or key-handling code, as the rules mark them, and the Rust functions they call within two hops (`pcara_rules::risky_rust_area`). Tests, examples, fuzzing, vendored and generated code are skipped. Consensus, wallet, P2P, external-input and consensus-path words are reused from the rules for exposure ranking, external input and paths; RPC, key-handling and peer-message words are added for the two categories the rules did not name.
 - A finding in key-handling code such as `Wallet::apply_unconfirmed` is now both an `entry-point` and a `finding` area; the contract fixture records the added reason.

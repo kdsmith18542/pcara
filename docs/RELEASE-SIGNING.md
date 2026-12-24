@@ -42,7 +42,10 @@ Do not install anything it refuses.
 ## For the owner: the release key
 
 These steps are yours: nobody else, and no automation, should create, see or
-hold the release private key.
+hold the release private key. Run them with a `pcara` you trust (see above):
+on an air-gapped machine, build it there from a checkout you trust with
+`cargo install --path crates/pcara-cli --locked`, or copy a verified binary
+there. Do not run keygen in CI or on a machine you do not trust.
 
 ### Create it
 
@@ -53,8 +56,13 @@ pcara cryptosec keygen --private-key pcara-release.key --public-key pcara-releas
 pcara cryptosec inspect-key --public-key pcara-release.pub
 ```
 
-`keygen` writes a hybrid key by default and makes the private key file
-readable only by you. `inspect-key` prints the key ID.
+`keygen` writes a hybrid Ed25519 + ML-DSA-65 key by default, refuses to
+overwrite existing files without `--force`, prints the key ID, and sets the
+private key to mode `0600` on Unix. On Windows the tool does not tighten file
+permissions, so create the key inside an encrypted vault or a folder restricted
+to your account, and do not leave it in a synced or shared directory.
+`inspect-key` prints the key ID; run it against the public file and record that
+ID for the release notes and polyglot.guru.
 
 ### Store it
 

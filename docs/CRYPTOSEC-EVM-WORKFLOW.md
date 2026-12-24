@@ -122,17 +122,30 @@ call the worker.
 
 `pcara cryptosec ai-review` is opt-in; `scan`, `check` and `audit` never call a
 model. It rescans `--repo` and refuses a repository whose snapshot differs from
-the audit's. There is no default provider or model. `replay:FILE` and `local`
-stay offline; hosted providers (`openrouter`, `gemini`) are refused, with
-nothing sent, unless `--allow-source-egress` names that provider and
-`--max-tokens` or `--max-cost` is set. Requests go through the `pcara-ai`
-gateway as `full-source`, with zero-retention routing when allowed, secrets
-redacted and content-free request records.
+the audit's. The default provider is `opencodego` (`OPENCODE_API_KEY`) and,
+for it only, the default model is `glm-5.3-flash`; every other provider
+(`openrouter`, `openai`, `anthropic`, `muse`, `mimo`, `gemini`, `local`,
+`replay:FILE`) needs `--model`. `replay:FILE` and `local` stay offline; hosted
+providers are refused, with nothing sent, unless `--allow-source-egress` names
+that provider and `--max-tokens` or `--max-cost` is set. Requests go through
+the `pcara-ai` gateway as `full-source`, with data collection denied and `zdr`
+recorded. Only OpenRouter has per-request zero-retention routing; for the other
+hosted providers choose a zero-retention model and account. The default
+`glm-5.3-flash` was listed with 0-day retention on OpenCode Go on 2026-12-24;
+other Go models can retain data for 30 days or more. Secrets are redacted and
+request records hold no content.
 
 ```sh
+# Offline replay of recorded answers.
 cargo run --locked -p pcara-cli -- cryptosec ai-review cryptosec-out \
   --repo . --output ai-review.json \
   --provider replay:recorded-answers.json --model replay
+
+# Starting hosted reviewer: default provider opencodego and default model
+# glm-5.3-flash. Source egress and a budget are still explicit.
+cargo run --locked -p pcara-cli -- cryptosec ai-review cryptosec-out \
+  --repo . --output ai-review.json \
+  --allow-source-egress opencodego --max-tokens 200000
 
 cargo run --locked -p pcara-cli -- cryptosec audit . \
   --slither-json slither.json --slither-version 0.11.5 \
@@ -361,8 +374,10 @@ Worker runs happen only when you opt in, on Linux under gVisor with no network;
 a `worker-result.json` records what ran and how it was constrained, not that
 the code is safe or that the sandbox is certified for hostile code. AI review
 findings are checked model hypotheses, never validated findings; hosted
-providers require explicit source-egress allowance and a budget, and there is
-no default provider or model. The CBOM and exposure tiers are heuristics over
+providers require explicit source-egress allowance and a budget. The default
+`opencodego`/`glm-5.3-flash` pair is a starting choice; other providers need
+`--model`, and only OpenRouter has per-request zero-retention routing. The CBOM
+and exposure tiers are heuristics over
 imported, called or declared algorithms, not an inventory of live keys or
 protocols. PCARA releases are not signed until the owner publishes a release
 key; `pcara release sign` is run offline and the release workflow does not

@@ -18,13 +18,20 @@ constructs a provider adapter and passes it to `AiGateway`.
 - `ModelResponse` records content, actual `model_used` (may differ from the
   requested model), `upstream_provider`, finish reason, token usage/cost,
   provider metadata and validated `structured_output`.
-- Constructors `OpenRouterProvider::from_env()` (`OPENROUTER_API_KEY`),
+- Constructors return `None` when not explicitly configured:
+  `OpenCodeGoProvider::from_env()` (`OPENCODE_API_KEY`),
+  `OpenRouterProvider::from_env()` (`OPENROUTER_API_KEY`),
+  `OpenAiProvider::from_env()` (`OPENAI_API_KEY`),
+  `AnthropicProvider::from_env()` (`ANTHROPIC_API_KEY`),
+  `MuseProvider::from_env()` (`MODEL_API_KEY`),
+  `MiMoProvider::from_env()` (`MIMO_API_KEY`),
   `GeminiProvider::from_env()` (`GEMINI_API_KEY`) and
-  `LocalOpenAiProvider::from_env()` (`PCARA_LOCAL_AI_URL`) return `None` when
-  not explicitly configured. `EgressPolicy::default()` has no configured
-  providers and denies every request.
-- `pcara ai status --json` reports environment configuration state without
-  contacting any provider or printing any key.
+  `LocalOpenAiProvider::from_env()` (`PCARA_LOCAL_AI_URL`).
+  `EgressPolicy::default()` has no configured providers and denies every
+  request.
+- `pcara ai status --json` reports environment configuration state, the
+  default AI-review provider (`opencodego`) and its default model
+  (`glm-5.3-flash`), without contacting any provider or printing any key.
 
 ## 2. Egress policy (`06` §11.1)
 
@@ -47,18 +54,68 @@ reach a provider. Unclassified requests are treated as `sensitive`.
   `AiError::PolicyDenied`.
 - Before egress, message contents and tool strings are redacted for private-key
   blocks, bearer tokens, API-key/token/secret/password assignments, `sk-*`
-  keys, Google `AIza*` keys and URL userinfo. Only a SHA-256 content hash is
-  recorded; prompt content is never stored in request records.
+  keys, OpenCode `oc_sk_*` keys, Google `AIza*` keys and URL userinfo. Only a
+  SHA-256 content hash is recorded; prompt content is never stored in request
+  records.
+- **Routing is only enforceable where the provider exposes routing controls.**
+  OpenRouter receives the `data_collection`, `zdr`, `allow_fallbacks` and
+  `require_parameters` directives per request. The OpenCode Go, OpenAI,
+  Anthropic, Meta Muse, Xiaomi MiMo and Gemini adapters record the same
+  directives in request records, but their APIs have no per-request
+  zero-retention flag; the operator must choose a zero-retention model and
+  account configuration. On OpenCode Go the default `glm-5.3-flash` was listed
+  with 0-day retention on 2026-12-24; other Go models can retain data for 30
+  days or more. Full-source still requires `allow_full_source(provider)` for
+  every hosted adapter.
 
 ## 3. Adapters
 
+Every hosted adapter holds keys in a masked wrapper (`SecretString`), masks
+them from `Debug`, never serializes them, redacts transport/HTTP error bodies,
+retries 429/5xx with bounded exponential backoff, and parses the actual model
+and token usage.
+
+- **`OpenCodeGoProvider`** (`opencodego`, the starting AI-review provider):
+  `POST {base}/chat/completions` at
+  `https://opencode.ai/inference/go/openai/v1` with
+  `Authorization: Bearer <OPENCODE_API_KEY>`, a non-generic
+  `User-Agent: pcara-ai/<version>` and a stable per-provider
+  `x-opencode-session: ses_...` header. Sends `max_tokens`, temperature,
+  JSON-schema `response_format` and tools; parses `prompt_tokens`,
+  `completion_tokens`, `cost` (zero within Go plan limits) and keeps
+  `usage.opencode` billing metadata (`billing_source`, `list_cost`,
+  `allowance`, `tokens`) in `provider_metadata.usage_opencode`. Go is a
+  gateway with no per-request retention flag; model retention differs by model.
+- **`OpenAiProvider`**: `POST {base}/chat/completions` with
+  `Authorization: Bearer <OPENAI_API_KEY>`; sends `max_completion_tokens` for
+  every model and `response_format` JSON schema with `strict: true`; passes
+  tools through. `temperature` is omitted for reasoning families
+  (`o1`/`o3`/`o4`, `gpt-5*`, `gpt-6*`) because they reject sampling fields.
+- **`AnthropicProvider`**: `POST {base}/messages` with
+  `x-api-key: <ANTHROPIC_API_KEY>` and `anthropic-version: 2026-10-21`; lifts
+  system messages to the top-level `system` string, always sends `max_tokens`
+  (4096 when the request has no limit), maps `response_schema` to
+  `output_config.format = {"type": "json_schema", "schema": ...}`, and adds
+  cache-creation/cache-read input tokens to `input_tokens`. Tool calls return
+  `Unsupported` rather than guessing an Anthropic tool mapping.
+- **`MuseProvider`**: Meta Model API `POST {base}/chat/completions` at
+  `https://api.meta.ai/v1` with `Authorization: Bearer <MODEL_API_KEY>`;
+  `max_completion_tokens`; `response_format` JSON schema without the `strict`
+  flag (Meta still constrains decoding); temperature and tools pass through.
+- **`MiMoProvider`**: Xiaomi MiMo `POST {base}/chat/completions` at
+  `https://api.xiaomimimo.com/v1` with `Authorization: Bearer <MIMO_API_KEY>`;
+  `max_completion_tokens`; temperature and tools pass through. MiMo documents
+  JSON-object mode only, so `response_schema` becomes
+  `response_format: {"type": "json_object"}`; the gateway still validates the
+  reply against the requested schema and records mismatches as failures, and
+  `capabilities().structured_output` is `false`.
 - **`OpenRouterProvider`**: `POST {base}/chat/completions` with
   `Authorization: Bearer <key>`; per-request `provider.data_collection`,
   `provider.zdr`, `provider.allow_fallbacks`, `provider.require_parameters`;
   `response_format` JSON schema when structured output is requested; optional
-  tools; no `HTTP-Referer`/`X-Title` identifying the user/project; bounded
-  exponential retry for 429/5xx; parses actual `model`, `provider`, usage
-  (`prompt_tokens`, `completion_tokens`, `cost`).
+  tools; no `HTTP-Referer`/`X-Title` identifying the user/project; parses
+  actual `model`, `provider`, usage (`prompt_tokens`, `completion_tokens`,
+  `cost`).
 - **`GeminiProvider`**: `POST {base}/models/{model}:generateContent` with
   `x-goog-api-key` header (never query-string key); system instructions,
   generation config, structured output hint, usage metadata and actual model;
@@ -67,10 +124,13 @@ reach a provider. Unclassified requests are treated as `sensitive`.
 - **`LocalOpenAiProvider`** (`is_local = true`): OpenAI-compatible
   `/chat/completions` and `/embeddings` for local runtimes (Ollama,
   llama.cpp server, vLLM); allows all data classes because traffic stays local.
-- API keys are held in a masked wrapper (`SecretString`), masked from `Debug`,
-  never serialized, and redacted from transport/HTTP error bodies.
 - **OpenRouter embeddings are intentionally not implemented** because the
   endpoint/existence remains an unverified OpenRouter item (`02` §8.2, D-10).
+- **Default AI-review provider/model.** `pcara cryptosec ai-review` defaults to
+  `--provider opencodego` and, for that provider only, `--model glm-5.3-flash`
+  (listed by OpenCode Go with 0-day retention and structured output on
+  2026-12-24). Every other provider requires `--model`. Hosted egress still
+  needs `--allow-source-egress <provider>` and `--max-tokens` or `--max-cost`.
 
 ## 4. Budget caps and structured output
 
@@ -99,8 +159,9 @@ available). Prompt content and keys are not fields of the record.
 
 ## 6. Conformance tests (`crates/pcara-ai/tests/conformance.rs`)
 
-Eight tests use recorded fixture JSON under `fixtures/ai-v1/` served by a local
-loopback mock HTTP server; no live keys and no external network calls:
+Thirteen conformance tests use recorded fixture JSON under `fixtures/ai-v1/`
+served by a local loopback mock HTTP server; no live keys and no external
+network calls. One unit test covers the OpenAI reasoning-model classifier.
 
 1. OpenRouter privacy routing, secret redaction, header attribution absence,
    model/upstream/usage/cost capture, record shape and key/prompt non-leakage.
@@ -115,14 +176,32 @@ loopback mock HTTP server; no live keys and no external network calls:
    record, header-key and redaction checks.
 7. 429 retry then success; HTTP 500 failure recorded with redacted body/error.
 8. Request record JSON shape and absence of content/error fields when allowed.
+9. OpenCode Go session header stability, User-Agent, `oc_sk_*` redaction,
+   usage/cost and `usage.opencode` billing metadata retention.
+10. OpenAI `max_completion_tokens`, reasoning-model temperature omission,
+    strict JSON-schema structured output and usage capture.
+11. Anthropic `x-api-key`/`anthropic-version`, top-level system, required
+    `max_tokens`, `output_config` schema, cache-inclusive input usage and
+    refusal of unsupported tool mapping without an HTTP call.
+12. Meta Muse `max_completion_tokens`, JSON-schema `response_format` without
+    strict validation, usage and key non-leakage.
+13. Xiaomi MiMo `max_completion_tokens`, JSON-object mode, gateway schema
+    validation, and honest `structured_output = false` capability.
 
 ## 7. Limitations / follow-ups
 
 - Streaming is not enabled in these adapters (`capabilities.streaming = false`);
-  non-streaming Chat Completions/`generateContent` is used.
-- OpenRouter's unverified embedding/credit/rate-limit items remain open (D-10);
-  live provider verification is still required before using this layer with a
-  real hosted key.
+  non-streaming Chat Completions/Messages/`generateContent` is used.
+- Only OpenRouter accepts per-request privacy routing directives. For the other
+  hosted providers, `zdr` is recorded but cannot be enforced by a request
+  header; the operator must choose a zero-retention model/account.
+- OpenAI reasoning models omit `temperature`; Anthropic tool-call mapping is not
+  implemented; MiMo supports JSON-object mode only, with schema validation
+  enforced by the gateway.
+- Live provider verification and the measured live AI-review benchmark
+  (ADR-0028 §7) have not been run; pricing (ADR-0010) remains open. The
+  `opencodego`/`glm-5.3-flash` default is a starting choice, not a measured
+  quality claim.
 - This layer provides advisory explanations only; it cannot add graph facts,
   rewrite code, execute tools, mark findings validated, or block deterministic
   scans.
