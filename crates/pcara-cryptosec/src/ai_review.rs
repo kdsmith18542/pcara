@@ -1,11 +1,13 @@
 //! Opt-in AI review over a finished CryptoSec audit (ADR-0028).
 //!
-//! For each risky area (a function or method with audit findings, or a
-//! state-changing Solidity entry point) the model sees a graph slice: the
-//! area's source, its direct callees and callers, and the audit findings in
-//! those lines, each line numbered. Hypotheses must cite exact lines with a
-//! quote; the evidence check drops any citation that is not in the snapshot or
-//! not in the slice. A refute pass argues against each surviving hypothesis,
+//! For each risky area (a function or method with audit findings, a
+//! state-changing Solidity entry point, or a Rust function in RPC, peer,
+//! consensus or key-handling code or called from it) the model sees a graph
+//! slice: the area's source, its direct callees and callers, and the audit
+//! findings in those lines, each line numbered. Hypotheses must cite exact
+//! lines with a quote; the evidence check drops any citation that is not in the
+//! snapshot or not in the slice. A refute pass argues against each surviving
+//! hypothesis,
 //! and the result is a `confirmed`, `likely` or `candidate` state.
 //!
 //! All model traffic goes through [`pcara_ai::AiGateway`], so the egress
@@ -23,6 +25,7 @@ use pcara_ai::{
     TokenUsage,
 };
 use pcara_export::{schema_errors, CRYPTOSEC_AI_REVIEW_SCHEMA, FINDING_SCHEMA};
+use pcara_rules::risky_rust_area;
 use pcara_semantic::{sha256_hex, stable_id, Snapshot, SymbolKind};
 use serde_json::{json, Value};
 
@@ -308,6 +311,93 @@ fn is_solidity_entry_point(language: &str, signature: Option<&str>) -> bool {
         && !words.contains("pure")
 }
 
+/// Calls followed from risk-area Rust code (ADR-0028).
+const RUST_RISK_CALL_DEPTH: usize = 2;
+
+/// Whether a Rust source path is test, benchmark, example or fuzz code.
+fn is_rust_dev_path(path: &str) -> bool {
+    path.split('/').any(|segment| {
+        matches!(
+            segment,
+            "test"
+                | "tests"
+                | "testing"
+                | "spec"
+                | "specs"
+                | "__tests__"
+                | "benches"
+                | "examples"
+                | "fuzz"
+                | "mocks"
+                | "mock"
+                | "testdata"
+        )
+    }) || path.ends_with("_test.rs")
+        || path.ends_with("/tests.rs")
+}
+
+/// Rust functions in a risk area (RPC, peer, consensus or key handling as the
+/// rules mark them), and the functions they call within
+/// [`RUST_RISK_CALL_DEPTH`] calls, excluding test, example, vendored and
+/// generated code.
+fn rust_risky_symbols(
+    snapshot: &Snapshot,
+    functions: &[(&pcara_semantic::Symbol, &str)],
+) -> BTreeSet<String> {
+    let files: BTreeMap<&str, &pcara_semantic::FileRecord> = snapshot
+        .files
+        .iter()
+        .map(|file| (file.file_id.as_str(), file))
+        .collect();
+    let eligible = |symbol: &pcara_semantic::Symbol, path: &str| {
+        symbol.language == "rust"
+            && !is_rust_dev_path(path)
+            && files
+                .get(symbol.file_id.as_str())
+                .is_some_and(|file| !file.vendored && file.generated != Some(true))
+    };
+    let rust_functions: BTreeMap<&str, (&pcara_semantic::Symbol, &str)> = functions
+        .iter()
+        .filter(|(symbol, path)| eligible(symbol, path))
+        .map(|(symbol, path)| (symbol.symbol_id.as_str(), (*symbol, *path)))
+        .collect();
+    let mut callees: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for reference in &snapshot.references {
+        let (Some(from), Some(target)) = (
+            reference.from_symbol_id.as_deref(),
+            reference.target_symbol_id.as_deref(),
+        ) else {
+            continue;
+        };
+        if from == target
+            || !rust_functions.contains_key(from)
+            || !rust_functions.contains_key(target)
+        {
+            continue;
+        }
+        callees.entry(from).or_default().insert(target);
+    }
+    let mut risky: BTreeSet<String> = BTreeSet::new();
+    let mut frontier: Vec<(&str, usize)> = Vec::new();
+    for (symbol_id, (symbol, path)) in &rust_functions {
+        if risky_rust_area(&symbol.qualified_name).is_some() || risky_rust_area(path).is_some() {
+            risky.insert((*symbol_id).to_string());
+            frontier.push((*symbol_id, 0));
+        }
+    }
+    while let Some((current, depth)) = frontier.pop() {
+        if depth >= RUST_RISK_CALL_DEPTH {
+            continue;
+        }
+        for target in callees.get(current).into_iter().flatten() {
+            if risky.insert((*target).to_string()) {
+                frontier.push((*target, depth + 1));
+            }
+        }
+    }
+    risky
+}
+
 /// Pick the risky areas, most severe first.
 fn select_areas(snapshot: &Snapshot, findings: &[Value], max_areas: usize) -> Vec<Area> {
     let paths: BTreeMap<&str, &str> = snapshot
@@ -359,8 +449,11 @@ fn select_areas(snapshot: &Snapshot, findings: &[Value], max_areas: usize) -> Ve
             area.severity_rank = area.severity_rank.max(rank);
         }
     }
+    let rust_risky = rust_risky_symbols(snapshot, &functions);
     for (symbol, path) in &functions {
-        if is_solidity_entry_point(&symbol.language, symbol.signature.as_deref()) {
+        if is_solidity_entry_point(&symbol.language, symbol.signature.as_deref())
+            || rust_risky.contains(&symbol.symbol_id)
+        {
             areas
                 .entry(symbol.symbol_id.clone())
                 .or_insert_with(|| new_area(symbol, path))

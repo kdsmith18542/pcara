@@ -58,7 +58,7 @@ impl Tier {
     }
 }
 
-const CONSENSUS: &[&str] = &[
+pub(crate) const CONSENSUS: &[&str] = &[
     "consensus",
     "validator",
     "validators",
@@ -84,7 +84,7 @@ const CONSENSUS: &[&str] = &[
     "block",
     "blocks",
 ];
-const WALLET: &[&str] = &[
+pub(crate) const WALLET: &[&str] = &[
     "wallet",
     "wallets",
     "keystore",
@@ -171,7 +171,7 @@ const LONG_LIVED: &[&str] = &[
     "firmware",
     "license",
 ];
-const P2P: &[&str] = &[
+pub(crate) const P2P: &[&str] = &[
     "p2p",
     "peer",
     "peers",

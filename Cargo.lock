@@ -1159,6 +1159,7 @@ dependencies = [
  "pcara-analyzers",
  "pcara-core",
  "pcara-export",
+ "pcara-rules",
  "pcara-semantic",
  "regex",
  "serde",

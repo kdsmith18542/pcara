@@ -15,9 +15,12 @@ mod bounds;
 mod exposure;
 mod flow;
 mod pqc;
+mod risk;
 mod rust;
 mod solidity;
 mod syntax;
+
+pub use risk::risky_rust_area;
 
 use std::collections::BTreeMap;
 

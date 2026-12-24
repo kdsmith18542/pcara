@@ -93,7 +93,7 @@ const WAITING_WORDS: &[&str] = &[
 ];
 
 /// Parameter words that mean the inserted value arrives from a peer or a request.
-const EXTERNAL_WORDS: &[&str] = &[
+pub(crate) const EXTERNAL_WORDS: &[&str] = &[
     "peer",
     "peers",
     "request",

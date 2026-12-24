@@ -84,7 +84,7 @@ const INPUT_TYPE_WORDS: &[&str] = &[
 ];
 
 /// Path words that mark consensus, state-transition or ledger code.
-const CONSENSUS_WORDS: &[&str] = &[
+pub(crate) const CONSENSUS_WORDS: &[&str] = &[
     "consensus",
     "ledger",
     "block",

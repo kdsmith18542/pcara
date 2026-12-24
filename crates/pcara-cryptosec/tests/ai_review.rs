@@ -121,7 +121,8 @@ fn hypotheses_are_checked_refuted_and_given_states() {
     assert_eq!(document["areas"].as_array().expect("areas").len(), 1);
     let area = &document["areas"][0];
     assert_eq!(area["file_path"], "src/lib.rs");
-    assert_eq!(area["reasons"], json!(["finding"]));
+    // `Wallet` is key-handling code, so the finding area is also an entry point.
+    assert_eq!(area["reasons"], json!(["entry-point", "finding"]));
     assert_eq!(area["status"], "reviewed");
 
     let reasons: Vec<&str> = document["dropped"]
@@ -351,6 +352,77 @@ fn slices_follow_the_call_graph_and_solidity_entry_points_are_reviewed() {
     // refute pass was uncertain.
     assert_eq!(outcome.confirmed, 1);
     assert_eq!(outcome.dropped, 0);
+}
+
+#[test]
+fn rust_risk_areas_and_functions_they_call_are_reviewed_without_tests() {
+    let dir = tempfile::tempdir().expect("dir");
+    let root = dir.path();
+    fs::create_dir_all(root.join("src")).expect("src");
+    fs::create_dir_all(root.join("tests")).expect("tests");
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"risk-demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .expect("manifest");
+    fs::write(
+        root.join("src/lib.rs"),
+        "pub mod codec;\npub mod keys;\npub mod net;\n",
+    )
+    .expect("lib");
+    fs::write(
+        root.join("src/net.rs"),
+        "use crate::codec::decode_record;\n\npub fn handle_frame(frame: &[u8]) -> u32 {\n    decode_record(frame)\n}\n",
+    )
+    .expect("net");
+    fs::write(
+        root.join("src/codec.rs"),
+        "pub fn decode_record(bytes: &[u8]) -> u32 {\n    first_byte(bytes)\n}\n\nfn first_byte(bytes: &[u8]) -> u32 {\n    bytes[0] as u32\n}\n\npub fn unrelated_helper() -> u32 {\n    7\n}\n",
+    )
+    .expect("codec");
+    fs::write(
+        root.join("src/keys.rs"),
+        "pub fn sign_digest(digest: &[u8]) -> u8 {\n    digest[0]\n}\n",
+    )
+    .expect("keys");
+    fs::write(
+        root.join("tests/net.rs"),
+        "pub fn handle_test_peer_message() {}\n",
+    )
+    .expect("tests");
+    let snapshot = snapshot_of(root);
+    let provider = replay(vec![json!({"hypotheses": []}); 8]);
+    let outcome = run_ai_review(
+        root,
+        &snapshot,
+        AUDIT_ID,
+        &[],
+        &provider,
+        &AiReviewOptions::new("replayed-model"),
+    )
+    .expect("runs");
+    validate_ai_review(&outcome.document).expect("valid");
+    let areas = outcome.document["areas"].as_array().expect("areas");
+    let names: std::collections::BTreeSet<&str> = areas
+        .iter()
+        .map(|area| area["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(
+        names,
+        std::collections::BTreeSet::from([
+            "src.codec.decode_record",
+            "src.codec.first_byte",
+            "src.keys.sign_digest",
+            "src.net.handle_frame",
+        ]),
+        "risk roots and the functions they call, never test code or unrelated helpers"
+    );
+    assert!(
+        areas
+            .iter()
+            .all(|area| area["reasons"] == json!(["entry-point"])),
+        "all are entry points: {areas:#?}"
+    );
 }
 
 #[test]

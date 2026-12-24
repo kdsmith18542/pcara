@@ -5,6 +5,10 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Added — AI review selects Rust risk areas (2026-12-24)
+- `pcara cryptosec ai-review` now also reviews Rust functions in RPC, peer, consensus or key-handling code, as the rules mark them, and the Rust functions they call within two hops (`pcara_rules::risky_rust_area`). Tests, examples, fuzzing, vendored and generated code are skipped. Consensus, wallet, P2P, external-input and consensus-path words are reused from the rules for exposure ranking, external input and paths; RPC, key-handling and peer-message words are added for the two categories the rules did not name.
+- A finding in key-handling code such as `Wallet::apply_unconfirmed` is now both an `entry-point` and a `finding` area; the contract fixture records the added reason.
+
 ### Fixed — Windows clippy build of Linux-only worker paths (2026-12-24)
 - The worker's `run_error` helper in `pcara-cryptosec` and the rootless user-namespace marker in `pcara-cli` are now gated to Linux, so `cargo clippy --workspace --all-targets --locked -- -D warnings` passes on Windows. No behavior changes on Linux.
 

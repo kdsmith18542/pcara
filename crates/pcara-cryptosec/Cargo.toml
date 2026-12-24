@@ -19,6 +19,7 @@ hex.workspace = true
 pcara-ai.workspace = true
 pcara-analyzers.workspace = true
 pcara-export.workspace = true
+pcara-rules.workspace = true
 pcara-semantic.workspace = true
 regex.workspace = true
 serde.workspace = true

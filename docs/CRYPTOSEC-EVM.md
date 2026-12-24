@@ -19,10 +19,12 @@ CryptoSec is an optional module around the free local PCARA core, not a fork of 
 
 - No core crate (`pcara-core`, `pcara-semantic`, `pcara-project`, `pcara-parser-ts`,
   `pcara-export`, `pcara-graph`, `pcara-bridges`, `pcara-analyzers`,
-  `pcara-extension`, `pcara-ai`, `pcara-store`) depends on `pcara-cryptosec`.
+  `pcara-extension`, `pcara-language`, `pcara-ai`, `pcara-rules`,
+  `pcara-store`) depends on `pcara-cryptosec`.
 - `pcara-cryptosec` consumes PCARA snapshot/semantic types, `pcara-analyzers`
-  SARIF/finding support, and published schemas. It can later be split into a
-  separate binary/package or repository without changing PCARA contracts.
+  SARIF/finding support, the `pcara-rules` risk-area classification and
+  published schemas. It can later be split into a separate binary/package or
+  repository without changing PCARA contracts.
 - The CLI exposes the optional module as `pcara cryptosec audit ...`; no EVM,
   Solidity-detector, Slither, or audit-report logic was added to the engine
   crates.
@@ -449,9 +451,13 @@ snapshot matches the audit's. `scan`, `check` and `audit` never call a model.
   `--max-cost` is set; allowed requests use zero-retention routing with data
   collection denied. Secrets are redacted before egress. The output lists the
   request records, which hold content hashes and usage, never prompts or keys.
-- **Areas.** Functions holding audit findings and state-changing Solidity
-  entry points (`external`/`public`, not `view`/`pure`), most severe first, up
-  to `--max-areas` (25).
+- **Areas.** Functions holding audit findings, state-changing Solidity entry
+  points (`external`/`public`, not `view`/`pure`), and Rust functions in RPC,
+  peer, consensus or key-handling code (by symbol or path word: the rules'
+  consensus, wallet, P2P, external-input and consensus-path words plus RPC,
+  key-handling and peer-message words) together with the functions they call
+  within two hops; tests, examples, fuzzing, vendored and generated files are
+  skipped. Most severe first, up to `--max-areas` (25).
 - **Slices.** The area's numbered source, its direct callees and callers
   within a 400-line budget, and the audit findings in those lines.
 - **Evidence check.** Each hypothesis must cite exact lines with a quote. It

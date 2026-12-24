@@ -9,6 +9,7 @@
       ],
       "name": "src.lib.Wallet.apply_unconfirmed",
       "reasons": [
+        "entry-point",
         "finding"
       ],
       "slice_lines": 3,
@@ -334,7 +335,7 @@
     {
       "content_hash": "sha256:48ec4d985329c5c4d4b2922cd32f92bc421e9dcb4ba4a31f71313725d9fd1525",
       "correlation_id": "area-001",
-      "created_at": "2026-12-23T03:21:55.284430449Z",
+      "created_at": "2026-12-24T19:34:40.4297506Z",
       "data_class": "full-source",
       "policy": {
         "decision": "allowed",
@@ -347,7 +348,7 @@
         "model_used": "replayed-model",
         "upstream_provider": null
       },
-      "request_id": "9531aabf-347c-43db-a23e-2d2a23de431e",
+      "request_id": "380f5f2b-e82c-40a7-a17b-947da24c4c31",
       "routing": {
         "data_collection": "deny",
         "fallbacks_allowed": false,
@@ -365,7 +366,7 @@
     {
       "content_hash": "sha256:39d1920310d469ae2532f915c14398d6fbfe3fc3d939cf177e3ef0d7043d6887",
       "correlation_id": "area-001-refute",
-      "created_at": "2026-12-23T03:21:55.285282074Z",
+      "created_at": "2026-12-24T19:34:40.4308454Z",
       "data_class": "full-source",
       "policy": {
         "decision": "allowed",
@@ -378,7 +379,7 @@
         "model_used": "replayed-model",
         "upstream_provider": null
       },
-      "request_id": "7f54ca5d-7814-418d-aa80-859603b6915a",
+      "request_id": "571d1187-73aa-45d5-a359-876b85e40c7d",
       "routing": {
         "data_collection": "deny",
         "fallbacks_allowed": false,
@@ -396,7 +397,7 @@
     {
       "content_hash": "sha256:8b3403b1f7952c6b9fd116e39a6c4d9dd5d1b01d1fe39468fd31edea4abaf88a",
       "correlation_id": "area-001-refute",
-      "created_at": "2026-12-23T03:21:55.286081511Z",
+      "created_at": "2026-12-24T19:34:40.4320038Z",
       "data_class": "full-source",
       "policy": {
         "decision": "allowed",
@@ -409,7 +410,7 @@
         "model_used": "replayed-model",
         "upstream_provider": null
       },
-      "request_id": "fe9df262-bfe8-414c-ae04-e0f9e156ffe4",
+      "request_id": "6dbd3a50-25a5-4068-a429-0dd9cb6d5038",
       "routing": {
         "data_collection": "deny",
         "fallbacks_allowed": false,
@@ -427,7 +428,7 @@
     {
       "content_hash": "sha256:ae5c26477c58ce46aabf488425b77c092372aafb2c3523f7a1fd0cfb534c43b6",
       "correlation_id": "area-001-refute",
-      "created_at": "2026-12-23T03:21:55.287296256Z",
+      "created_at": "2026-12-24T19:34:40.4331858Z",
       "data_class": "full-source",
       "policy": {
         "decision": "allowed",
@@ -440,7 +441,7 @@
         "model_used": "replayed-model",
         "upstream_provider": null
       },
-      "request_id": "a8e53810-a0c7-400e-a49d-622518720594",
+      "request_id": "49f0d0a2-fed6-4e0d-af48-006d74944f01",
       "routing": {
         "data_collection": "deny",
         "fallbacks_allowed": false,
