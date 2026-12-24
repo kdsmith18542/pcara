@@ -939,6 +939,7 @@ dependencies = [
  "pcara-ai",
  "pcara-analyzers",
  "pcara-export",
+ "pcara-rules",
  "pcara-semantic",
  "regex",
  "serde",
@@ -993,6 +994,20 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-solidity",
  "tree-sitter-typescript",
+]
+
+[[package]]
+name = "pcara-rules"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "pcara-semantic",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tree-sitter",
+ "tree-sitter-rust",
+ "tree-sitter-solidity",
 ]
 
 [[package]]
