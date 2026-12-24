@@ -5,6 +5,9 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 
 ## [Unreleased]
 
+### Changed — ADR-0030 accepted (2026-12-24)
+- The owner accepted the design for post-quantum release signing.
+
 ### Changed — Releases are signed offline (2026-12-24)
 - ADR-0030 and `docs/RELEASE-SIGNING.md` record the owner's choice: the release key stays on the owner's machine and is not stored in CI. The ADR no longer says the release workflow checks signatures; it does not.
 
