@@ -1788,6 +1788,234 @@ fn render_settings(state: &UiState, query: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::test_support::TestEnv;
+
+    const TOKEN: &str = "test-token-123";
+
+    fn state_for(root: &Path, export: Option<&Path>, audit: Option<&Path>) -> UiState {
+        UiState {
+            root: root.to_path_buf(),
+            export_dir: export.map(Path::to_path_buf),
+            audit_dir: audit.map(Path::to_path_buf),
+            addr: "127.0.0.1:9".parse().expect("addr"),
+            token: TOKEN.to_string(),
+        }
+    }
+
+    fn prefixed(suffix: &str) -> String {
+        format!("/ui/{TOKEN}/{suffix}")
+    }
+
+    fn get(state: &UiState, suffix: &str) -> UiResponse {
+        route(
+            state,
+            &HttpRequest {
+                method: "GET".to_string(),
+                target: prefixed(suffix),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        )
+    }
+
+    fn post_settings(state: &UiState, headers: &[(&str, &str)], body: &str) -> UiResponse {
+        let headers = headers
+            .iter()
+            .map(|(name, value)| (name.to_ascii_lowercase(), (*value).to_string()))
+            .collect();
+        route(
+            state,
+            &HttpRequest {
+                method: "POST".to_string(),
+                target: prefixed("settings/keys"),
+                headers,
+                body: body.as_bytes().to_vec(),
+            },
+        )
+    }
+
+    fn body_text(response: &UiResponse) -> String {
+        String::from_utf8_lossy(&response.body).into_owned()
+    }
+
+    fn extra_header<'a>(response: &'a UiResponse, name: &str) -> Option<&'a str> {
+        response
+            .extra_headers
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn write_json(path: &Path, value: &Value) {
+        fs::write(path, serde_json::to_vec(value).expect("serialize")).expect("write JSON");
+    }
+
+    fn write_rich_export(dir: &Path) {
+        fs::create_dir_all(dir).expect("export dir");
+        write_json(
+            &dir.join("snapshot.json"),
+            &json!({
+                "snapshot_id": "snap-001",
+                "repository": {
+                    "root_name": "demo-repo",
+                    "vcs": "git",
+                    "commit_sha": "abcdef1234567890"
+                },
+                "languages": [
+                    "Rust",
+                    {"language_id": "python"},
+                    {"name": "Go"},
+                    {"other": true},
+                    7
+                ],
+                "files": [{"path": "src/lib.rs"}],
+                "symbols": 12,
+                "imports": 3,
+                "references": 4,
+                "bridges": 1,
+                "diagnostics": [{"message": "partial"}],
+                "limitations": ["Only Rust was fully analyzed"]
+            }),
+        );
+        write_json(
+            &dir.join("graph.json"),
+            &json!({"nodes": [{"id": 1}, {"id": 2}], "edges": [{"from": 1, "to": 2}]}),
+        );
+        write_json(
+            &dir.join("check.json"),
+            &json!({
+                "summary": {
+                    "findings": 3,
+                    "by_severity": {
+                        "critical": 1,
+                        "high": 2,
+                        "medium": 0,
+                        "low": 0,
+                        "informational": 1,
+                        "info": 1,
+                        "other": 9
+                    }
+                },
+                "coverage": {
+                    "rules_run": ["PQC-INV-001", {"name": "RULE-2"}],
+                    "not_checked": ["Rust unsafe review"],
+                    "files_checked": {"rust": 4, "python": 2}
+                }
+            }),
+        );
+        write_json(
+            &dir.join("findings.json"),
+            &json!([
+                {
+                    "severity": "High",
+                    "status": "open",
+                    "rule_id": "PQC-INV-001",
+                    "title": "Invented <finding>",
+                    "description": "long description ".repeat(40),
+                    "locations": [{
+                        "file_path": "src/lib.rs",
+                        "range": {"start_line": 42}
+                    }]
+                },
+                {
+                    "severity": "",
+                    "status": "",
+                    "rule_id": "RULE-2",
+                    "title": "",
+                    "description": "",
+                    "locations": []
+                },
+                {
+                    "severity": "unexpected",
+                    "title": "Path only",
+                    "locations": [{"file_path": "plain.rs"}, {"file_path": "second.rs"}]
+                }
+            ]),
+        );
+    }
+
+    fn write_rich_audit(dir: &Path) {
+        fs::create_dir_all(dir).expect("audit dir");
+        write_json(
+            &dir.join("audit.json"),
+            &json!({
+                "status": "partial",
+                "audit_id": "audit-001",
+                "snapshot_id": "snap-001",
+                "project": {
+                    "ecosystem": "rust",
+                    "frameworks": ["anchor", {"name": "soroban"}],
+                    "repository": {"root_name": "demo-repo"}
+                },
+                "findings_summary": {
+                    "total": 2,
+                    "candidate_count": 3,
+                    "validated_count": 1,
+                    "by_severity": {"critical": 1, "high": 1, "other": 4}
+                },
+                "limitations": ["static candidates only"],
+                "unknowns": ["runtime behavior"],
+                "sidecars": {"slither": {"status": "ran"}}
+            }),
+        );
+        write_json(
+            &dir.join("findings.json"),
+            &json!([{
+                "severity": "critical",
+                "status": "candidate",
+                "rule_id": "CS-001",
+                "title": "Reentrancy",
+                "locations": [{
+                    "file_path": "src/Vault.sol",
+                    "range": {"start_line": 10}
+                }]
+            }]),
+        );
+        write_json(
+            &dir.join("cbom.json"),
+            &json!({
+                "components": [
+                    {
+                        "type": "cryptographic-asset",
+                        "name": "RSA-2048",
+                        "properties": [
+                            {"name": "pcara:exposure", "value": "high"},
+                            {"name": "pcara:replacement", "value": "ML-KEM-768"},
+                            {"name": "pcara:uses", "value": 3},
+                            {"name": "pcara:family", "value": "RSA"}
+                        ]
+                    },
+                    {
+                        "type": "cryptographic-asset",
+                        "name": "SHA-1",
+                        "properties": [{"name": "pcara:exposure"}]
+                    },
+                    {"type": "library", "name": "openssl"}
+                ]
+            }),
+        );
+        fs::write(
+            dir.join("report.html"),
+            "<!doctype html><html><body>audit report</body></html>",
+        )
+        .expect("report");
+    }
+
+    fn raw_exchange(addr: SocketAddr, request: &[u8]) -> String {
+        let mut stream = TcpStream::connect(addr).expect("connect");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("read timeout");
+        if !request.is_empty() {
+            stream.write_all(request).expect("write request");
+        }
+        stream
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shutdown write");
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).expect("read response");
+        String::from_utf8_lossy(&raw).into_owned()
+    }
 
     #[test]
     fn html_escaping_covers_markup_and_quotes() {
@@ -1806,8 +2034,795 @@ mod tests {
             })),
             "src/lib.rs:12"
         );
+        assert_eq!(
+            finding_location(&json!({"locations": [{"file_path": "plain.rs"}]})),
+            "plain.rs"
+        );
         assert_eq!(count_field(&json!({"files": [1, 2, 3]}), "files"), 3);
         assert_eq!(count_field(&json!({"files": 7}), "files"), 7);
+        assert_eq!(count_field(&json!({"files": {"a": 1}}), "files"), 1);
         assert_eq!(count_field(&json!({}), "files"), 0);
+    }
+
+    #[test]
+    fn route_renders_rich_audit_and_export_pages() {
+        let env = TestEnv::new();
+        let root = env.path().join("repo");
+        let export = env.path().join("export");
+        let audit = env.path().join("audit");
+        fs::create_dir_all(&root).expect("root");
+        write_rich_export(&export);
+        write_rich_audit(&audit);
+        let state = state_for(&root, Some(&export), Some(&audit));
+
+        let overview = get(&state, "");
+        assert_eq!(overview.status, 200);
+        let text = body_text(&overview);
+        assert!(text.contains("demo-repo"));
+        assert!(text.contains("abcdef123456"));
+        assert!(text.contains("python"));
+        assert!(text.contains("Partial analysis"));
+        assert!(text.contains("Only Rust was fully analyzed"));
+        assert!(text.contains("2 / 1"));
+        assert!(text.contains("aria-current=\"page\""));
+        assert!(!text.contains("<script"));
+
+        let findings = get(&state, "findings");
+        assert_eq!(findings.status, 200);
+        let text = body_text(&findings);
+        assert!(text.contains("Invented &lt;finding&gt;"));
+        assert!(text.contains("PQC-INV-001"));
+        assert!(text.contains("src/lib.rs:42"));
+        assert!(text.contains("..."));
+        assert!(text.contains("Files checked:"));
+        assert!(text.contains("Not checked:"));
+        assert!(text.contains("Rust unsafe review"));
+        assert!(text.contains("Rules run:"));
+        assert!(text.contains("sev-high"));
+        assert!(text.contains("unknown"));
+        assert!(text.contains("—"));
+
+        let cryptosec = get(&state, "cryptosec");
+        assert_eq!(cryptosec.status, 200);
+        let text = body_text(&cryptosec);
+        assert!(text.contains("audit-001"));
+        assert!(text.contains("Open full HTML report"));
+        assert!(text.contains("anchor"));
+        assert!(text.contains("soroban"));
+        assert!(text.contains("static candidates only"));
+        assert!(text.contains("runtime behavior"));
+        assert!(text.contains("slither"));
+        assert!(text.contains("RSA-2048"));
+        assert!(text.contains("ML-KEM-768"));
+        assert!(text.contains("cryptographic inventory"));
+        assert!(text.contains("SHA-1"));
+        assert!(text.contains("2 algorithm component(s), 1 library component(s)"));
+        assert!(text.contains("CS-001"));
+        assert!(text.contains("Reentrancy"));
+
+        let report = get(&state, "cryptosec/report");
+        assert_eq!(report.status, 200);
+        assert_eq!(report.content_security_policy, REPORT_CSP);
+        assert!(body_text(&report).contains("audit report"));
+
+        let ai = get(&state, "ai");
+        assert_eq!(ai.status, 200);
+        let text = body_text(&ai);
+        assert!(text.contains("AI status"));
+        assert!(text.contains("deepseek-v4.1-flash"));
+        assert!(text.contains("Egress policy"));
+        assert!(text.contains("opencodego"));
+
+        let settings = get(&state, "settings");
+        assert_eq!(settings.status, 200);
+        let text = body_text(&settings);
+        assert!(text.contains("OPENCODE_API_KEY"));
+        assert!(text.contains("Enter API key"));
+        assert!(text.contains("not configured"));
+        assert!(text.contains("Credentials file:"));
+        assert!(text.contains("Bound address"));
+
+        let saved = get(&state, "settings?saved=1");
+        assert!(body_text(&saved).contains("API key saved locally"));
+        let cleared = get(&state, "settings?cleared=1");
+        assert!(body_text(&cleared).contains("Saved API key cleared"));
+        let plain = get(&state, "settings?other=1");
+        assert!(!body_text(&plain).contains("API key saved locally"));
+        let missing = get(&state, "no-such-page");
+        assert_eq!(missing.status, 404);
+    }
+
+    #[test]
+    fn route_handles_tokens_methods_and_empty_states() {
+        let env = TestEnv::new();
+        let root = env.path().join("repo");
+        fs::create_dir_all(&root).expect("root");
+        let state = state_for(&root, None, None);
+
+        let wrong_token = route(
+            &state,
+            &HttpRequest {
+                method: "GET".to_string(),
+                target: "/ui/wrong/".to_string(),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(wrong_token.status, 404);
+        let outside = route(
+            &state,
+            &HttpRequest {
+                method: "GET".to_string(),
+                target: "/other".to_string(),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(outside.status, 404);
+
+        let bare_get = route(
+            &state,
+            &HttpRequest {
+                method: "GET".to_string(),
+                target: format!("/ui/{TOKEN}"),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(bare_get.status, 302);
+        let expected_location = format!("/ui/{TOKEN}/");
+        assert_eq!(
+            extra_header(&bare_get, "Location"),
+            Some(expected_location.as_str())
+        );
+        let bare_post = route(
+            &state,
+            &HttpRequest {
+                method: "POST".to_string(),
+                target: format!("/ui/{TOKEN}"),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(bare_post.status, 404);
+
+        let post_readonly = route(
+            &state,
+            &HttpRequest {
+                method: "POST".to_string(),
+                target: prefixed("findings"),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(post_readonly.status, 405);
+        assert_eq!(extra_header(&post_readonly, "Allow"), Some("GET"));
+
+        let get_settings_keys = get(&state, "settings/keys");
+        assert_eq!(get_settings_keys.status, 404);
+        let put_settings_keys = route(
+            &state,
+            &HttpRequest {
+                method: "PUT".to_string(),
+                target: prefixed("settings/keys"),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(put_settings_keys.status, 405);
+        assert_eq!(extra_header(&put_settings_keys, "Allow"), Some("POST"));
+
+        let put_root = route(
+            &state,
+            &HttpRequest {
+                method: "PUT".to_string(),
+                target: prefixed(""),
+                headers: BTreeMap::new(),
+                body: Vec::new(),
+            },
+        );
+        assert_eq!(put_root.status, 405);
+        assert_eq!(extra_header(&put_root, "Allow"), Some("GET"));
+
+        let overview = body_text(&get(&state, ""));
+        assert!(overview.contains("No PCARA export found"));
+        let findings = body_text(&get(&state, "findings"));
+        assert!(findings.contains("No check export found"));
+        let cryptosec = body_text(&get(&state, "cryptosec"));
+        assert!(cryptosec.contains("No CryptoSec audit configured"));
+        let report = get(&state, "cryptosec/report");
+        assert_eq!(report.status, 404);
+        assert!(body_text(&report).contains("No CryptoSec audit directory is loaded"));
+
+        let empty_export = env.path().join("empty-export");
+        fs::create_dir_all(&empty_export).expect("empty export");
+        let empty_audit = env.path().join("empty-audit");
+        fs::create_dir_all(&empty_audit).expect("empty audit");
+        let state = state_for(&root, Some(&empty_export), Some(&empty_audit));
+        let overview = body_text(&get(&state, ""));
+        assert!(overview.contains("Configured export"));
+        assert!(overview.contains("does not contain snapshot.json"));
+        assert!(overview.contains("Open CryptoSec view"));
+        let cryptosec = body_text(&get(&state, "cryptosec"));
+        assert!(cryptosec.contains("No CryptoSec audit manifest found"));
+        let report = get(&state, "cryptosec/report");
+        assert_eq!(report.status, 404);
+        assert!(body_text(&report).contains("report.html is not available"));
+    }
+
+    #[test]
+    fn route_reports_malformed_artifacts_and_handles_minimal_data() {
+        let env = TestEnv::new();
+        let root = env.path().join("repo");
+        fs::create_dir_all(&root).expect("root");
+
+        let export = env.path().join("bad-export");
+        fs::create_dir_all(&export).expect("export");
+        fs::write(export.join("snapshot.json"), "{broken").expect("write");
+        fs::write(export.join("graph.json"), "{}").expect("write");
+        fs::create_dir(export.join("check.json")).expect("check dir");
+        write_json(&export.join("findings.json"), &json!({"not": "an array"}));
+        let audit = env.path().join("bad-audit");
+        fs::create_dir_all(&audit).expect("audit");
+        fs::write(audit.join("audit.json"), "{broken").expect("write");
+        write_json(&audit.join("findings.json"), &json!({"not": "array"}));
+        fs::write(audit.join("cbom.json"), "[]").expect("write");
+        fs::create_dir(audit.join("report.html")).expect("report dir");
+
+        let state = state_for(&root, Some(&export), Some(&audit));
+        let overview = body_text(&get(&state, ""));
+        assert!(overview.contains("Some files could not be read"));
+        assert!(overview.contains("invalid JSON"));
+        assert!(overview.contains("is not a regular file"));
+        assert!(overview.contains("No PCARA export found"));
+        let findings = body_text(&get(&state, "findings"));
+        assert!(findings.contains("expected a JSON array of findings"));
+        assert!(findings.contains("No check export found"));
+        let cryptosec = body_text(&get(&state, "cryptosec"));
+        assert!(cryptosec.contains("No CryptoSec audit manifest found"));
+        assert!(cryptosec.contains("invalid JSON"));
+        assert_eq!(get(&state, "cryptosec/report").status, 404);
+
+        let mixed_export = env.path().join("mixed-export");
+        fs::create_dir_all(&mixed_export).expect("mixed export");
+        write_json(
+            &mixed_export.join("snapshot.json"),
+            &json!({
+                "snapshot_id": "snap-mixed",
+                "repository": {"root_name": "mixed-repo", "vcs": "git"},
+                "languages": [],
+                "files": [],
+                "diagnostics": []
+            }),
+        );
+        fs::write(mixed_export.join("graph.json"), "{broken").expect("write");
+        let state = state_for(&root, Some(&mixed_export), None);
+        let overview = body_text(&get(&state, ""));
+        assert!(overview.contains("Load status"));
+        assert!(overview.contains("some files could not be read"));
+        assert!(overview.contains("snap-mixed"));
+        assert!(overview.contains("mixed-repo"));
+
+        let minimal_export = env.path().join("minimal-export");
+        fs::create_dir_all(&minimal_export).expect("minimal export");
+        write_json(
+            &minimal_export.join("snapshot.json"),
+            &json!({"snapshot_id": "snap-min"}),
+        );
+        write_json(
+            &minimal_export.join("check.json"),
+            &json!({"summary": {"findings": 7}}),
+        );
+        let minimal_audit = env.path().join("minimal-audit");
+        fs::create_dir_all(&minimal_audit).expect("minimal audit");
+        write_json(
+            &minimal_audit.join("audit.json"),
+            &json!({"audit_id": "audit-min"}),
+        );
+        let state = state_for(&root, Some(&minimal_export), Some(&minimal_audit));
+        let overview = body_text(&get(&state, ""));
+        assert!(overview.contains("snap-min"));
+        assert!(overview.contains(">7<"));
+        assert!(overview.contains("<span class=\"muted\">none</span>"));
+        let findings = body_text(&get(&state, "findings"));
+        assert!(findings.contains("findings.json is missing from this export"));
+        assert!(findings.contains("<span class=\"muted\">none</span>"));
+        let cryptosec = body_text(&get(&state, "cryptosec"));
+        assert!(cryptosec.contains("findings.json is not available in this audit directory"));
+        assert!(cryptosec.contains("cbom.json is not available in this audit directory"));
+        assert!(!cryptosec.contains("Open full HTML report"));
+        assert!(!cryptosec.contains("<dt>Project</dt>"));
+        assert_eq!(get(&state, "cryptosec/report").status, 404);
+    }
+
+    #[test]
+    fn tables_truncate_long_lists_and_handle_cbom_edge_cases() {
+        let findings: Vec<Value> = (0..=MAX_FINDING_ROWS)
+            .map(|index| {
+                json!({
+                    "severity": "low",
+                    "rule_id": format!("R-{index}"),
+                    "title": "Finding",
+                    "status": "open"
+                })
+            })
+            .collect();
+        let html = findings_table(&findings);
+        assert!(html.contains("Showing the first 500 of 501 findings."));
+        assert!(html.contains("R-0"));
+        assert!(html.contains("R-499"));
+        assert!(!html.contains("R-500"));
+        assert!(findings_table(&[]).contains("No findings in this export"));
+
+        let no_cbom = cbom_section(&json!({}));
+        assert!(no_cbom.contains("No CycloneDX components found."));
+        let no_algorithms =
+            cbom_section(&json!({"components": [{"type": "library", "name": "openssl"}]}));
+        assert!(no_algorithms.contains("No cryptographic algorithm components"));
+        assert!(no_algorithms.contains("0 algorithm component(s), 1 library component(s)"));
+    }
+
+    #[test]
+    fn settings_post_validates_requests_and_persists_keys() {
+        let env = TestEnv::new();
+        let root = env.path().join("repo");
+        fs::create_dir_all(&root).expect("root");
+        let state = state_for(&root, None, None);
+        let origin = format!("http://{}", state.addr);
+        let form = "application/x-www-form-urlencoded";
+
+        let evil = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", "http://evil.example")],
+            "action=save&key_name=OPENCODE_API_KEY&key_value=oc_key_123",
+        );
+        assert_eq!(evil.status, 403);
+
+        let null_without_fetch = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", "null")],
+            "action=save&key_name=OPENCODE_API_KEY&key_value=oc_key_123",
+        );
+        assert_eq!(null_without_fetch.status, 403);
+
+        let wrong_type = post_settings(
+            &state,
+            &[("Content-Type", "text/plain"), ("Origin", origin.as_str())],
+            "action=save&key_name=OPENCODE_API_KEY&key_value=oc_key_123",
+        );
+        assert_eq!(wrong_type.status, 415);
+
+        let unknown_action = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=delete&key_name=OPENCODE_API_KEY",
+        );
+        assert_eq!(unknown_action.status, 400);
+        assert!(body_text(&unknown_action).contains("Unknown settings action"));
+
+        let placeholder = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=save&key_name=OPENCODE_API_KEY&key_value=your_key_here",
+        );
+        assert_eq!(placeholder.status, 400);
+        assert!(body_text(&placeholder).contains("Could not save API key"));
+
+        let saved = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=save&key_name=OPENCODE_API_KEY&key_value=oc%5Fkey%2D123",
+        );
+        assert_eq!(saved.status, 303);
+        let expected_saved = format!("/ui/{TOKEN}/settings?saved=1");
+        assert_eq!(
+            extra_header(&saved, "Location"),
+            Some(expected_saved.as_str())
+        );
+        assert!(!body_text(&saved).contains("oc_key-123"));
+
+        let saved_second = post_settings(
+            &state,
+            &[
+                (
+                    "Content-Type",
+                    "application/x-www-form-urlencoded; charset=UTF-8",
+                ),
+                ("Origin", "null"),
+                ("Sec-Fetch-Site", "same-origin"),
+            ],
+            "action=save&key_name=OPENAI_API_KEY&key_value=sk-openai-123",
+        );
+        assert_eq!(saved_second.status, 303);
+
+        let settings = body_text(&get(&state, "settings"));
+        assert!(settings.contains("configured · saved locally"));
+        assert!(settings.contains("Saved locally and used by new pcara commands."));
+        assert!(settings.contains("Replace saved key"));
+        assert!(settings.contains("Clear saved"));
+        assert!(!settings.contains("oc_key-123"));
+        assert!(!settings.contains("sk-openai-123"));
+
+        std::env::set_var("OPENCODE_API_KEY", "oc_env_123");
+        let settings_env = body_text(&get(&state, "settings"));
+        assert!(settings_env.contains("configured · environment"));
+        assert!(settings_env
+            .contains("Environment variable is set and takes precedence over the saved key."));
+        assert!(!settings_env.contains("oc_env_123"));
+
+        let cleared_via_post = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=clear&key_name=OPENCODE_API_KEY",
+        );
+        assert_eq!(cleared_via_post.status, 303);
+        let expected_cleared = format!("/ui/{TOKEN}/settings?cleared=1");
+        assert_eq!(
+            extra_header(&cleared_via_post, "Location"),
+            Some(expected_cleared.as_str())
+        );
+        let settings_env_only = body_text(&get(&state, "settings"));
+        assert!(settings_env_only.contains(
+            "Set by the environment; a saved key would not override it while the environment variable is set."
+        ));
+        std::env::remove_var("OPENCODE_API_KEY");
+
+        let clear_second = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=clear&key_name=OPENAI_API_KEY",
+        );
+        assert_eq!(clear_second.status, 303);
+        let settings_cleared = body_text(&get(&state, "settings"));
+        assert!(!settings_cleared.contains("Clear saved"));
+        assert!(!settings_cleared.contains("configured ·"));
+
+        let clear_unknown = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=clear&key_name=NOT_A_KEY",
+        );
+        assert_eq!(clear_unknown.status, 400);
+        assert!(body_text(&clear_unknown).contains("Could not clear API key"));
+
+        let save_unknown = post_settings(
+            &state,
+            &[("Content-Type", form), ("Origin", origin.as_str())],
+            "action=save&key_name=NOT_A_KEY&key_value=abc",
+        );
+        assert_eq!(save_unknown.status, 400);
+        assert!(body_text(&save_unknown).contains("unknown API key setting"));
+
+        fs::write(env.path().join("credentials.json"), "{broken").expect("write");
+        let broken = body_text(&get(&state, "settings"));
+        assert!(broken.contains("Some files could not be read"));
+        assert!(broken.contains("is not valid JSON"));
+    }
+
+    #[test]
+    fn form_parsing_and_formatting_helpers_cover_edge_cases() {
+        let parsed = parse_form_body("a=1&&b=two+words&c=%2B%2f%zz%&bare&empty=");
+        assert_eq!(parsed.get("a").map(String::as_str), Some("1"));
+        assert_eq!(parsed.get("b").map(String::as_str), Some("two words"));
+        assert_eq!(parsed.get("c").map(String::as_str), Some("+/%zz%"));
+        assert_eq!(parsed.get("bare").map(String::as_str), Some(""));
+        assert_eq!(parsed.get("empty").map(String::as_str), Some(""));
+        assert_eq!(percent_decode_form("abc%"), "abc%");
+        assert_eq!(percent_decode_form("%FF"), "\u{FFFD}");
+        assert_eq!(hex_digit(b'a'), Some(10));
+        assert_eq!(hex_digit(b'F'), Some(15));
+        assert_eq!(hex_digit(b'g'), None);
+
+        assert_eq!(display_path(Path::new(r"\\?\C:\repo")), r"C:\repo");
+        assert_eq!(
+            display_path(Path::new(r"\\?\UNC\server\share\repo")),
+            r"\\server\share\repo"
+        );
+        assert_eq!(display_path(Path::new("plain/path")), "plain/path");
+        assert_eq!(truncate_text("short", 10), "short");
+        assert_eq!(truncate_text("abcdef", 3), "abc...");
+        assert_eq!(truncate_text("héllo", 2), "hé...");
+        assert_eq!(display_value(&json!("text")), "text");
+        assert_eq!(display_value(&Value::Null), "");
+        assert_eq!(display_value(&json!(7)), "7");
+        assert_eq!(display_value(&json!({"a": 1})), r#"{"a":1}"#);
+
+        assert_eq!(
+            string_list(Some(&json!([
+                "a",
+                1,
+                {"language_id": "rust"},
+                {"name": "Go"},
+                {"other": true}
+            ]))),
+            vec!["a".to_string(), "rust".to_string(), "Go".to_string()]
+        );
+        let keys = string_list(Some(&json!({"k2": 2, "k1": 1})));
+        assert_eq!(keys.len(), 2);
+        assert!(keys.contains(&"k1".to_string()));
+        assert!(keys.contains(&"k2".to_string()));
+        assert!(string_list(None).is_empty());
+        assert!(string_list(Some(&json!("not a list"))).is_empty());
+        for (severity, class) in [
+            ("Critical", "sev-critical"),
+            ("high", "sev-high"),
+            (" medium ", "sev-medium"),
+            ("LOW", "sev-low"),
+            ("informational", "sev-informational"),
+            ("Info", "sev-info"),
+            ("other", "sev-unknown"),
+        ] {
+            assert_eq!(severity_class(severity), class);
+        }
+        let component = json!({
+            "properties": [
+                {"name": "pcara:exposure", "value": "high"},
+                {"name": "pcara:replacement", "value": null}
+            ]
+        });
+        assert_eq!(property_value(&component, "pcara:exposure"), "high");
+        assert_eq!(property_value(&component, "pcara:replacement"), "");
+        assert_eq!(property_value(&component, "missing"), "");
+        assert_eq!(property_value(&json!({}), "missing"), "");
+
+        assert!(inline_list(&[]).contains("none"));
+        assert!(bullet_list(&[]).contains("none"));
+        assert!(inline_list(&["<x>".to_string()]).contains("&lt;x&gt;"));
+        assert!(bullet_list(&["<y>".to_string()]).contains("&lt;y&gt;"));
+        assert!(error_card(&["bad <file>".to_string()]).contains("bad &lt;file&gt;"));
+        let metrics_html = metrics(&[
+            ("Label", "1".to_string(), "hint"),
+            ("Zero", "0".to_string(), ""),
+        ]);
+        assert!(metrics_html.contains("<div class=\"hint\">hint</div>"));
+        assert!(!metrics_html.contains("<div class=\"hint\"></div>"));
+        let empty = empty_state("<Title>", "<b>body</b>");
+        assert!(empty.contains("&lt;Title&gt;"));
+        assert!(empty.contains("<b>body</b>"));
+        let page = page_head("<H1>", "<sub>");
+        assert!(page.contains("&lt;H1&gt;"));
+        assert!(page.contains("&lt;sub&gt;"));
+        assert_eq!(reason_phrase(200), "OK");
+        assert_eq!(reason_phrase(302), "Found");
+        assert_eq!(reason_phrase(303), "See Other");
+        assert_eq!(reason_phrase(400), "Bad Request");
+        assert_eq!(reason_phrase(403), "Forbidden");
+        assert_eq!(reason_phrase(404), "Not Found");
+        assert_eq!(reason_phrase(405), "Method Not Allowed");
+        assert_eq!(reason_phrase(415), "Unsupported Media Type");
+        assert_eq!(reason_phrase(431), "Request Header Fields Too Large");
+        assert_eq!(reason_phrase(500), "Internal Server Error");
+        assert_eq!(reason_phrase(599), "Error");
+    }
+
+    #[test]
+    fn directory_resolution_validates_paths() {
+        let temp = tempfile::tempdir().expect("temp");
+        let dir = temp.path().join("repo");
+        fs::create_dir_all(&dir).expect("dir");
+        let file = temp.path().join("file.txt");
+        fs::write(&file, "x").expect("file");
+
+        let resolved = canonical_dir(&dir, "repository").expect("canonical dir");
+        assert!(resolved.is_dir());
+        let missing_error = canonical_dir(&temp.path().join("missing"), "repository")
+            .expect_err("missing")
+            .to_string();
+        assert!(
+            missing_error.contains("cannot resolve repository directory"),
+            "{missing_error}"
+        );
+        let file_error = canonical_dir(&file, "repository")
+            .expect_err("file")
+            .to_string();
+        assert!(
+            file_error.contains("is not a repository directory"),
+            "{file_error}"
+        );
+
+        let default_existing = resolve_optional_dir(None, dir.clone(), "export").expect("existing");
+        assert!(default_existing.is_some());
+        let default_missing =
+            resolve_optional_dir(None, temp.path().join("absent"), "export").expect("absent");
+        assert!(default_missing.is_none());
+        let explicit =
+            resolve_optional_dir(Some(dir.clone()), temp.path().join("absent"), "export")
+                .expect("explicit");
+        assert!(explicit.is_some());
+        let explicit_missing =
+            resolve_optional_dir(Some(temp.path().join("absent")), dir.clone(), "export")
+                .expect_err("explicit missing");
+        assert!(explicit_missing
+            .to_string()
+            .contains("cannot resolve export directory"));
+        let explicit_file = resolve_optional_dir(Some(file), dir, "audit").expect_err("file");
+        assert!(explicit_file.to_string().contains("not a audit directory"));
+    }
+
+    #[test]
+    fn run_reports_invalid_paths_before_serving() {
+        let temp = tempfile::tempdir().expect("temp");
+        let missing = temp.path().join("missing");
+        let error = run(UiArgs {
+            root: missing,
+            export: None,
+            audit: None,
+            port: 0,
+            json: true,
+        })
+        .expect_err("missing root");
+        assert!(error
+            .to_string()
+            .contains("cannot resolve repository directory"));
+        let file = temp.path().join("file.txt");
+        fs::write(&file, "x").expect("file");
+        let error = run(UiArgs {
+            root: file,
+            export: None,
+            audit: None,
+            port: 0,
+            json: false,
+        })
+        .expect_err("file root");
+        assert!(error.to_string().contains("is not a repository directory"));
+    }
+
+    #[test]
+    fn server_handles_connections_and_shuts_down() {
+        let env = TestEnv::new();
+        let root = env.path().join("repo");
+        fs::create_dir_all(&root).expect("root");
+        let occupied = TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))
+            .expect("occupied listener");
+        let occupied_port = occupied.local_addr().expect("occupied addr").port();
+        let bind_error = UiServer::bind(root.clone(), None, None, occupied_port)
+            .expect_err("port already in use");
+        assert!(bind_error.to_string().contains("could not bind ui server"));
+        drop(occupied);
+        let server = UiServer::bind(root.clone(), None, None, 0).expect("bind");
+        let addr = server.local_addr();
+        assert!(addr.ip().is_loopback());
+        assert_ne!(addr.port(), 0);
+        let url = server.url();
+        let prefix = format!("http://{addr}/ui/");
+        assert!(url.starts_with(&prefix));
+        assert!(url.ends_with('/'));
+        let token = url[prefix.len()..url.len() - 1].to_string();
+        assert_eq!(token.len(), 64);
+        assert!(token.chars().all(|ch| ch.is_ascii_hexdigit()));
+        let debug = format!("{server:?}");
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains(&token));
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let thread_shutdown = Arc::clone(&shutdown);
+        let handle = thread::spawn(move || server.serve_with_shutdown(thread_shutdown));
+
+        let root_path = format!("/ui/{token}/");
+        let ok = raw_exchange(
+            addr,
+            format!("GET {root_path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        );
+        assert!(ok.starts_with("HTTP/1.1 200 OK\r\n"), "{ok}");
+        assert!(ok.contains("Content-Security-Policy: default-src 'none'"));
+        assert!(ok.contains("Cross-Origin-Resource-Policy: same-origin"));
+        assert!(ok.contains("Cache-Control: no-store"));
+
+        let redirect = raw_exchange(
+            addr,
+            format!("GET /ui/{token} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        );
+        assert!(redirect.starts_with("HTTP/1.1 302 Found\r\n"), "{redirect}");
+        assert!(redirect.contains(&format!("Location: {root_path}\r\n")));
+
+        let bad = raw_exchange(addr, b"NOT-HTTP\r\n\r\n");
+        assert!(bad.starts_with("HTTP/1.1 400 Bad Request\r\n"), "{bad}");
+
+        let malformed_length = format!(
+            "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Length: nope\r\n\r\n"
+        );
+        let malformed = raw_exchange(addr, malformed_length.as_bytes());
+        assert!(
+            malformed.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{malformed}"
+        );
+
+        let too_large_body = format!(
+            "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n\r\n",
+            MAX_REQUEST_BODY_BYTES + 1
+        );
+        let too_large = raw_exchange(addr, too_large_body.as_bytes());
+        assert!(
+            too_large.starts_with("HTTP/1.1 431 Request Header Fields Too Large\r\n"),
+            "{too_large}"
+        );
+
+        let huge_header = format!(
+            "GET {root_path} HTTP/1.1\r\nX-Pad: {}\r\n\r\n",
+            "a".repeat(MAX_REQUEST_HEAD_BYTES + 256)
+        );
+        let huge = raw_exchange(addr, huge_header.as_bytes());
+        assert!(
+            huge.starts_with("HTTP/1.1 431 Request Header Fields Too Large\r\n"),
+            "{huge}"
+        );
+
+        let short_body = format!(
+            "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 5\r\n\r\nab"
+        );
+        let truncated = raw_exchange(addr, short_body.as_bytes());
+        assert!(
+            truncated.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{truncated}"
+        );
+
+        let empty_head = raw_exchange(addr, b"\r\n\r\n");
+        assert!(
+            empty_head.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{empty_head}"
+        );
+        let incomplete_line = raw_exchange(addr, b"GET\r\n\r\n");
+        assert!(
+            incomplete_line.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{incomplete_line}"
+        );
+        let empty_connection = raw_exchange(addr, b"");
+        assert!(empty_connection.is_empty(), "{empty_connection}");
+
+        let save_body = "action=save&key_name=OPENCODE_API_KEY&key_value=oc_server_key";
+        let save_request = format!(
+            "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/x-www-form-urlencoded\r\nOrigin: http://{addr}\r\nContent-Length: {}\r\n\r\n{save_body}",
+            save_body.len()
+        );
+        let saved = raw_exchange(addr, save_request.as_bytes());
+        assert!(saved.starts_with("HTTP/1.1 303 See Other\r\n"), "{saved}");
+        assert!(saved.contains(&format!("Location: {root_path}settings?saved=1\r\n")));
+        assert!(!saved.contains("oc_server_key"));
+
+        let forbidden = raw_exchange(
+            addr,
+            format!(
+                "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/x-www-form-urlencoded\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        assert!(
+            forbidden.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+            "{forbidden}"
+        );
+        let unsupported = raw_exchange(
+            addr,
+            format!(
+                "POST {root_path}settings/keys HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        assert!(
+            unsupported.starts_with("HTTP/1.1 415 Unsupported Media Type\r\n"),
+            "{unsupported}"
+        );
+        let not_allowed = raw_exchange(
+            addr,
+            format!("DELETE {root_path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        );
+        assert!(
+            not_allowed.starts_with("HTTP/1.1 405 Method Not Allowed\r\n"),
+            "{not_allowed}"
+        );
+        let missing = raw_exchange(
+            addr,
+            format!("GET {root_path}missing HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        );
+        assert!(
+            missing.starts_with("HTTP/1.1 404 Not Found\r\n"),
+            "{missing}"
+        );
+
+        shutdown.store(true, Ordering::SeqCst);
+        handle.join().expect("server thread").expect("serve result");
     }
 }
