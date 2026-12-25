@@ -251,7 +251,7 @@ include/verify it. No source or chain data is fetched by the schema.
 |---|---|---|---|
 | EVM L2s | Already `ecosystem: evm` / Solidity | None | Covered already |
 | Solana / Anchor (Rust) | Existing Rust adapter; passive `Anchor.toml` / `anchor-*` / `solana-*` detection and fixture | Additive framework labels; no new grammar | **Chosen and implemented first increment** |
-| CosmWasm / Substrate ink! (Rust) | Existing Rust adapter; framework detection | Additive framework labels | Second candidate |
+| CosmWasm / Substrate ink! (Rust) | Existing Rust adapter; framework detection | Additive framework labels | **Implemented second increment** |
 | Move / Sui / Aptos | None pinned (ADR-0011 notes no crates.io grammar) | New parser, capability tiers, audit schema fields | Deferred |
 | Vyper / Cairo | None pinned | New parser/toolchain | Deferred |
 
@@ -261,9 +261,19 @@ records additive `anchor` and/or `solana` framework labels while keeping
 `ecosystem: rust`, schema `1.1.0`, and no execution. `fixtures/cryptosec-solana-basic/`
 contains the synthetic Anchor-style program and
 `crates/pcara-cryptosec/tests/phase8_solana.rs` asserts classification, schema
-validity, report rendering and no findings. Changing EVM/Rust audit contracts
-incompatibly remains out of scope; no new parser/toolchain or chain execution
-is added.
+validity, report rendering and no findings.
+
+**Implemented CosmWasm / ink! increment (2026-12-24):** the same Rust
+classifier now adds `cosmwasm` when `cosmwasm-std`/`cosmwasm-*`/`cw-*`/`cw_*`/`cw2`
+dependencies are present and `ink` when `ink`/`ink-*`/`ink_*` dependencies are
+present, keeping `ecosystem: rust`, schema `1.1.0`, `cargo` framework and no
+execution. `fixtures/cryptosec-cosmwasm-basic/` and `fixtures/cryptosec-ink-basic/`
+are synthetic workspaces; `crates/pcara-cryptosec/tests/phase8_cosmwasm_ink.rs`
+asserts classification, schema validity, `StaticAnalysisNotRun` status,
+configuration files and report rendering. Changing EVM/Rust audit contracts
+incompatibly remains out of scope; no new parser/toolchain, chain RPC or
+repository execution is added. Move/Sui/Aptos and Vyper/Cairo remain deferred
+because they require a new parser/schema.
 
 ## Decision status and remaining prerequisites
 
@@ -285,10 +295,10 @@ is added.
   worker; a specific new fuzzing profile requires its pinned image digest,
   SBOM, license review and gVisor conformance run before use. Fork/RPC
   simulation and exploit reproduction remain rejected for the local sandbox.
-- Phase 8's first increment is implemented: Solana/Anchor (Rust) detection
-  and fixture keep `ecosystem: rust` with additive framework labels; further
-  ecosystems (CosmWasm/ink!, Move/Sui/Aptos, Vyper/Cairo) need a later
-  fixture/ADR and involve no speculative chain work.
+- Phase 8's Rust increments are implemented: Solana/Anchor, CosmWasm and ink!
+  detection and fixtures keep `ecosystem: rust` with additive framework labels;
+  Move/Sui/Aptos and Vyper/Cairo remain deferred because they need a new
+  parser/schema, and no speculative chain work is added.
 - Hosted multi-user review (Phase 9), external PKI/key distribution,
   monetization/licensing packaging, AI-review pricing and the release key
   remain product/owner-excluded from this delegation.

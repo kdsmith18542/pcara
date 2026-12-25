@@ -1,7 +1,7 @@
 # CryptoSec EVM static-audit module (first vertical slice)
 
 **Date:** 2026-12-24  
-**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027; Phase 6 laboratory/sandbox policy ADR-0031 Accepted), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), the optional operator-supplied economic-inputs sidecar (Phase 7), passive Solana/Anchor framework classification (Phase 8 first increment), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
+**Status:** First vertical slice plus threat model, triage, offline reports, signed report bundles, local review server, workflow gate/retest tooling, validated audit sidecars (ADR-0020), offline key revocation lists (ADR-0021), hybrid Ed25519 + ML-DSA-65 bundle signatures (ADR-0023), Rust and mixed Rust/Solidity audits (ADR-0025/ADR-0026), the opt-in Linux gVisor worker (ADR-0027; Phase 6 laboratory/sandbox policy ADR-0031 Accepted), the opt-in AI review layer (ADR-0028, Accepted), post-quantum exposure ranking and CycloneDX 1.7 CBOM (ADR-0029), the optional operator-supplied economic-inputs sidecar (Phase 7), passive Solana/Anchor, CosmWasm and ink! framework classification (Phase 8), and `pcara release sign|verify` tooling for PCARA releases (ADR-0030; no release key is published yet) implemented and verified; optional first-party module around PCARA core
 **Crate:** `crates/pcara-cryptosec`  
 **CLI:** `pcara cryptosec audit <path> [--sarif FILE]... [--slither-json FILE]... [--slither-version VERSION] [--threat-model FILE] [--dependencies FILE] [--economic-inputs FILE] [--test-results FILE] [--worker-result FILE] [--ai-review FILE] [--output DIR] [--force] [--allow-partial] [--json]`
 **Triage CLI:** `pcara cryptosec triage <audit-dir> --decisions FILE [--output DIR] [--force] [--json]`
@@ -14,7 +14,7 @@
 **AI review CLI:** `pcara cryptosec ai-review <audit-dir> --repo DIR --output FILE [--provider PROVIDER] [--model MODEL] [--allow-source-egress PROVIDER] [--max-tokens N] [--max-cost AMOUNT] [--max-areas N] [--force] [--json]` (`--provider` defaults to `opencodego`; for it `--model` defaults to `deepseek-v4.1-flash`; other providers need `--model`)
 **Release CLI:** `pcara release sign SHA256SUMS --tag TAG --signing-key FILE --output FILE [--force] [--json]`; `pcara release verify SHA256SUMS --signature FILE (--public-key FILE | --trusted-keys FILE) [--revoked-keys FILE] [--tag TAG] [--archive FILE ...] [--json]` ([RELEASE-SIGNING.md](RELEASE-SIGNING.md))
 **Contracts:** reuses `finding.schema.json` `1.0.0`; adds published `cryptosec-audit.schema.json` `1.2.0` (EVM audits still write `1.0.0`; Rust audits write `1.1.0`, ADR-0025; EVM audits that also cover Rust write `1.2.0`, ADR-0026), `cryptosec-bundle.schema.json` `1.1.0` (`1.0.0` bundles still verify), `cryptosec-dependencies.schema.json` `1.0.0`, `cryptosec-economic-inputs.schema.json` `1.0.0`, `cryptosec-test-results.schema.json` `1.1.0` (Forge results recorded outside the worker still write `1.0.0`), `cryptosec-worker-profile.schema.json` `1.0.0`, `cryptosec-worker-result.schema.json` `1.0.0`, `cryptosec-ai-review.schema.json` `1.0.0` and `pcara-release-signature.schema.json` `1.0.0`
-**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-solana-basic/`; `fixtures/cryptosec-economic-basic/`; `fixtures/cryptosec-bundle-legacy/`
+**Fixtures:** `fixtures/cryptosec-evm-basic/`; `fixtures/cryptosec-evm-metadata/`; `fixtures/cryptosec-rust-basic/`; `fixtures/cryptosec-mixed-basic/`; `fixtures/cryptosec-solana-basic/`; `fixtures/cryptosec-cosmwasm-basic/`; `fixtures/cryptosec-ink-basic/`; `fixtures/cryptosec-economic-basic/`; `fixtures/cryptosec-bundle-legacy/`
 
 ## 1. Modular boundary
 
@@ -321,11 +321,13 @@ added (next section).
   `rust-toolchain.toml` or `rust-toolchain` (null when none is pinned) and the
   Cargo packages the snapshot reads from `Cargo.toml` files. Passive framework
   detection adds additive `anchor` and/or `solana` labels when `Anchor.toml`
-  or `anchor-*`/`solana-*` dependencies are present (no grammar, execution or
-  schema-version change). `Cargo.toml`, `Cargo.lock`, `rust-toolchain(.toml)`
-  and `Anchor.toml` are listed as configuration and never executed; Cargo
-  features, build scripts, procedural macros and dependency sources are not
-  resolved.
+  or `anchor-*`/`solana-*` dependencies are present, `cosmwasm` when
+  `cosmwasm-std`/`cosmwasm-*`/`cw-*`/`cw_*`/`cw2` dependencies are present,
+  and `ink` when `ink`/`ink-*`/`ink_*` dependencies are present (no grammar,
+  execution or schema-version change). `Cargo.toml`, `Cargo.lock`,
+  `rust-toolchain(.toml)` and `Anchor.toml` are listed as configuration and
+  never executed; Cargo features, build scripts, procedural macros and
+  dependency sources are not resolved.
 - **Scope.** `.rs` files under `tests/`, `benches/`, `examples/` or `fuzz/`,
   or ending in `_test.rs`, are test files; every other `.rs` file is a source
   file. `scope.rust_file_count` and `coverage.rust_files` (total, parsed,
@@ -960,9 +962,10 @@ corpus and budget; no fork RPC/exploit reproduction; existing ADR-0027 worker
 implements the controls). Phase 7's economic/value-flow rules, synthetic
 fixture, `cryptosec-economic-inputs` 1.0.0 schema and optional
 `economic-inputs.json` audit/report/bundle sidecar are implemented. Phase 8's
-first increment (Solana/Anchor Rust passive framework labels plus
-`fixtures/cryptosec-solana-basic/`) is implemented with
-`ecosystem: rust`/schema `1.1.0` unchanged.
+Solana/Anchor Rust passive framework labels (`fixtures/cryptosec-solana-basic/`)
+and the second Rust increment for CosmWasm and ink! (`fixtures/cryptosec-cosmwasm-basic/`,
+`fixtures/cryptosec-ink-basic/`) are implemented with `ecosystem: rust`/schema
+`1.1.0` unchanged.
 
 Remaining work is owner-gated, externally blocked or deferred, not actionable
 local code work: pricing of AI review (ADR-0010), deferred until longer
@@ -976,8 +979,8 @@ trusted-key distribution/PKI service; monetization/licensing packaging
 (ADR-0010 business decisions); and a third-party audit of the `fips204`
 ML-DSA-65 implementation. Phase 4 recorded-file PolyForge integration waits
 only for a current PolyForge schema/sample (the saved v0.2 spec is in
-[POLYFORGE-TECHNICAL-SPEC.md](POLYFORGE-TECHNICAL-SPEC.md)); further Phase 8
-ecosystems and new Phase 6 fuzzing images need later fixture/ADR or
+[POLYFORGE-TECHNICAL-SPEC.md](POLYFORGE-TECHNICAL-SPEC.md)); Move/Sui/Aptos and
+Vyper/Cairo and new Phase 6 fuzzing images need later fixture/ADR or
 SBOM/license/conformance work. The supported local path is passive import of
 recorded analyzer output (`--sarif`/`--slither-json`, `test-results`,
 `--dependencies`, `--economic-inputs`) or, when a project's toolchain must

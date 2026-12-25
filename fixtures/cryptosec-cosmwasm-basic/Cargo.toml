@@ -1,0 +1,13 @@
+[package]
+name = "cosmwasm-vault"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cosmwasm-std = "2.1"
+cosmwasm-schema = "2.1"
+cw-storage-plus = "2.1"
+serde = { version = "1", features = ["derive"] }

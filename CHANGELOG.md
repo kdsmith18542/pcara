@@ -16,7 +16,11 @@ The project follows the schema/versioning rules in `docs/adr/ADR-0006-output-sch
 - Spec command/strict alignment: `build` and `test` aliases invoke the built-in tasks through the same worker/cache path as `run`; all task-taking commands (`plan`, `worker-profile`, `cache`, `run`, `build`, `test`) accept `//PACKAGE:TASK` ids (rejecting mismatched `--package`); `--strict` preflights `Forge.lock` existence/verification, per-ecosystem lockfile presence and static toolchain records before any worker start (exit 3 without fallback). `explain package|task|affected` forms (including `explain affected --since REF --run TASK` and `polyforge.explain-affected.v1`) and `affected --since`/`--run` aliases are supported.
 - Tests: `crates/pcara-polyforge/tests/polyforge.rs` (12 tests, plus 2 crypto unit tests) and `crates/pcara-cli/tests/polyforge.rs` (8); fixtures `fixtures/polyforge-polyglot/`, `fixtures/polyforge-supply-basic/`, `fixtures/polyforge-plugin/`; docs `docs/POLYFORGE.md`.
 
-### Added — Phase 8 Solana/Anchor static classification (2026-12-24)
+### Added - Phase 8 CosmWasm/ink! static classification (2026-12-24)
+- `crates/pcara-cryptosec/src/project.rs` now passively detects CosmWasm (`cosmwasm-std`, `cosmwasm-*`, `cw-*`, `cw_*`, `cw2`) and ink! (`ink`, `ink-*`, `ink_*`) Cargo dependencies, adding additive `cosmwasm`/`ink` labels to `project.frameworks` for Rust projects while keeping `ecosystem: rust` and schema `1.1.0`. No grammar, parser, repository execution, RPC or network access is added.
+- New synthetic fixtures `fixtures/cryptosec-cosmwasm-basic/` and `fixtures/cryptosec-ink-basic/` plus `crates/pcara-cryptosec/tests/phase8_cosmwasm_ink.rs` classification/schema/report/provenance test.
+
+### Added - Phase 8 Solana/Anchor static classification (2026-12-24)
 - `crates/pcara-cryptosec/src/project.rs` now passively detects `Anchor.toml` and `anchor-*`/`solana-*` Cargo dependencies, adding additive `anchor`/`solana` labels to `project.frameworks` for Rust projects while keeping `ecosystem: rust` and the existing schema version (`1.1.0`). No grammar, parser, repository execution or network access is added.
 - New synthetic `fixtures/cryptosec-solana-basic/` Anchor-style fixture and `crates/pcara-cryptosec/tests/phase8_solana.rs` classification/schema/report test.
 

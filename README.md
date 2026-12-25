@@ -45,7 +45,7 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > Phase 6's gVisor-only laboratory/sandbox policy is accepted in
 > [ADR-0031](docs/adr/ADR-0031-cryptosec-laboratory-sandbox-policy.md), Phase 7
 > economic/value-flow rules, schema and audit sidecar are implemented, and
-> Phase 8's Solana/Anchor Rust classification and fixture are implemented.
+> Phase 8's Solana/Anchor, CosmWasm and ink! Rust classification and fixtures are implemented.
 > An optional PolyForge module (`pcara polyforge`, crate `pcara-polyforge`)
 > provides workspace detection, package/task graphs, task planning, affected
 > analysis, context/explain, `Forge.lock`, a CI workflow helper, built-in

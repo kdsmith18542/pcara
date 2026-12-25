@@ -548,7 +548,9 @@ struct RustParts {
 
 /// Static, passive framework detection for Rust projects. `Anchor.toml` or an
 /// Anchor dependency labels a Solana Anchor program; `solana-program` and other
-/// `solana-*` dependencies label Solana without Anchor. No files are executed.
+/// `solana-*` dependencies label Solana without Anchor; CosmWasm (`cosmwasm-*`,
+/// `cw-*`, `cw2`) and ink! (`ink`, `ink-*`, `ink_*`) dependencies add their own
+/// labels. No files are executed.
 fn detect_rust_frameworks(
     canonical_root: &Path,
     config_paths: &[String],
@@ -578,20 +580,33 @@ fn detect_rust_frameworks(
         let Ok(table) = text.parse::<toml::Table>() else {
             continue;
         };
-        let (anchor, solana) = cargo_dependency_frameworks(&table);
-        if anchor {
+        let flags = cargo_dependency_frameworks(&table);
+        if flags.anchor {
             frameworks.insert("anchor".to_string());
         }
-        if anchor || solana {
+        if flags.anchor || flags.solana {
             frameworks.insert("solana".to_string());
+        }
+        if flags.cosmwasm {
+            frameworks.insert("cosmwasm".to_string());
+        }
+        if flags.ink {
+            frameworks.insert("ink".to_string());
         }
     }
     frameworks
 }
 
-fn cargo_dependency_frameworks(table: &toml::Table) -> (bool, bool) {
-    let mut anchor = false;
-    let mut solana = false;
+#[derive(Debug, Clone, Copy, Default)]
+struct RustFrameworkFlags {
+    anchor: bool,
+    solana: bool,
+    cosmwasm: bool,
+    ink: bool,
+}
+
+fn cargo_dependency_frameworks(table: &toml::Table) -> RustFrameworkFlags {
+    let mut flags = RustFrameworkFlags::default();
     let mut sections: Vec<&toml::Table> = Vec::new();
     for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
         if let Some(section) = table.get(key).and_then(TomlValue::as_table) {
@@ -609,14 +624,25 @@ fn cargo_dependency_frameworks(table: &toml::Table) -> (bool, bool) {
     for section in sections {
         for name in section.keys() {
             if name == "anchor-lang" || name.starts_with("anchor-") {
-                anchor = true;
+                flags.anchor = true;
             }
             if name == "solana-program" || name.starts_with("solana-") {
-                solana = true;
+                flags.solana = true;
+            }
+            if name == "cosmwasm-std"
+                || name == "cw2"
+                || name.starts_with("cosmwasm-")
+                || name.starts_with("cw-")
+                || name.starts_with("cw_")
+            {
+                flags.cosmwasm = true;
+            }
+            if name == "ink" || name.starts_with("ink-") || name.starts_with("ink_") {
+                flags.ink = true;
             }
         }
     }
-    (anchor, solana)
+    flags
 }
 
 impl RustParts {
