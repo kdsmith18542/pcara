@@ -1531,14 +1531,54 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         }
     }
     let remote_summary = workspace.config.cache.remote.as_ref().map(|remote| {
-        json!({
+        let backend = remote
+            .backend
+            .clone()
+            .unwrap_or_else(|| "http".to_string())
+            .to_ascii_lowercase();
+        let mut summary = json!({
             "configured": remote_cache_configured(&workspace),
+            "backend": backend,
             "url": remote.url,
-            "token_env": remote.token_env.clone().unwrap_or_else(|| "POLYFORGE_CACHE_TOKEN".to_string()),
             "pull": remote_cache_pull_enabled(&workspace),
             "push": remote_cache_push_enabled(&workspace),
             "timeout_seconds": remote.timeout_seconds.unwrap_or(15),
-        })
+        });
+        if let Some(object) = summary.as_object_mut() {
+            if backend == "s3" {
+                object.insert("bucket".to_string(), json!(remote.bucket));
+                object.insert("region".to_string(), json!(remote.region));
+                object.insert("prefix".to_string(), json!(remote.prefix));
+                object.insert("path_style".to_string(), json!(true));
+                object.insert(
+                    "access_key_env".to_string(),
+                    json!(remote
+                        .access_key_env
+                        .clone()
+                        .unwrap_or_else(|| "AWS_ACCESS_KEY_ID".to_string())),
+                );
+                object.insert(
+                    "secret_key_env".to_string(),
+                    json!(remote
+                        .secret_key_env
+                        .clone()
+                        .unwrap_or_else(|| "AWS_SECRET_ACCESS_KEY".to_string())),
+                );
+                object.insert(
+                    "session_token_env".to_string(),
+                    json!(remote.session_token_env),
+                );
+            } else {
+                object.insert(
+                    "token_env".to_string(),
+                    json!(remote
+                        .token_env
+                        .clone()
+                        .unwrap_or_else(|| "POLYFORGE_CACHE_TOKEN".to_string())),
+                );
+            }
+        }
+        summary
     });
     let summary = json!({
         "schema_version": "polyforge.run.v1",

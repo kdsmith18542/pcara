@@ -8,7 +8,8 @@ analysis, agent/CI context, explanations, lockfile generation and verification,
 a GitHub Actions workflow generator, worker-profile generation, opt-in
 worker-backed task execution, deterministic cache keys, a local output cache
 with hit/miss explanation, an opt-in HTTP remote cache prototype with a
-bearer-token server, built-in security analyzer task presets, normalized
+bearer-token server plus an S3-compatible client backend, built-in security
+analyzer task presets, normalized
 analyzer output, license reports, a CycloneDX 1.7 SBOM, policy checks,
 versioned diagnostics/summary commands and manifest-only plugins.
 
@@ -22,9 +23,11 @@ can skip matching tasks and restore declared worker scratch outputs after
 verification. The optional remote cache is a local/shared HTTP(S) prototype
 (`cache-server` plus `[cache.remote]`) that requires an explicit bearer token
 from an environment variable and re-verifies every remote blob before storing it
-locally; `run` records remote errors without bypassing worker-only execution.
-WASM/dynamic plugin execution, S3/hosted cache backends and other future
-product integrations remain unimplemented. The module has no dependency on
+locally (`backend = "http"`) or signs path-style S3-compatible requests with
+AWS Signature Version 4 (`backend = "s3"`); `run` records remote errors without
+bypassing worker-only execution. WASM/dynamic plugin execution, hosted cache
+services and other future product integrations remain unimplemented. The module
+has no dependency on
 PCARA core internals and does not change `scan`, `check`, `audit` or other
 existing commands.
 
@@ -160,13 +163,28 @@ enabled = true              # default true
 path = ".polyforge/cache"   # relative, workspace-confined; default shown
 mode = "local"              # local cache is always used
 
-# Optional HTTP(S) remote cache prototype. Never put the token itself in config.
+# Optional remote cache. Never put tokens or secret keys in config.
 [cache.remote]
+backend = "http"            # http (default, PolyForge cache-server) or s3
 url = "http://127.0.0.1:8787"   # http:// or https:// base, no credentials/query
-token_env = "POLYFORGE_CACHE_TOKEN"  # env var holding the bearer token
+token_env = "POLYFORGE_CACHE_TOKEN"  # HTTP bearer token env var
 pull = true                 # pull on local miss (default true)
 push = false                # push newly stored/local-hit entries (default false)
 timeout_seconds = 15        # 1..=300
+
+# S3-compatible alternative (path-style addressing, SigV4, env-only credentials):
+# [cache.remote]
+# backend = "s3"
+# url = "https://s3.example.com"   # endpoint base URL; no path/query credentials
+# bucket = "polyforge-cache"
+# region = "us-east-1"
+# prefix = "team/cache"            # optional relative object key prefix
+# path_style = true                # only path-style is supported
+# access_key_env = "AWS_ACCESS_KEY_ID"
+# secret_key_env = "AWS_SECRET_ACCESS_KEY"
+# session_token_env = "AWS_SESSION_TOKEN"  # optional
+# pull = true
+# push = true
 
 [tasks.build]
 description = "Build all packages"
@@ -422,10 +440,23 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   `--max-entries`/`--max-total-bytes` (defaults 256 entries and 512 MiB;
   per-output cap 64 MiB). Redirects are disabled on the client. Request headers
   are capped at 16 KiB, bodies at the configured output cap (or 1 MiB for
-  manifests), and connections have 10 second socket timeouts. This is a
-  local/shared prototype, not a hosted SaaS or S3-compatible backend; it has no
-  TLS termination of its own, so use an HTTPS reverse proxy or a trusted
+  manifests), and connections have 10 second socket timeouts. `cache-server`
+  has no TLS termination of its own, so use an HTTPS reverse proxy or a trusted
   network for anything beyond loopback.
+- **S3-compatible remote backend** (`backend = "s3"`) uses path-style URLs
+  `{url}/{bucket}/{prefix}/v1/cache/tasks/<64-hex-key>/{entry.json,outputs/...}`
+  and signs every GET/PUT with AWS Signature Version 4 (`s3` service, configured
+  `region`, host, `x-amz-content-sha256`, `x-amz-date`, optional
+  `x-amz-security-token`). Access key, secret key and optional session token are
+  read only from the configured environment variables (defaults
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional
+  `AWS_SESSION_TOKEN`); they are never written to config, logs or summaries.
+  The same client-side entry/identity/size/SHA-256 verification and
+  outputs-first upload order apply. This backend does not implement multipart
+  upload, virtual-hosted-style URLs (`path_style = false` is rejected), bucket
+  creation or server-side lifecycle/eviction—use the object store's own
+  retention policy and HTTPS endpoint. It is a client for S3-compatible stores
+  such as AWS S3 or MinIO, not a hosted service.
 - Zeros in plans are not build results; `Forge.lock` records metadata hashes,
   not a hermetic build proof. Cargo features, build scripts, procedural macros,
   package-manager resolution and dynamic dependencies are not evaluated.
@@ -444,15 +475,17 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   npm audit, pip-audit and govulncheck.
 - `fixtures/polyforge-plugin/` is a synthetic manifest-only CMake plugin
   workspace with root and nested detection.
-- `crates/pcara-polyforge/tests/polyforge.rs` (10 tests) covers detection,
-  graph formats, planning, cycle/missing-dependency diagnostics, affected
-  propagation, lockfile round-trip/drift (including policy hash), workspace
-  filters, malformed manifests, error paths, analyzer presets, worker-profile
-  generation, deterministic cache keys, local cache
+- `crates/pcara-polyforge/tests/polyforge.rs` (11 tests) plus 2 crypto unit
+  tests covers detection, graph formats, planning, cycle/missing-dependency
+  diagnostics, affected propagation, lockfile round-trip/drift (including
+  policy hash), workspace filters, malformed manifests, error paths, analyzer
+  presets, worker-profile generation, deterministic cache keys, local cache
   store/restore/corruption/repair, cache explain/stats/clean, invalid cache
   configuration, the HTTP remote cache round trip, bearer auth rejection,
-  tamper rejection and server eviction, license/SBOM/policy/analyzer
-  normalization, manifest-only plugins, diagnostics and summary.
+  tamper rejection and server eviction, the S3-compatible backend round trip
+  with SigV4 header validation/missing-secret rejection/config validation,
+  license/SBOM/policy/analyzer normalization, manifest-only plugins,
+  diagnostics and summary.
 - `crates/pcara-cli/tests/polyforge.rs` (7 tests) exercises all CLI commands,
   exit codes (including drift `3` and policy failure `3`), CycloneDX 1.7 schema
   validation, workflow writing, worker-profile validation, cache key/profile

@@ -133,10 +133,26 @@ pub struct CacheConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct RemoteCacheConfig {
-    /// HTTP(S) base URL of a PolyForge cache server (no credentials in URL).
+    /// Backend: `http` (default PolyForge cache server) or `s3` (S3-compatible).
+    pub backend: Option<String>,
+    /// HTTP(S) base URL/endpoint (no credentials in URL).
     pub url: Option<String>,
-    /// Environment variable containing the bearer token (never the token itself).
+    /// Environment variable containing the bearer token (HTTP backend; never the token itself).
     pub token_env: Option<String>,
+    /// S3-compatible bucket name.
+    pub bucket: Option<String>,
+    /// S3 signing region.
+    pub region: Option<String>,
+    /// Object key prefix for S3 objects (optional, relative, no leading/trailing slash).
+    pub prefix: Option<String>,
+    /// S3 path-style addressing (only `true`/default is supported for compatibility).
+    pub path_style: Option<bool>,
+    /// Environment variable containing the S3 access key ID.
+    pub access_key_env: Option<String>,
+    /// Environment variable containing the S3 secret access key.
+    pub secret_key_env: Option<String>,
+    /// Environment variable containing an optional S3 session token.
+    pub session_token_env: Option<String>,
     /// Pull remote entries on local miss (default true when a URL is configured).
     pub pull: Option<bool>,
     /// Push newly stored local entries (default false).
@@ -3016,28 +3032,131 @@ fn validate_cache_config(cache: &CacheConfig) -> Result<(), PolyForgeError> {
             )
         })?;
         normalize_remote_url(url).map_err(PolyForgeError::InvalidConfig)?;
-        let token_env = remote
-            .token_env
-            .as_deref()
-            .unwrap_or("POLYFORGE_CACHE_TOKEN");
-        let mut chars = token_env.chars();
-        let valid_env = chars
-            .next()
-            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
-            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-        if !valid_env {
-            return Err(PolyForgeError::InvalidConfig(format!(
-                "cache.remote.token_env '{token_env}' is not a valid environment variable name"
-            )));
-        }
         let timeout = remote.timeout_seconds.unwrap_or(15);
         if !(1..=300).contains(&timeout) {
             return Err(PolyForgeError::InvalidConfig(
                 "cache.remote.timeout_seconds must be between 1 and 300".to_string(),
             ));
         }
+        let backend = remote
+            .backend
+            .as_deref()
+            .unwrap_or("http")
+            .to_ascii_lowercase();
+        match backend.as_str() {
+            "http" => {
+                let token_env = remote
+                    .token_env
+                    .as_deref()
+                    .unwrap_or("POLYFORGE_CACHE_TOKEN");
+                if !valid_env_name(token_env) {
+                    return Err(PolyForgeError::InvalidConfig(format!(
+                        "cache.remote.token_env '{token_env}' is not a valid environment variable name"
+                    )));
+                }
+            }
+            "s3" => {
+                if remote.path_style == Some(false) {
+                    return Err(PolyForgeError::InvalidConfig(
+                        "cache.remote.path_style=false (virtual-hosted style) is not supported; use path-style addressing".to_string(),
+                    ));
+                }
+                let bucket = remote.bucket.as_deref().ok_or_else(|| {
+                    PolyForgeError::InvalidConfig(
+                        "cache.remote.bucket is required for the s3 backend".to_string(),
+                    )
+                })?;
+                if bucket.is_empty()
+                    || bucket.len() > 255
+                    || !bucket
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+                {
+                    return Err(PolyForgeError::InvalidConfig(format!(
+                        "cache.remote.bucket '{bucket}' contains unsupported characters"
+                    )));
+                }
+                let region = remote.region.as_deref().ok_or_else(|| {
+                    PolyForgeError::InvalidConfig(
+                        "cache.remote.region is required for the s3 backend".to_string(),
+                    )
+                })?;
+                if region.is_empty()
+                    || region.len() > 64
+                    || !region
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+                {
+                    return Err(PolyForgeError::InvalidConfig(format!(
+                        "cache.remote.region '{region}' contains unsupported characters"
+                    )));
+                }
+                let prefix = remote
+                    .prefix
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|prefix| !prefix.is_empty());
+                if let Some(prefix) = prefix {
+                    if prefix.len() > 512
+                        || prefix.starts_with('/')
+                        || prefix.ends_with('/')
+                        || prefix.split('/').any(|part| {
+                            part.is_empty()
+                                || part == "."
+                                || part == ".."
+                                || !part.chars().all(|ch| {
+                                    ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-')
+                                })
+                        })
+                    {
+                        return Err(PolyForgeError::InvalidConfig(format!(
+                            "cache.remote.prefix '{prefix}' must be relative '/'-separated path segments"
+                        )));
+                    }
+                }
+                for (label, value, default) in [
+                    (
+                        "access_key_env",
+                        remote.access_key_env.as_deref(),
+                        "AWS_ACCESS_KEY_ID",
+                    ),
+                    (
+                        "secret_key_env",
+                        remote.secret_key_env.as_deref(),
+                        "AWS_SECRET_ACCESS_KEY",
+                    ),
+                ] {
+                    let name = value.unwrap_or(default);
+                    if !valid_env_name(name) {
+                        return Err(PolyForgeError::InvalidConfig(format!(
+                            "cache.remote.{label} '{name}' is not a valid environment variable name"
+                        )));
+                    }
+                }
+                if let Some(name) = remote.session_token_env.as_deref() {
+                    if !valid_env_name(name) {
+                        return Err(PolyForgeError::InvalidConfig(format!(
+                            "cache.remote.session_token_env '{name}' is not a valid environment variable name"
+                        )));
+                    }
+                }
+            }
+            other => {
+                return Err(PolyForgeError::InvalidConfig(format!(
+                    "unsupported cache.remote.backend '{other}'; use http or s3"
+                )))
+            }
+        }
     }
     Ok(())
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 fn validate_policy_config(policy: &PolicyConfig) -> Result<(), PolyForgeError> {
@@ -4121,10 +4240,39 @@ pub const MAX_CACHE_OUTPUT_BYTES: u64 = 67_108_864;
 pub const DEFAULT_REMOTE_MAX_ENTRIES: usize = 256;
 pub const DEFAULT_REMOTE_MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 
+enum RemoteBackend {
+    Http {
+        url: String,
+        token: String,
+    },
+    S3 {
+        endpoint: String,
+        bucket: String,
+        region: String,
+        prefix: Option<String>,
+        access_key: String,
+        secret_key: String,
+        session_token: Option<String>,
+    },
+}
+
 struct ResolvedRemoteCache {
-    url: String,
-    token: String,
+    backend: RemoteBackend,
     timeout: Duration,
+}
+
+fn remote_env(name: &str, label: &str) -> Result<String, PolyForgeError> {
+    let value = std::env::var(name).map_err(|_| {
+        PolyForgeError::Remote(format!(
+            "remote cache {label} environment variable '{name}' is not set"
+        ))
+    })?;
+    if value.trim().is_empty() {
+        return Err(PolyForgeError::Remote(format!(
+            "remote cache {label} environment variable '{name}' is empty"
+        )));
+    }
+    Ok(value)
 }
 
 impl ResolvedRemoteCache {
@@ -4132,31 +4280,75 @@ impl ResolvedRemoteCache {
         let Some(remote) = &workspace.config.cache.remote else {
             return Ok(None);
         };
-        let url = remote
+        let endpoint = remote
             .url
             .as_deref()
             .ok_or_else(|| PolyForgeError::Remote("cache.remote.url is missing".to_string()))?;
-        let url = normalize_remote_url(url).map_err(PolyForgeError::Remote)?;
-        let token_env = remote
-            .token_env
-            .as_deref()
-            .unwrap_or("POLYFORGE_CACHE_TOKEN");
-        let token = std::env::var(token_env).map_err(|_| {
-            PolyForgeError::Remote(format!(
-                "remote cache token environment variable '{token_env}' is not set"
-            ))
-        })?;
-        if token.trim().is_empty() {
-            return Err(PolyForgeError::Remote(format!(
-                "remote cache token environment variable '{token_env}' is empty"
-            )));
-        }
+        let endpoint = normalize_remote_url(endpoint).map_err(PolyForgeError::Remote)?;
         let timeout = Duration::from_secs(remote.timeout_seconds.unwrap_or(15));
-        Ok(Some(Self {
-            url,
-            token,
-            timeout,
-        }))
+        let backend_name = remote
+            .backend
+            .as_deref()
+            .unwrap_or("http")
+            .to_ascii_lowercase();
+        let backend = match backend_name.as_str() {
+            "http" => {
+                let token_env = remote
+                    .token_env
+                    .as_deref()
+                    .unwrap_or("POLYFORGE_CACHE_TOKEN");
+                let token = remote_env(token_env, "token")?;
+                RemoteBackend::Http {
+                    url: endpoint,
+                    token,
+                }
+            }
+            "s3" => {
+                let bucket = remote.bucket.clone().ok_or_else(|| {
+                    PolyForgeError::Remote("cache.remote.bucket is missing".to_string())
+                })?;
+                let region = remote.region.clone().ok_or_else(|| {
+                    PolyForgeError::Remote("cache.remote.region is missing".to_string())
+                })?;
+                let access_key_env = remote
+                    .access_key_env
+                    .as_deref()
+                    .unwrap_or("AWS_ACCESS_KEY_ID");
+                let secret_key_env = remote
+                    .secret_key_env
+                    .as_deref()
+                    .unwrap_or("AWS_SECRET_ACCESS_KEY");
+                let access_key = remote_env(access_key_env, "S3 access key")?;
+                let secret_key = remote_env(secret_key_env, "S3 secret key")?;
+                let session_token = match remote.session_token_env.as_deref() {
+                    Some(name) => match std::env::var(name) {
+                        Ok(value) if !value.trim().is_empty() => Some(value),
+                        _ => None,
+                    },
+                    None => None,
+                };
+                RemoteBackend::S3 {
+                    endpoint,
+                    bucket,
+                    region,
+                    prefix: remote
+                        .prefix
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|prefix| !prefix.is_empty())
+                        .map(str::to_string),
+                    access_key,
+                    secret_key,
+                    session_token,
+                }
+            }
+            other => {
+                return Err(PolyForgeError::Remote(format!(
+                    "unsupported cache.remote.backend '{other}'"
+                )))
+            }
+        };
+        Ok(Some(Self { backend, timeout }))
     }
 
     fn agent(&self) -> ureq::Agent {
@@ -4164,6 +4356,118 @@ impl ResolvedRemoteCache {
             .timeout(self.timeout)
             .redirects(0)
             .build()
+    }
+
+    fn get(
+        &self,
+        cache_key: &str,
+        suffix: &str,
+        limit: usize,
+        context: &str,
+    ) -> Result<Option<Vec<u8>>, PolyForgeError> {
+        let key = cache_key_hex(cache_key)?;
+        let agent = self.agent();
+        match &self.backend {
+            RemoteBackend::Http { url, token } => {
+                let target = format!("{url}/v1/cache/tasks/{key}{suffix}");
+                match agent
+                    .get(&target)
+                    .set("Authorization", &format!("Bearer {token}"))
+                    .call()
+                {
+                    Ok(response) => Ok(Some(read_limited(response.into_reader(), limit, context)?)),
+                    Err(ureq::Error::Status(404, _)) => Ok(None),
+                    Err(error) => Err(remote_error(context, error)),
+                }
+            }
+            RemoteBackend::S3 {
+                endpoint,
+                bucket,
+                region,
+                prefix,
+                access_key,
+                secret_key,
+                session_token,
+            } => {
+                let object_key = s3_object_key(prefix.as_deref(), key, suffix);
+                let target = format!("{endpoint}/{bucket}/{object_key}");
+                let payload_hash = sha256_hex(b"");
+                let headers = s3_signed_headers(
+                    "GET",
+                    &target,
+                    region,
+                    access_key,
+                    secret_key,
+                    session_token.as_deref(),
+                    &payload_hash,
+                )?;
+                let mut request = agent.get(&target);
+                for (name, value) in &headers {
+                    request = request.set(name, value);
+                }
+                match request.call() {
+                    Ok(response) => Ok(Some(read_limited(response.into_reader(), limit, context)?)),
+                    Err(ureq::Error::Status(404, _)) => Ok(None),
+                    Err(error) => Err(remote_error(context, error)),
+                }
+            }
+        }
+    }
+
+    fn put(
+        &self,
+        cache_key: &str,
+        suffix: &str,
+        body: &[u8],
+        content_type: &str,
+        context: &str,
+    ) -> Result<(), PolyForgeError> {
+        let key = cache_key_hex(cache_key)?;
+        let agent = self.agent();
+        match &self.backend {
+            RemoteBackend::Http { url, token } => {
+                let target = format!("{url}/v1/cache/tasks/{key}{suffix}");
+                match agent
+                    .put(&target)
+                    .set("Authorization", &format!("Bearer {token}"))
+                    .set("Content-Type", content_type)
+                    .send_bytes(body)
+                {
+                    Ok(_) => Ok(()),
+                    Err(error) => Err(remote_error(context, error)),
+                }
+            }
+            RemoteBackend::S3 {
+                endpoint,
+                bucket,
+                region,
+                prefix,
+                access_key,
+                secret_key,
+                session_token,
+            } => {
+                let object_key = s3_object_key(prefix.as_deref(), key, suffix);
+                let target = format!("{endpoint}/{bucket}/{object_key}");
+                let payload_hash = sha256_hex(body);
+                let headers = s3_signed_headers(
+                    "PUT",
+                    &target,
+                    region,
+                    access_key,
+                    secret_key,
+                    session_token.as_deref(),
+                    &payload_hash,
+                )?;
+                let mut request = agent.put(&target).set("Content-Type", content_type);
+                for (name, value) in &headers {
+                    request = request.set(name, value);
+                }
+                match request.send_bytes(body) {
+                    Ok(_) => Ok(()),
+                    Err(error) => Err(remote_error(context, error)),
+                }
+            }
+        }
     }
 }
 
@@ -4178,13 +4482,120 @@ fn cache_key_hex(cache_key: &str) -> Result<&str, PolyForgeError> {
         })
 }
 
-fn remote_task_url(
-    remote: &ResolvedRemoteCache,
-    cache_key: &str,
-    suffix: &str,
-) -> Result<String, PolyForgeError> {
-    let key = cache_key_hex(cache_key)?;
-    Ok(format!("{}/v1/cache/tasks/{key}{suffix}", remote.url))
+fn s3_object_key(prefix: Option<&str>, key_hex: &str, suffix: &str) -> String {
+    let base = format!("v1/cache/tasks/{key_hex}{suffix}");
+    match prefix {
+        Some(prefix) if !prefix.is_empty() => format!("{prefix}/{base}"),
+        _ => base,
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        let digest = Sha256::digest(key);
+        block[..32].copy_from_slice(&digest);
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner_pad = [0x36u8; 64];
+    let mut outer_pad = [0x5cu8; 64];
+    for index in 0..64 {
+        inner_pad[index] ^= block[index];
+        outer_pad[index] ^= block[index];
+    }
+    let inner = Sha256::new()
+        .chain_update(inner_pad)
+        .chain_update(data)
+        .finalize();
+    let outer = Sha256::new()
+        .chain_update(outer_pad)
+        .chain_update(inner)
+        .finalize();
+    let mut output = [0u8; 32];
+    output.copy_from_slice(&outer);
+    output
+}
+
+fn aws_uri_encode(input: &str, encode_slash: bool) -> String {
+    let mut out = String::new();
+    for byte in input.as_bytes() {
+        let ch = *byte as char;
+        if ch.is_ascii_alphanumeric()
+            || matches!(ch, '-' | '.' | '_' | '~')
+            || (!encode_slash && ch == '/')
+        {
+            out.push(ch);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn s3_signed_headers(
+    method: &str,
+    url: &str,
+    region: &str,
+    access_key: &str,
+    secret_key: &str,
+    session_token: Option<&str>,
+    payload_hash: &str,
+) -> Result<Vec<(String, String)>, PolyForgeError> {
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .ok_or_else(|| PolyForgeError::Remote("S3 endpoint must be http(s)".to_string()))?;
+    let host = rest.split('/').next().unwrap_or(rest).to_ascii_lowercase();
+    let path = rest.find('/').map(|index| &rest[index..]).unwrap_or("/");
+    let canonical_uri = aws_uri_encode(path, false);
+    let now = time::OffsetDateTime::now_utc();
+    let amz_date = format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second()
+    );
+    let date = amz_date
+        .get(..8)
+        .ok_or_else(|| PolyForgeError::Remote("cannot format S3 date".to_string()))?;
+    let mut canonical_headers =
+        format!("host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n");
+    let mut signed_headers = "host;x-amz-content-sha256;x-amz-date".to_string();
+    let mut headers = vec![
+        ("x-amz-content-sha256".to_string(), payload_hash.to_string()),
+        ("x-amz-date".to_string(), amz_date.clone()),
+    ];
+    if let Some(token) = session_token {
+        canonical_headers.push_str(&format!("x-amz-security-token:{token}\n"));
+        signed_headers.push_str(";x-amz-security-token");
+        headers.push(("x-amz-security-token".to_string(), token.to_string()));
+    }
+    let canonical_request = format!(
+        "{method}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+    );
+    let scope = format!("{date}/{region}/s3/aws4_request");
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+        sha256_hex(canonical_request.as_bytes())
+    );
+    let k_date = hmac_sha256(format!("AWS4{secret_key}").as_bytes(), date.as_bytes());
+    let k_region = hmac_sha256(&k_date, region.as_bytes());
+    let k_service = hmac_sha256(&k_region, b"s3");
+    let k_signing = hmac_sha256(&k_service, b"aws4_request");
+    let signature = hex::encode(hmac_sha256(&k_signing, string_to_sign.as_bytes()));
+    let authorization = format!(
+        "AWS4-HMAC-SHA256 Credential={access_key}/{scope}, SignedHeaders={signed_headers}, Signature={signature}"
+    );
+    headers.push(("Authorization".to_string(), authorization));
+    Ok(headers)
 }
 
 fn remote_error(context: &str, error: ureq::Error) -> PolyForgeError {
@@ -4211,43 +4622,6 @@ fn read_limited(reader: impl Read, limit: usize, context: &str) -> Result<Vec<u8
         )));
     }
     Ok(bytes)
-}
-
-fn remote_get(
-    remote: &ResolvedRemoteCache,
-    url: &str,
-    limit: usize,
-    context: &str,
-) -> Result<Option<Vec<u8>>, PolyForgeError> {
-    let agent = remote.agent();
-    match agent
-        .get(url)
-        .set("Authorization", &format!("Bearer {}", remote.token))
-        .call()
-    {
-        Ok(response) => Ok(Some(read_limited(response.into_reader(), limit, context)?)),
-        Err(ureq::Error::Status(404, _)) => Ok(None),
-        Err(error) => Err(remote_error(context, error)),
-    }
-}
-
-fn remote_put(
-    remote: &ResolvedRemoteCache,
-    url: &str,
-    body: &[u8],
-    content_type: &str,
-    context: &str,
-) -> Result<(), PolyForgeError> {
-    let agent = remote.agent();
-    match agent
-        .put(url)
-        .set("Authorization", &format!("Bearer {}", remote.token))
-        .set("Content-Type", content_type)
-        .send_bytes(body)
-    {
-        Ok(_) => Ok(()),
-        Err(error) => Err(remote_error(context, error)),
-    }
 }
 
 fn validate_remote_entry(
@@ -4319,10 +4693,9 @@ pub fn pull_remote_cache_entry(
     let Some(remote) = ResolvedRemoteCache::from_workspace(workspace)? else {
         return Ok(None);
     };
-    let entry_url = remote_task_url(&remote, &material.cache_key, "/entry.json")?;
-    let Some(entry_bytes) = remote_get(
-        &remote,
-        &entry_url,
+    let Some(entry_bytes) = remote.get(
+        &material.cache_key,
+        "/entry.json",
         MAX_CACHE_ENTRY_BYTES,
         "fetch remote cache entry",
     )?
@@ -4339,23 +4712,19 @@ pub fn pull_remote_cache_entry(
     let result = (|| -> Result<CacheEntry, PolyForgeError> {
         let outputs_dir = temp.join("outputs");
         for artifact in &artifacts {
-            let url = remote_task_url(
-                &remote,
-                &material.cache_key,
-                &format!("/outputs/{}", artifact.path),
-            )?;
-            let bytes = remote_get(
-                &remote,
-                &url,
-                usize::try_from(artifact.bytes).unwrap_or(usize::MAX),
-                "fetch remote cache output",
-            )?
-            .ok_or_else(|| {
-                PolyForgeError::Remote(format!(
-                    "remote cache is missing output '{}'",
-                    artifact.path
-                ))
-            })?;
+            let bytes = remote
+                .get(
+                    &material.cache_key,
+                    &format!("/outputs/{}", artifact.path),
+                    usize::try_from(artifact.bytes).unwrap_or(usize::MAX),
+                    "fetch remote cache output",
+                )?
+                .ok_or_else(|| {
+                    PolyForgeError::Remote(format!(
+                        "remote cache is missing output '{}'",
+                        artifact.path
+                    ))
+                })?;
             if bytes.len() as u64 != artifact.bytes || sha256_digest(&bytes) != artifact.sha256 {
                 return Err(PolyForgeError::Remote(format!(
                     "remote cache output '{}' failed size or sha256 verification",
@@ -4406,14 +4775,9 @@ pub fn push_remote_cache_entry(
     for artifact in &entry.outputs {
         let source = safe_output_path(&blobs, &artifact.path).map_err(PolyForgeError::Remote)?;
         let bytes = fs::read(&source).map_err(|error| io_error(&source, error))?;
-        let url = remote_task_url(
-            &remote,
+        remote.put(
             &entry.cache_key,
             &format!("/outputs/{}", artifact.path),
-        )?;
-        remote_put(
-            &remote,
-            &url,
             &bytes,
             "application/octet-stream",
             "upload remote cache output",
@@ -4426,10 +4790,9 @@ pub fn push_remote_cache_entry(
             "local cache entry metadata exceeds 1 MiB".to_string(),
         ));
     }
-    let entry_url = remote_task_url(&remote, &entry.cache_key, "/entry.json")?;
-    remote_put(
-        &remote,
-        &entry_url,
+    remote.put(
+        &entry.cache_key,
+        "/entry.json",
         &entry_bytes,
         "application/json",
         "upload remote cache entry",
@@ -6927,4 +7290,33 @@ pub fn summary_markdown(workspace: &LoadedWorkspace) -> Result<String, PolyForge
         out.push_str(&format!("- {limitation}\n"));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod crypto_tests {
+    use super::*;
+
+    #[test]
+    fn hmac_sha256_matches_rfc4231_case_1() {
+        let key = [0x0bu8; 20];
+        let actual = hex::encode(hmac_sha256(&key, b"Hi There"));
+        assert_eq!(
+            actual,
+            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+        );
+    }
+
+    #[test]
+    fn aws_uri_encode_preserves_slashes_and_encodes_other_bytes() {
+        assert_eq!(aws_uri_encode("/a b/c~", false), "/a%20b/c~");
+        assert_eq!(aws_uri_encode("a/b", true), "a%2Fb");
+        assert_eq!(
+            s3_object_key(Some("team/cache"), "abc", "/entry.json"),
+            "team/cache/v1/cache/tasks/abc/entry.json"
+        );
+        assert_eq!(
+            s3_object_key(None, "abc", "/entry.json"),
+            "v1/cache/tasks/abc/entry.json"
+        );
+    }
 }

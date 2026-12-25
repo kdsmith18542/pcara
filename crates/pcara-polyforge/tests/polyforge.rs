@@ -1510,3 +1510,227 @@ fn manifest_plugins_diagnostics_and_summary() {
         .expect("conflict build");
     assert_eq!(conflict_task.argv, vec!["second-build"]);
 }
+
+#[test]
+fn remote_s3_cache_round_trip_and_signing_headers() {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let access_env = format!("POLYFORGE_S3_ACCESS_{}", std::process::id());
+    let secret_env = format!("POLYFORGE_S3_SECRET_{}", std::process::id());
+    let session_env = format!("POLYFORGE_S3_SESSION_{}", std::process::id());
+    std::env::set_var(&access_env, "test-access-key");
+    std::env::set_var(&secret_env, "test-secret-key");
+    std::env::set_var(&session_env, "test-session-token");
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock s3");
+    let address = listener.local_addr().expect("mock s3 address");
+    let objects: Arc<Mutex<BTreeMap<String, Vec<u8>>>> = Arc::new(Mutex::new(BTreeMap::new()));
+    let seen_auth: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let objects_for_server = objects.clone();
+    let auth_for_server = seen_auth.clone();
+    let _server = thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut buffer = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let header_end = loop {
+                if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                    break position;
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break usize::MAX,
+                    Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+                }
+            };
+            if header_end == usize::MAX {
+                continue;
+            }
+            let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+            let mut lines = head.split("\r\n");
+            let request_line = lines.next().unwrap_or("");
+            let mut parts = request_line.split_whitespace();
+            let method = parts.next().unwrap_or("").to_string();
+            let target = parts.next().unwrap_or("").to_string();
+            let mut headers = BTreeMap::new();
+            for line in lines {
+                if let Some((name, value)) = line.split_once(':') {
+                    headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+                }
+            }
+            let content_length = headers
+                .get("content-length")
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            let mut body = buffer[(header_end + 4)..].to_vec();
+            while body.len() < content_length {
+                let remaining = content_length - body.len();
+                let to_read = remaining.min(chunk.len());
+                match stream.read(&mut chunk[..to_read]) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => body.extend_from_slice(&chunk[..read]),
+                }
+            }
+            body.truncate(content_length);
+            let authorization = headers.get("authorization").cloned().unwrap_or_default();
+            let expected_payload = hex::encode(Sha256::digest(&body));
+            let signed_ok = authorization
+                .starts_with("AWS4-HMAC-SHA256 Credential=test-access-key/")
+                && authorization.contains("/us-east-1/s3/aws4_request")
+                && authorization.contains(
+                    "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token",
+                )
+                && authorization.contains("Signature=")
+                && authorization
+                    .rsplit("Signature=")
+                    .next()
+                    .is_some_and(|signature| signature.len() == 64)
+                && headers.get("x-amz-content-sha256").map(String::as_str)
+                    == Some(expected_payload.as_str())
+                && headers.get("x-amz-security-token").map(String::as_str)
+                    == Some("test-session-token")
+                && headers
+                    .get("x-amz-date")
+                    .is_some_and(|value| value.len() == 16 && value.ends_with('Z'));
+            if !signed_ok {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            auth_for_server
+                .lock()
+                .expect("auth lock")
+                .push(authorization);
+            let (status, response_body) = if method == "PUT" {
+                objects_for_server
+                    .lock()
+                    .expect("objects lock")
+                    .insert(target.clone(), body);
+                (200, b"{\"stored\":true}".to_vec())
+            } else if method == "GET" {
+                match objects_for_server
+                    .lock()
+                    .expect("objects lock")
+                    .get(&target)
+                {
+                    Some(bytes) => (200, bytes.clone()),
+                    None => (404, b"not found".to_vec()),
+                }
+            } else {
+                (405, b"method not allowed".to_vec())
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                response_body.len()
+            );
+            let _ = stream.write_all(&response_body);
+        }
+    });
+
+    let workspace_root = temp.path().join("ws");
+    fs::create_dir_all(workspace_root.join("src")).expect("workspace dirs");
+    let config = format!(
+        "[workspace]\nname = \"s3-demo\"\n[cache]\nenabled = true\npath = \".polyforge/cache\"\nmode = \"local\"\n[cache.remote]\nbackend = \"s3\"\nurl = \"http://{address}/\"\nbucket = \"test-bucket\"\nregion = \"us-east-1\"\nprefix = \"team/cache\"\naccess_key_env = \"{access_env}\"\nsecret_key_env = \"{secret_env}\"\nsession_token_env = \"{session_env}\"\npull = true\npush = true\ntimeout_seconds = 5\n[package]\nname = \"s3-pkg\"\n[tasks.make]\nargv = [\"tool\", \"make\"]\ninputs = [\"src/**\"]\noutputs = [\"dist/result.txt\"]\ncache = true\n"
+    );
+    write_file(&workspace_root, "Forge.toml", &config);
+    write_file(&workspace_root, "src/a.txt", "one");
+    let workspace = load_workspace(&workspace_root).expect("workspace");
+    let task = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("make task");
+    let profile_digest = format!("sha256:{}", "a".repeat(64));
+    let material = cache_key_material(&workspace, task, Some(&profile_digest)).expect("material");
+    let source = temp.path().join("source");
+    write_file(&source, "dist/result.txt", "s3-build");
+    let artifact = CacheOutputArtifact {
+        path: "dist/result.txt".to_string(),
+        sha256: prefixed_sha256(b"s3-build"),
+        bytes: 8,
+    };
+    let entry = store_cache_entry(
+        &workspace,
+        task,
+        &material,
+        Some(&profile_digest),
+        &source,
+        std::slice::from_ref(&artifact),
+    )
+    .expect("store local");
+    assert!(push_remote_cache_entry(&workspace, &entry).expect("s3 push"));
+    let key_hex = material.cache_key.strip_prefix("sha256:").expect("hex");
+    {
+        let objects = objects.lock().expect("objects lock");
+        assert!(objects.contains_key(&format!(
+            "/test-bucket/team/cache/v1/cache/tasks/{key_hex}/entry.json"
+        )));
+        assert!(objects.contains_key(&format!(
+            "/test-bucket/team/cache/v1/cache/tasks/{key_hex}/outputs/dist/result.txt"
+        )));
+    }
+    assert!(!seen_auth.lock().expect("auth lock").is_empty());
+
+    cache_clean(&workspace).expect("clean local");
+    let pulled = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect("s3 pull")
+        .expect("s3 remote hit");
+    assert_eq!(pulled.cache_key, material.cache_key);
+    let restored = temp.path().join("restored");
+    restore_cache_entry(&workspace, &pulled, &restored).expect("restore s3");
+    assert_eq!(
+        fs::read_to_string(restored.join("dist/result.txt")).expect("restored output"),
+        "s3-build"
+    );
+
+    cache_clean(&workspace).expect("clean for miss");
+    write_file(&workspace_root, "src/a.txt", "two");
+    let ws2 = load_workspace(&workspace_root).expect("workspace two");
+    let task2 = ws2
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:make")
+        .expect("task two");
+    let material2 = cache_key_material(&ws2, task2, Some(&profile_digest)).expect("material two");
+    assert!(
+        pull_remote_cache_entry(&ws2, task2, &material2, Some(&profile_digest))
+            .expect("s3 miss")
+            .is_none()
+    );
+
+    cache_clean(&workspace).expect("clean for missing secret");
+    std::env::remove_var(&secret_env);
+    let missing = pull_remote_cache_entry(&workspace, task, &material, Some(&profile_digest))
+        .expect_err("missing secret rejected");
+    assert!(missing.to_string().contains(secret_env.as_str()));
+    assert!(!missing.to_string().contains("test-secret-key"));
+    std::env::set_var(&secret_env, "test-secret-key");
+    std::env::remove_var(&access_env);
+    std::env::remove_var(&secret_env);
+    std::env::remove_var(&session_env);
+
+    let bad = tempfile::tempdir().expect("bad s3 config");
+    for bad_remote in [
+        "[cache.remote]\nbackend = \"gcs\"\nurl = \"http://127.0.0.1\"\n",
+        "[cache.remote]\nbackend = \"s3\"\nurl = \"http://127.0.0.1\"\nbucket = \"b\"\n",
+        "[cache.remote]\nbackend = \"s3\"\nurl = \"http://127.0.0.1\"\nbucket = \"b\"\nregion = \"us-east-1\"\npath_style = false\n",
+        "[cache.remote]\nbackend = \"s3\"\nurl = \"http://127.0.0.1\"\nbucket = \"b\"\nregion = \"us-east-1\"\nprefix = \"../escape\"\n",
+        "[cache.remote]\nbackend = \"s3\"\nurl = \"http://127.0.0.1\"\nbucket = \"b\"\nregion = \"us-east-1\"\naccess_key_env = \"BAD-NAME\"\n",
+    ] {
+        write_file(
+            bad.path(),
+            "Forge.toml",
+            &format!("[workspace]\nname = \"bad-s3\"\n{bad_remote}"),
+        );
+        assert!(matches!(
+            load_workspace(bad.path()),
+            Err(PolyForgeError::InvalidConfig(_))
+        ));
+    }
+}

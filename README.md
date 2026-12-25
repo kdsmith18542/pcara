@@ -52,8 +52,9 @@ is Phase 3 work; the engine and repository retain the PCARA name.
 > analyzer task presets and recorded-output normalization, license reports,
 > CycloneDX 1.7 SBOM, policy checks, versioned diagnostics/summary,
 > manifest-only plugins, local cache keys/populate/restore/explain/stats/clean,
-> an opt-in bearer-token HTTP remote cache prototype, and opt-in task execution
-> only through the ADR-0027/ADR-0031 gVisor worker (no host fallback); see [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External
+> an opt-in HTTP remote cache prototype with an S3-compatible client backend,
+> and opt-in task execution only through the ADR-0027/ADR-0031 gVisor worker
+> (no host fallback); see [`docs/POLYFORGE.md`](docs/POLYFORGE.md). External
 > recorded-file PolyForge
 > integration (Phase 4) waits for a current PolyForge schema/sample; Phase 9
 > hosted/PKI/monetization work, AI-review pricing, the live benchmark and the
