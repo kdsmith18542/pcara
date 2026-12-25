@@ -1,0 +1,23 @@
+{
+  "vulnerabilities": {
+    "list": [
+      {
+        "advisory": {
+          "id": "RUSTSEC-2026-0001",
+          "title": "Synthetic high severity issue",
+          "severity": "high",
+          "aliases": ["CVE-2026-0001"],
+          "cvss": 8.1
+        },
+        "package": {
+          "name": "serde",
+          "version": "1.0.200"
+        },
+        "versions": {
+          "patched": ["1.0.201"]
+        }
+      }
+    ],
+    "count": 1
+  }
+}

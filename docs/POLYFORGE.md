@@ -8,21 +8,25 @@ analysis, agent/CI context, explanations, lockfile generation and verification,
 a GitHub Actions workflow generator, worker-profile generation, opt-in
 worker-backed task execution, deterministic cache keys, a local output cache
 with hit/miss explanation, an opt-in HTTP remote cache prototype with a
-bearer-token server, and built-in security analyzer task presets.
+bearer-token server, built-in security analyzer task presets, normalized
+analyzer output, license reports, a CycloneDX 1.7 SBOM, policy checks,
+versioned diagnostics/summary commands and manifest-only plugins.
 
-Discovery, planning, affected analysis, context, explain, lock, cache keys,
-cache lookup/restore, cache stats/clean and analyzer presets execute no
-repository code. Task execution is available only through the existing opt-in
-Linux gVisor worker (ADR-0027/ADR-0031) using a validated worker profile; there
-is no host or shell fallback. The local cache can skip matching tasks and
-restore declared worker scratch outputs after verification. The optional remote
-cache is a local/shared HTTP(S) prototype (`cache-server` plus `[cache.remote]`)
-that requires an explicit bearer token from an environment variable and
-re-verifies every remote blob before storing it locally; `run` records remote
-errors without bypassing worker-only execution. Plugin loading,
-SBOM/license/policy commands and normalized analyzer-result import remain future
-increments. The module has no dependency on PCARA core internals and does not
-change `scan`, `check`, `audit` or other existing commands.
+Discovery, planning, affected analysis, context, explain, diagnostics, summary,
+lock, cache keys, cache lookup/restore, cache stats/clean, analyzer presets and
+normalization, license/SBOM/policy reporting, manifest-only plugin loading and
+audit planning execute no repository code. Task execution is available only
+through the existing opt-in Linux gVisor worker (ADR-0027/ADR-0031) using a
+validated worker profile; there is no host or shell fallback. The local cache
+can skip matching tasks and restore declared worker scratch outputs after
+verification. The optional remote cache is a local/shared HTTP(S) prototype
+(`cache-server` plus `[cache.remote]`) that requires an explicit bearer token
+from an environment variable and re-verifies every remote blob before storing it
+locally; `run` records remote errors without bypassing worker-only execution.
+WASM/dynamic plugin execution, S3/hosted cache backends and other future
+product integrations remain unimplemented. The module has no dependency on
+PCARA core internals and does not change `scan`, `check`, `audit` or other
+existing commands.
 
 ## Commands
 
@@ -51,6 +55,24 @@ pcara polyforge explain cache <TASK_ID_OR_NAME> [PATH] [--package ID_OR_NAME] \
 
 # List built-in analyzer task presets (no tool runs)
 pcara polyforge analyzers [--json]
+
+# Normalize recorded analyzer JSON (never runs the analyzer) or plan audit tasks
+pcara polyforge audit normalize --tool cargo-audit|npm-audit|pip-audit|govulncheck \
+  --input FILE [--output FILE]
+pcara polyforge audit plan [PATH] [--package ID_OR_NAME] [--json]
+
+# License report from static manifests plus optional recorded dependency metadata
+pcara polyforge licenses [PATH] [--recorded FILE] [--json]
+
+# CycloneDX 1.7 SBOM from static manifests/edges plus optional recorded metadata
+pcara polyforge sbom [PATH] [--format cyclonedx] [--recorded FILE] [--output FILE]
+
+# Evaluate license/vulnerability/lockfile/script policy (exit 3 on error diagnostics)
+pcara polyforge policy check [PATH] [--recorded FILE] [--audit FILE]... [--json]
+
+# Versioned diagnostics and CI/agent summary
+pcara polyforge diagnostics [PATH] [--json]
+pcara polyforge summary [PATH] [--format markdown|json] [--json]
 
 # Write or print Forge.lock reproducibility metadata
 pcara polyforge lock [PATH] [--output FILE]
@@ -111,6 +133,23 @@ The root config is optional. Supported sections:
 name = "example-polyrepo"
 members = ["crates/*", "apps/*"]   # relative paths / simple * and ** globs
 exclude = ["target", "node_modules"]
+plugin_files = ["plugins/cmake.toml"]  # optional manifest-only plugins (relative)
+
+[policy]
+require_lockfiles = true        # error when an ecosystem package has no lockfile
+license_policy = "warn"         # off | warn | error
+security_policy = "warn"        # off | warn | error
+
+[policy.licenses]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause"]
+deny = ["GPL-3.0"]
+
+[policy.vulnerabilities]
+fail_on = "critical"            # unknown | info | low | medium | high | critical
+warn_on = "medium"
+
+[policy.scripts]
+allow_postinstall = false       # flags npm preinstall/install/postinstall/prepare
 
 [tools]
 rust = "stable"
@@ -166,6 +205,39 @@ run only through the worker route (like any task); because worker network is
 `none`, the analyzer and its vulnerability database must be present in the
 pinned toolchain image or supplied as a verified dependency archive.
 
+## Manifest-only plugins
+
+`[workspace] plugin_files = [...]` loads TOML plugin manifests (up to 64 files,
+2 MiB each, plain relative paths, no code/WASM/dynamic libraries). Example
+`plugins/cmake.toml`:
+
+```toml
+[plugin]
+name = "cmake"
+version = "0.1.0"
+
+[detect]
+files = ["CMakeLists.txt"]   # basename anywhere, or a workspace-relative glob if it contains '/'
+
+[tasks.configure]
+argv = ["cmake", "-S", ".", "-B", "build"]
+inputs = ["CMakeLists.txt"]
+cache = true
+
+[tasks.build]
+depends_on = ["configure"]
+argv = ["cmake", "--build", "build"]
+```
+
+Detection matches workspace files (excluding ignored directories) and either
+attaches the plugin's tasks to an existing package at that directory or creates
+a generic package with kind `plugin:<name>` and the detection file as its
+manifest. Plugin tasks use the same `argv`/`cmd`/dependencies/cache/outputs
+fields as `Forge.toml` tasks; global `[tasks.*]` entries override plugin task
+fields of the same name. Two plugins defining the same task at the same package
+emit a `polyforge.plugin.task_conflict` warning and keep the later definition.
+No plugin code runs during detection, planning, caching or profile generation.
+
 ## Detection and graph model
 
 - **Rust** (`Cargo.toml`): package name/version and dependencies from
@@ -217,6 +289,13 @@ JSON documents carry explicit schema-version strings:
 | `clean --json` | `polyforge.cache-clean.v1` |
 | `cache-hit.json` (local/remote hit evidence) | `polyforge.cache-hit.v1` |
 | `analyzers --json` | `polyforge.analyzers.v1` |
+| `audit normalize` | `polyforge.audit.v1` |
+| `licenses --json` | `polyforge.licenses.v1` |
+| `sbom` | CycloneDX JSON `bomFormat: CycloneDX`, `specVersion: 1.7` |
+| `policy check --json` | `polyforge.policy.v1` (exit 3 when `passed` is false) |
+| `diagnostics --json` | `polyforge.diagnostics.v1` |
+| `summary --format json` | `polyforge.summary.v1` |
+| `--recorded FILE` input | `polyforge.recorded.v1` |
 | `run --json` / `polyforge-out/run.json` | `polyforge.run.v1` |
 | HTTP remote cache routes | `/v1/cache/tasks/<sha256>/entry.json` and `/outputs/<path>` |
 | `Forge.lock` | `version = 1` with graph/config/package/task/tool/lockfile hashes |
@@ -227,6 +306,58 @@ ecosystem lockfile hashes. `verify-lock` reports deterministic drift differences
 and exits `3` on drift (`2` for usage/invalid input). The passive GitHub Actions
 workflow generator checks out full history (`fetch-depth: 0`) and runs
 `detect` plus a passive affected-test plan; it does not execute tasks.
+
+## Supply chain, SBOM, policy, diagnostics and summary
+
+- **Recorded input** (`--recorded FILE`, schema `polyforge.recorded.v1`) is
+  operator-supplied JSON with optional `dependencies` (`ecosystem`, `name`,
+  `version`, `license`, `scope`, `source`) and `vulnerabilities` (`id`,
+  `package`, `version`, `severity`, `title`, `source_tool`, `aliases`,
+  `fixed_versions`). It is bounded to 16 MiB and validated; nothing is fetched.
+  Recorded dependency metadata enriches manifests with resolved versions/license
+  values and can add transitive dependencies.
+- **Analyzer normalization** (`audit normalize`) parses recorded JSON from
+  cargo-audit, npm audit, pip-audit or govulncheck into `polyforge.audit.v1`
+  (`vulnerabilities`, severity counts, `PF-VULN-001` diagnostics, fixed-version
+  suggestions, input SHA-256). Unknown severities map to `unknown`; malformed or
+  unsupported input fails with exit 2. `audit plan` shows the built-in `audit`
+  task plan without executing it. Normalized files can be passed to `policy
+  check --audit FILE` (repeatable); duplicate id/package/version entries are
+  merged.
+- **License report** (`licenses`) reads static manifest license fields and
+  direct dependencies from Cargo.toml, package.json, pyproject.toml/requirements
+  and go.mod, overlays recorded dependency metadata, and reports component
+  counts, unknown-license counts and license counts (`polyforge.licenses.v1`).
+  Manifest dependency versions remain declarations unless recorded metadata
+  supplies a resolved version; transitive licenses stay unknown unless supplied.
+- **CycloneDX SBOM** (`sbom --format cyclonedx`) emits deterministic CycloneDX
+  1.7 JSON with `pcara-polyforge` tool metadata, components for first-party
+  packages and known direct/recorded dependencies, manifest SHA-256 hashes for
+  first-party components, license names when known, workspace/direct dependency
+  graph entries, and `polyforge:*` properties. It is not a resolved dependency
+  graph or a hermetic build proof. The deterministic `serialNumber` derives from
+  workspace/config hashes, so repeated identical scans produce identical SBOMs.
+- **Policy check** (`policy check`) evaluates `[policy]` and exits `3` when any
+  diagnostic has severity `error` (`0` otherwise; warnings do not fail). Rules:
+  `PF-LICENSE-001` denied license token on any component with a known license;
+  `PF-LICENSE-002` missing license on a non-first-party dependency when an allow
+  list is configured; `PF-LICENSE-003` non-first-party license with no allowed
+  token; `PF-LOCK-001` ecosystem package without a recognized lockfile when
+  `require_lockfiles = true`; `PF-VULN-001` vulnerabilities at/above `fail_on`
+  (severity from `security_policy`) or `warn_on` (or unknown severity -> warning);
+  `PF-SCRIPT-001` npm `preinstall`/`install`/`postinstall`/`prepare` scripts when
+  `allow_postinstall = false`. `license_policy`/`security_policy` accept
+  `off`, `warn` (default) or `error`; `fail_on`/`warn_on` accept `unknown`,
+  `info`, `low`, `medium`, `high`, `critical`. License allow/deny matching is
+  token-based, not a full SPDX expression solver (OR/AND semantics are
+  approximated), and policy results are only as current as static manifests and
+  recorded inputs.
+- **Diagnostics/summary**: `diagnostics` aggregates workspace discovery
+  diagnostics with plan diagnostics for every task name (`polyforge.diagnostics.v1`);
+  `summary --format markdown|json` emits a deterministic package/tool/graph/
+  policy-hash/diagnostic summary (`polyforge.summary.v1` in JSON) for CI or
+  coding agents. `Forge.lock` also records `policy_hash`, so policy changes are
+  reported as drift by `verify-lock`.
 
 ## Task execution, cache keys and analyzer routes
 
@@ -246,9 +377,10 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   image archive and run on a Linux/gVisor host.
 - **Analyzer wrappers** are built-in explicit-argv `audit` tasks for Rust,
   Node, Python and Go (`pcara polyforge analyzers` lists them), plus custom
-  explicit-`argv` analyzer tasks in `Forge.toml`. They are planned, profiled
-  and run through the same worker route; normalizing their JSON into PolyForge
-  diagnostics and SBOM/license/policy commands are future increments.
+  explicit-`argv` analyzer tasks in `Forge.toml`. They are planned (`audit plan`
+  or `plan audit`), profiled and run through the same worker route; recorded
+  JSON output from cargo-audit, npm audit, pip-audit and govulncheck can then be
+  normalized with `audit normalize` and evaluated with `policy check --audit`.
 - **Cache keys** (`polyforge cache`) are deterministic metadata hashes of the
   task definition, input-file contents matched by task `inputs`, config hash,
   static tool versions, ecosystem lockfile hashes, workspace graph hash and
@@ -307,19 +439,27 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
 
 - `fixtures/polyforge-polyglot/` is a synthetic Rust + Node + Python + Go
   workspace with `Forge.toml`, path/name/manual edges and configured tasks.
-- `crates/pcara-polyforge/tests/polyforge.rs` (8 tests) covers detection, graph
-  formats, planning, cycle/missing-dependency diagnostics, affected propagation,
-  lockfile round-trip/drift, workspace filters, malformed manifests, error
-  paths, analyzer presets, worker-profile generation, deterministic cache keys,
-  local cache store/restore/corruption/repair, cache explain/stats/clean,
-  invalid cache configuration, and the HTTP remote cache round trip, bearer
-  auth rejection, tamper rejection and server eviction.
-- `crates/pcara-cli/tests/polyforge.rs` (5 tests) exercises all CLI commands,
-  exit codes (including drift `3`), workflow writing, worker-profile validation,
-  cache key/profile commands, analyzer listing, cache stats/explain/clean, a
-  cache-hit `run` that restores outputs without a worker, local-hit remote push
-  and remote-hit pull/push evidence, cache-server token guardrails, and
-  fail-closed run guardrails.
+- `fixtures/polyforge-supply-basic/` is a synthetic license/SBOM/policy fixture
+  with recorded dependency metadata and recorded analyzer JSON for cargo-audit,
+  npm audit, pip-audit and govulncheck.
+- `fixtures/polyforge-plugin/` is a synthetic manifest-only CMake plugin
+  workspace with root and nested detection.
+- `crates/pcara-polyforge/tests/polyforge.rs` (10 tests) covers detection,
+  graph formats, planning, cycle/missing-dependency diagnostics, affected
+  propagation, lockfile round-trip/drift (including policy hash), workspace
+  filters, malformed manifests, error paths, analyzer presets, worker-profile
+  generation, deterministic cache keys, local cache
+  store/restore/corruption/repair, cache explain/stats/clean, invalid cache
+  configuration, the HTTP remote cache round trip, bearer auth rejection,
+  tamper rejection and server eviction, license/SBOM/policy/analyzer
+  normalization, manifest-only plugins, diagnostics and summary.
+- `crates/pcara-cli/tests/polyforge.rs` (7 tests) exercises all CLI commands,
+  exit codes (including drift `3` and policy failure `3`), CycloneDX 1.7 schema
+  validation, workflow writing, worker-profile validation, cache key/profile
+  commands, analyzer listing/normalization/planning, cache stats/explain/clean,
+  a cache-hit `run` that restores outputs without a worker, local-hit remote
+  push and remote-hit pull/push evidence, cache-server token guardrails,
+  plugin/diagnostics/summary commands, and fail-closed run guardrails.
 - `docs/POLYFORGE-TECHNICAL-SPEC.md` is the saved original PolyForge v0.2
   specification with updated Polyglot.Guru identity; external PolyForge
   product interoperability remains a separate recorded-file integration (see

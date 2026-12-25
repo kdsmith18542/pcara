@@ -9,13 +9,18 @@ use std::time::Duration;
 use pcara_polyforge::{
     affected_document, analyzer_presets, build_lockfile, cache_clean, cache_key_document,
     cache_key_material, cache_lookup, cache_stats, changed_paths_from_git, context_document,
-    explain_cache_document, explain_document, github_actions_workflow, glob_matches,
-    graph_document, graph_dot, graph_mermaid, graph_text, load_workspace, plan_document,
-    polyforge_limitations, pull_remote_cache_entry, push_remote_cache_entry,
-    remote_cache_configured, remote_cache_pull_enabled, remote_cache_push_enabled, render_lockfile,
-    restore_cache_entry, serve_cache_http, store_cache_entry, verify_lockfile, CacheLookup,
-    CacheOutputArtifact, CacheServerOptions, PolyForgeError, CACHE_ENTRY_VERSION,
-    CACHE_EXPLAIN_VERSION, CACHE_STATS_VERSION, GRAPH_SCHEMA_VERSION, PLAN_SCHEMA_VERSION,
+    diagnostics_document, explain_cache_document, explain_document, github_actions_workflow,
+    glob_matches, graph_document, graph_dot, graph_mermaid, graph_text, license_report_document,
+    load_recorded_supply_chain, load_workspace, normalize_analyzer_output,
+    parse_recorded_supply_chain, plan_document, policy_check_document, polyforge_limitations,
+    pull_remote_cache_entry, push_remote_cache_entry, remote_cache_configured,
+    remote_cache_pull_enabled, remote_cache_push_enabled, render_lockfile, restore_cache_entry,
+    sbom_cyclonedx_document, serve_cache_http, store_cache_entry, summary_document,
+    summary_markdown, verify_lockfile, CacheLookup, CacheOutputArtifact, CacheServerOptions,
+    PolyForgeError, AUDIT_SCHEMA_VERSION, CACHE_ENTRY_VERSION, CACHE_EXPLAIN_VERSION,
+    CACHE_STATS_VERSION, DIAGNOSTICS_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, LICENSE_SCHEMA_VERSION,
+    PLAN_SCHEMA_VERSION, POLICY_SCHEMA_VERSION, RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION,
+    SBOM_SPEC_VERSION, SUMMARY_SCHEMA_VERSION,
 };
 use sha2::{Digest, Sha256};
 fn fixture_path(name: &str) -> PathBuf {
@@ -1192,4 +1197,316 @@ fn remote_http_cache_round_trip_auth_eviction_and_tamper() {
     );
 
     std::env::remove_var(&token_env);
+}
+
+#[test]
+fn supply_reports_policy_and_analyzer_normalization() {
+    let root = fixture_path("polyforge-supply-basic");
+    let workspace = load_workspace(&root).expect("supply workspace loads");
+    let recorded = load_recorded_supply_chain(&root.join("recorded.json")).expect("recorded input");
+    assert_eq!(
+        recorded.schema_version,
+        RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION
+    );
+
+    let licenses = license_report_document(&workspace, Some(&recorded)).expect("license report");
+    assert_eq!(licenses["schema_version"], LICENSE_SCHEMA_VERSION);
+    assert_eq!(licenses["component_count"], 10);
+    assert_eq!(licenses["first_party_count"], 4);
+    assert_eq!(licenses["dependency_count"], 6);
+    assert_eq!(licenses["unknown_license_count"], 2);
+    assert_eq!(licenses["license_counts"]["GPL-3.0"], 2);
+    let components = licenses["components"].as_array().expect("components");
+    assert!(components.iter().any(|component| {
+        component["name"] == "serde"
+            && component["resolved_from_recorded"] == true
+            && component["license"] == "MIT OR Apache-2.0"
+    }));
+    assert!(components
+        .iter()
+        .any(|component| { component["name"] == "core-lib" && component["first_party"] == true }));
+
+    let sbom = sbom_cyclonedx_document(&workspace, Some(&recorded)).expect("sbom");
+    assert_eq!(sbom["bomFormat"], "CycloneDX");
+    assert_eq!(sbom["specVersion"], SBOM_SPEC_VERSION);
+    assert!(sbom["serialNumber"]
+        .as_str()
+        .is_some_and(|serial| serial.starts_with("urn:uuid:")));
+    assert_eq!(sbom["components"].as_array().map(Vec::len), Some(10));
+    let dependency_entries = sbom["dependencies"].as_array().expect("dependencies");
+    assert!(dependency_entries.len() >= 4);
+    assert!(dependency_entries.iter().any(|entry| {
+        entry["ref"] == "pkg:polyforge/cargo/core-lib@0.1.0"
+            && entry["dependsOn"]
+                .as_array()
+                .is_some_and(|deps| deps.iter().any(|dep| dep == "pkg:polyforge/cargo/serde@1"))
+    }));
+    assert_eq!(
+        sbom,
+        sbom_cyclonedx_document(&workspace, Some(&recorded)).expect("deterministic sbom")
+    );
+
+    let policy = policy_check_document(&workspace, Some(&recorded), &[]).expect("policy");
+    assert_eq!(policy["schema_version"], POLICY_SCHEMA_VERSION);
+    assert_eq!(policy["passed"], false);
+    assert_eq!(
+        policy["missing_lockfile_ecosystems"],
+        serde_json::json!(["golang"])
+    );
+    assert_eq!(policy["vulnerability_count"], 2);
+    let diagnostics = policy["diagnostics"].as_array().expect("diagnostics");
+    let codes: Vec<&str> = diagnostics
+        .iter()
+        .filter_map(|diagnostic| diagnostic["code"].as_str())
+        .collect();
+    for expected in [
+        "PF-LICENSE-001",
+        "PF-LICENSE-002",
+        "PF-LICENSE-003",
+        "PF-LOCK-001",
+        "PF-SCRIPT-001",
+        "PF-VULN-001",
+    ] {
+        assert!(codes.contains(&expected), "missing {expected}");
+    }
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic["code"] == "PF-VULN-001"
+            && diagnostic["severity"] == "error"
+            && diagnostic["primary"]["package"] == "serde"
+    }));
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic["code"] == "PF-VULN-001"
+            && diagnostic["severity"] == "warning"
+            && diagnostic["primary"]["package"] == "left-pad"
+    }));
+    assert!(!diagnostics.iter().any(|diagnostic| {
+        diagnostic["code"] == "PF-LICENSE-002" && diagnostic["primary"]["package"] == "tools/cli"
+    }));
+
+    let audit_files = [
+        ("cargo-audit", "RUSTSEC-2026-0001", "high", "error"),
+        ("npm-audit", "npm:1234", "medium", "warning"),
+        ("pip-audit", "GHSA-2026-0003", "low", "warning"),
+        ("govulncheck", "GO-2026-0004", "unknown", "info"),
+    ];
+    for (tool, id, severity, diagnostic_severity) in audit_files {
+        let bytes = fs::read(root.join("analyzer-output").join(format!("{tool}.json")))
+            .expect("analyzer fixture");
+        let report = normalize_analyzer_output(tool, &bytes).expect("normalize");
+        assert_eq!(report["schema_version"], AUDIT_SCHEMA_VERSION);
+        assert_eq!(report["tool"], tool);
+        assert_eq!(report["counts"]["total"], 1);
+        assert_eq!(report["vulnerabilities"][0]["id"], id);
+        assert_eq!(report["vulnerabilities"][0]["severity"], severity);
+        assert_eq!(report["diagnostics"][0]["severity"], diagnostic_severity);
+        assert_eq!(report["diagnostics"][0]["code"], "PF-VULN-001");
+    }
+    let cargo_report = normalize_analyzer_output(
+        "cargo-audit",
+        &fs::read(root.join("analyzer-output/cargo-audit.json")).expect("cargo audit fixture"),
+    )
+    .expect("cargo audit normalize");
+    assert_eq!(
+        cargo_report["vulnerabilities"][0]["fixed_versions"],
+        serde_json::json!(["1.0.201"])
+    );
+    assert!(normalize_analyzer_output("cargo-audit", b"{not json").is_err());
+    assert!(normalize_analyzer_output("unknown-tool", b"{}").is_err());
+
+    let bad_schema = parse_recorded_supply_chain(
+        br#"{"schema_version":"wrong","dependencies":[],"vulnerabilities":[]}"#,
+    );
+    assert!(matches!(
+        bad_schema,
+        Err(PolyForgeError::InvalidRecorded(_))
+    ));
+    let empty_name = parse_recorded_supply_chain(
+        br#"{"schema_version":"polyforge.recorded.v1","dependencies":[{"ecosystem":"cargo","name":" "}]}"#,
+    );
+    assert!(matches!(
+        empty_name,
+        Err(PolyForgeError::InvalidRecorded(_))
+    ));
+
+    let warn_dir = tempfile::tempdir().expect("warn dir");
+    write_file(
+        warn_dir.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"warn-policy\"\n[policy]\nlicense_policy = \"warn\"\nsecurity_policy = \"warn\"\n[policy.licenses]\ndeny = [\"GPL-3.0\"]\n[policy.vulnerabilities]\nfail_on = \"high\"\nwarn_on = \"medium\"\n[package]\nname = \"pkg\"\n",
+    );
+    let warn_ws = load_workspace(warn_dir.path()).expect("warn workspace");
+    let warn_recorded = parse_recorded_supply_chain(
+        br#"{"schema_version":"polyforge.recorded.v1","dependencies":[{"ecosystem":"cargo","name":"dep","version":"1","license":"GPL-3.0"}],"vulnerabilities":[{"id":"ADV-1","package":"dep","version":"1","severity":"high"}]}"#,
+    )
+    .expect("warn recorded");
+    let warn_policy =
+        policy_check_document(&warn_ws, Some(&warn_recorded), &[]).expect("warn policy");
+    assert_eq!(warn_policy["passed"], true);
+    assert_eq!(warn_policy["error_count"], 0);
+    assert!(warn_policy["warning_count"].as_u64().unwrap_or(0) >= 2);
+
+    write_file(
+        warn_dir.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"warn-policy\"\n[policy]\nlicense_policy = \"warn\"\nsecurity_policy = \"warn\"\n[package]\nname = \"pkg\"\n",
+    );
+    let policy_ws = load_workspace(warn_dir.path()).expect("policy workspace");
+    let lock_text = render_lockfile(&build_lockfile(&policy_ws)).expect("lock render");
+    assert!(lock_text.contains("policy_hash"));
+    let (valid, _) = verify_lockfile(&policy_ws, &lock_text).expect("verify lock");
+    assert!(valid);
+    write_file(
+        warn_dir.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"warn-policy\"\n[policy]\nlicense_policy = \"error\"\nsecurity_policy = \"warn\"\n[package]\nname = \"pkg\"\n",
+    );
+    let forced_ws = load_workspace(warn_dir.path()).expect("forced workspace");
+    let (valid, differences) = verify_lockfile(&forced_ws, &lock_text).expect("verify drift");
+    assert!(!valid);
+    assert!(differences
+        .iter()
+        .any(|difference| difference.contains("policy configuration hash changed")));
+}
+
+#[test]
+fn manifest_plugins_diagnostics_and_summary() {
+    let root = fixture_path("polyforge-plugin");
+    let workspace = load_workspace(&root).expect("plugin workspace");
+    let package_ids: Vec<&str> = workspace.packages.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(package_ids, vec!["root", "native"]);
+    assert!(workspace
+        .packages
+        .iter()
+        .all(|package| package.kind == "plugin:cmake"));
+    let configure = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:configure")
+        .expect("configure task");
+    assert_eq!(configure.argv, vec!["cmake", "-S", ".", "-B", "build"]);
+    assert_eq!(configure.command, "cmake -S . -B build");
+    let build = workspace
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:build")
+        .expect("build task");
+    assert_eq!(build.depends_on, vec!["configure"]);
+    assert!(build.cache);
+    assert_eq!(build.inputs, vec!["CMakeLists.txt", "src/**"]);
+    assert!(workspace
+        .tasks
+        .iter()
+        .any(|task| task.id == "//native:build"));
+    let plan = plan_document(&workspace, "build", Some("root")).expect("plugin plan");
+    let nodes: Vec<&str> = plan["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| node["task_id"].as_str().expect("task id"))
+        .collect();
+    assert_eq!(nodes, vec!["//root:configure", "//root:build"]);
+    let spec = pcara_polyforge::WorkerProfileSpec {
+        name: None,
+        runtime_version: "release-20261222.0".to_string(),
+        runtime_sha256: None,
+        rootfs_sha256: "a".repeat(64),
+        archive_format: "tar".to_string(),
+        sbom_sha256: "b".repeat(64),
+        reviewer: "owner".to_string(),
+        review_date: "2026-12-24".to_string(),
+        toolchain: Vec::new(),
+        env: std::collections::BTreeMap::new(),
+    };
+    let profile =
+        pcara_polyforge::build_worker_profile_document(&workspace, "build", Some("root"), &spec)
+            .expect("plugin profile");
+    assert_eq!(profile["commands"].as_array().map(Vec::len), Some(2));
+
+    let summary = summary_document(&workspace).expect("summary");
+    assert_eq!(summary["schema_version"], SUMMARY_SCHEMA_VERSION);
+    assert_eq!(summary["packages"]["total"], 2);
+    assert_eq!(summary["packages"]["by_language"]["plugin:cmake"], 2);
+    assert_eq!(summary["tasks"], 4);
+    let markdown = summary_markdown(&workspace).expect("summary markdown");
+    assert!(markdown.starts_with("# PolyForge Summary: polyforge-plugin-demo"));
+    assert!(markdown.contains("| root | polyforge-plugin-demo | plugin:cmake | CMakeLists.txt |"));
+    assert!(markdown.contains("## Diagnostics"));
+    assert!(markdown.contains("## Limitations"));
+
+    let diagnostics = diagnostics_document(&workspace).expect("diagnostics");
+    assert_eq!(diagnostics["schema_version"], DIAGNOSTICS_SCHEMA_VERSION);
+    assert_eq!(diagnostics["counts"]["total"], 0);
+
+    let cycle = tempfile::tempdir().expect("cycle dir");
+    write_file(
+        cycle.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"cycle\"\n[package]\nname = \"root\"\n[tasks.a]\ncmd = \"a\"\ndepends_on = [\"b\"]\n[tasks.b]\ncmd = \"b\"\ndepends_on = [\"a\"]\n",
+    );
+    let cycle_ws = load_workspace(cycle.path()).expect("cycle workspace");
+    let cycle_diags = diagnostics_document(&cycle_ws).expect("cycle diagnostics");
+    assert!(cycle_diags["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .any(
+            |diagnostic| diagnostic["code"] == "PF-GRAPH-001" && diagnostic["severity"] == "error"
+        ));
+    assert!(cycle_diags["counts"]["error"].as_u64().unwrap_or(0) >= 1);
+
+    let bad = tempfile::tempdir().expect("bad plugin dir");
+    write_file(
+        bad.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"bad-plugin\"\nplugin_files = [\"plugins/missing.toml\"]\n",
+    );
+    assert!(matches!(
+        load_workspace(bad.path()),
+        Err(PolyForgeError::InvalidConfig(_))
+    ));
+    write_file(
+        bad.path(),
+        "plugins/missing.toml",
+        "[plugin]\nname = \"bad name!\"\nversion = \"1\"\n[detect]\nfiles = [\"x\"]\n[tasks.x]\ncmd = \"x\"\n",
+    );
+    assert!(matches!(
+        load_workspace(bad.path()),
+        Err(PolyForgeError::InvalidConfig(_))
+    ));
+    write_file(
+        bad.path(),
+        "plugins/missing.toml",
+        "[plugin]\nname = \"empty\"\nversion = \"1\"\n[detect]\nfiles = []\n[tasks.x]\ncmd = \"x\"\n",
+    );
+    assert!(matches!(
+        load_workspace(bad.path()),
+        Err(PolyForgeError::InvalidConfig(_))
+    ));
+    write_file(
+        bad.path(),
+        "plugins/missing.toml",
+        "[plugin]\nname = \"first\"\nversion = \"1\"\n[detect]\nfiles = [\"CMakeLists.txt\"]\n[tasks.build]\nargv = [\"first-build\"]\n",
+    );
+    write_file(
+        bad.path(),
+        "plugins/second.toml",
+        "[plugin]\nname = \"second\"\nversion = \"1\"\n[detect]\nfiles = [\"CMakeLists.txt\"]\n[tasks.build]\nargv = [\"second-build\"]\n",
+    );
+    write_file(
+        bad.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"conflict\"\nplugin_files = [\"plugins/missing.toml\", \"plugins/second.toml\"]\n",
+    );
+    write_file(bad.path(), "CMakeLists.txt", "project(conflict)\n");
+    let conflict_ws = load_workspace(bad.path()).expect("conflict workspace");
+    assert!(conflict_ws
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "polyforge.plugin.task_conflict"));
+    let conflict_task = conflict_ws
+        .tasks
+        .iter()
+        .find(|task| task.id == "//root:build")
+        .expect("conflict build");
+    assert_eq!(conflict_task.argv, vec!["second-build"]);
 }

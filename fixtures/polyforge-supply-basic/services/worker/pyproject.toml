@@ -1,0 +1,5 @@
+[project]
+name = "worker-py"
+version = "0.1.0"
+license = { text = "Apache-2.0" }
+dependencies = ["requests>=2"]

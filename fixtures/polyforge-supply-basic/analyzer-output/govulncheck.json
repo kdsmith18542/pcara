@@ -1,0 +1,2 @@
+{"config": {"protocol_version": "v1.0.0"}}
+{"finding": {"osv": "GO-2026-0004", "summary": "Synthetic Go advisory", "fixed_version": "v1.8.1", "trace": [{"module": "github.com/spf13/cobra", "version": "v1.8.0"}]}}

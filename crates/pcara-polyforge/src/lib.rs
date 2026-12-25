@@ -63,6 +63,8 @@ pub enum PolyForgeError {
     InvalidLockfile(String),
     #[error("remote cache error: {0}")]
     Remote(String),
+    #[error("invalid recorded input: {0}")]
+    InvalidRecorded(String),
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> PolyForgeError {
@@ -85,6 +87,38 @@ pub struct ForgeConfig {
     pub dependencies: BTreeMap<String, Vec<String>>,
     pub package: Option<PackageConfig>,
     pub cache: CacheConfig,
+    pub policy: PolicyConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PolicyConfig {
+    pub require_lockfiles: Option<bool>,
+    pub license_policy: Option<String>,
+    pub security_policy: Option<String>,
+    pub licenses: LicensePolicyConfig,
+    pub vulnerabilities: VulnerabilityPolicyConfig,
+    pub scripts: ScriptPolicyConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct LicensePolicyConfig {
+    pub allow: Vec<String>,
+    pub deny: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct VulnerabilityPolicyConfig {
+    pub fail_on: Option<String>,
+    pub warn_on: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ScriptPolicyConfig {
+    pub allow_postinstall: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -117,6 +151,8 @@ pub struct WorkspaceConfig {
     pub name: Option<String>,
     pub members: Vec<String>,
     pub exclude: Vec<String>,
+    /// Manifest-only plugin TOML files relative to the workspace root.
+    pub plugin_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -247,8 +283,8 @@ pub struct LoadedWorkspace {
 
 pub fn polyforge_limitations() -> Vec<String> {
     vec![
-        "Discovery, planning, affected analysis, context, lockfiles, cache keys, cache lookup/restore and analyzer presets execute no task command, package manager, compiler, test or repository code.".to_string(),
-        "Task execution happens only through the opt-in ADR-0027/ADR-0031 Linux gVisor worker using a validated worker profile; there is no host or shell fallback.".to_string(),
+        "Discovery, planning, affected analysis, context, diagnostics, summary, lockfiles, cache keys, cache lookup/restore, analyzer presets, manifest-only plugins and license/SBOM/policy reports are static and execute no task command, package manager, compiler, test, network request or repository code.".to_string(),
+        "Task execution happens only through the opt-in ADR-0027/ADR-0031 Linux gVisor worker using a validated worker profile; there is no host or shell fallback. Analyzer normalization and policy checks consume recorded JSON supplied by the operator.".to_string(),
         "The local cache stores/restores declared worker scratch outputs and skips matching cached tasks; the optional HTTP remote cache is configured explicitly under [cache.remote] and verifies remote blobs before local use.".to_string(),
         "Package dependencies are read from static manifests and manual Forge.toml declarations; dynamic resolution, build scripts, features and registry metadata are not evaluated.".to_string(),
         "Only workspace-local dependency edges are emitted; external/system dependencies are not listed.".to_string(),
@@ -328,6 +364,118 @@ fn load_config(root: &Path) -> Result<(ForgeConfig, Option<String>), PolyForgeEr
         }
     }
     Ok((ForgeConfig::default(), None))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct PluginManifest {
+    plugin: PluginHeader,
+    #[serde(default)]
+    detect: PluginDetect,
+    #[serde(default)]
+    tasks: BTreeMap<String, TaskConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct PluginHeader {
+    name: String,
+    version: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+struct PluginDetect {
+    files: Vec<String>,
+}
+
+fn load_plugin_manifests(
+    root: &Path,
+    plugin_files: &[String],
+) -> Result<Vec<(String, PluginManifest)>, PolyForgeError> {
+    if plugin_files.len() > 64 {
+        return Err(PolyForgeError::InvalidConfig(
+            "workspace.plugin_files may list at most 64 plugin manifests".to_string(),
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    let mut plugins = Vec::new();
+    for configured in plugin_files {
+        let trimmed = configured.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with('/')
+            || trimmed.contains('\\')
+            || trimmed.contains(':')
+            || trimmed
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "workspace.plugin_files entry '{configured}' must be a plain relative '/' -separated path"
+            )));
+        }
+        if !seen.insert(trimmed.to_string()) {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "workspace.plugin_files lists '{trimmed}' more than once"
+            )));
+        }
+        let Some(bytes) = read_manifest_bytes(root, trimmed)? else {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' does not exist"
+            )));
+        };
+        let text = String::from_utf8(bytes).map_err(|error| {
+            PolyForgeError::InvalidConfig(format!("plugin file '{trimmed}' is not UTF-8: {error}"))
+        })?;
+        let manifest: PluginManifest = toml::from_str(&text).map_err(|error| {
+            PolyForgeError::InvalidConfig(format!("plugin file '{trimmed}': {}", error.message()))
+        })?;
+        let name = manifest.plugin.name.trim();
+        let version = manifest.plugin.version.trim();
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+        {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' has an invalid plugin.name"
+            )));
+        }
+        if version.is_empty() || version.len() > 64 {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' has an invalid plugin.version"
+            )));
+        }
+        if manifest.detect.files.is_empty() {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' must declare at least one detect.files pattern"
+            )));
+        }
+        if manifest.detect.files.len() > 64 {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' declares more than 64 detect.files patterns"
+            )));
+        }
+        if manifest.tasks.is_empty() {
+            return Err(PolyForgeError::InvalidConfig(format!(
+                "plugin file '{trimmed}' must declare at least one task"
+            )));
+        }
+        plugins.push((trimmed.to_string(), manifest));
+    }
+    Ok(plugins)
+}
+
+fn plugin_pattern_matches(pattern: &str, relative_path: &str) -> bool {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return false;
+    }
+    if pattern.contains('/') {
+        glob_matches(pattern, relative_path)
+    } else {
+        let file_name = relative_path.rsplit('/').next().unwrap_or(relative_path);
+        glob_matches(pattern, file_name)
+    }
 }
 
 fn wildcard_segment(pattern: &str, name: &str) -> bool {
@@ -820,6 +968,7 @@ fn candidate_file(name: &str) -> bool {
 fn collect_files(
     root: &Path,
     config: &ForgeConfig,
+    plugin_patterns: &[String],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> (BTreeMap<String, Vec<u8>>, Vec<FileHash>) {
     let mut excluded: BTreeSet<String> = DEFAULT_EXCLUDED_DIRS
@@ -885,13 +1034,16 @@ fn collect_files(
             break;
         }
         let name = entry.file_name().to_string_lossy().to_string();
-        if !candidate_file(&name) {
-            continue;
-        }
         let Ok(relative) = entry.path().strip_prefix(root) else {
             continue;
         };
         let relative = sanitize_rel_path(relative);
+        let plugin_candidate = plugin_patterns
+            .iter()
+            .any(|pattern| plugin_pattern_matches(pattern, &relative));
+        if !candidate_file(&name) && !plugin_candidate {
+            continue;
+        }
         let bytes = match read_manifest_bytes(root, &relative) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => continue,
@@ -1213,41 +1365,47 @@ fn build_tasks(
     package: &Package,
     scripts: &BTreeSet<String>,
     config: &ForgeConfig,
+    plugin_tasks: &BTreeMap<String, TaskConfig>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<Task> {
     let mut defaults = default_tasks_for(package, scripts);
     let mut names: BTreeSet<String> = defaults.keys().cloned().collect();
+    names.extend(plugin_tasks.keys().cloned());
     names.extend(config.tasks.keys().cloned());
     let mut tasks = Vec::new();
     for name in names {
         let base = defaults.remove(&name);
         let configured = config.tasks.get(&name);
+        let plugin = plugin_tasks.get(&name);
         let configured_argv = configured
             .map(|task| task.argv.clone())
             .filter(|argv| !argv.is_empty());
-        let has_configured_argv = configured_argv.is_some();
         let configured_cmd = configured.and_then(|task| task.cmd.clone());
-        let task_argv = if let Some(argv) = configured_argv {
-            argv
-        } else if configured_cmd.is_some() {
+        let plugin_argv = plugin
+            .map(|task| task.argv.clone())
+            .filter(|argv| !argv.is_empty());
+        let plugin_cmd = plugin.and_then(|task| task.cmd.clone());
+        let (task_argv, command) = if let Some(argv) = configured_argv {
+            let command = configured_cmd.clone().or_else(|| Some(argv.join(" ")));
+            (argv, command)
+        } else if let Some(cmd) = configured_cmd {
             // A configured shell-style override must not inherit a built-in
-            // argv: the two would describe different commands, and worker
-            // execution refuses shell-only tasks instead of guessing.
-            Vec::new()
+            // or plugin argv: the two would describe different commands, and
+            // worker execution refuses shell-only tasks instead of guessing.
+            (Vec::new(), Some(cmd))
+        } else if let Some(argv) = plugin_argv {
+            let command = plugin_cmd.clone().or_else(|| Some(argv.join(" ")));
+            (argv, command)
+        } else if let Some(cmd) = plugin_cmd {
+            (Vec::new(), Some(cmd))
         } else {
-            base.as_ref()
-                .map(|task| task.argv.clone())
-                .unwrap_or_default()
+            (
+                base.as_ref()
+                    .map(|task| task.argv.clone())
+                    .unwrap_or_default(),
+                base.as_ref().map(|task| task.command.clone()),
+            )
         };
-        let command = configured_cmd
-            .or_else(|| {
-                if !has_configured_argv {
-                    base.as_ref().map(|task| task.command.clone())
-                } else {
-                    None
-                }
-            })
-            .or_else(|| (!task_argv.is_empty()).then(|| task_argv.join(" ")));
         let Some(command) = command else {
             diagnostics.push(diagnostic(
                 "warning",
@@ -1265,49 +1423,69 @@ fn build_tasks(
         let depends_on = configured
             .map(|task| task.depends_on.clone())
             .filter(|deps| !deps.is_empty())
+            .or_else(|| {
+                plugin
+                    .map(|task| task.depends_on.clone())
+                    .filter(|deps| !deps.is_empty())
+            })
             .or_else(|| base.as_ref().map(|task| task.depends_on.clone()))
             .unwrap_or_default();
         let description = configured
             .and_then(|task| task.description.clone())
+            .or_else(|| plugin.and_then(|task| task.description.clone()))
             .or_else(|| base.as_ref().map(|task| task.description.to_string()))
             .unwrap_or_else(|| format!("Task {name} for {}", package.id));
         let cache = configured
             .and_then(|task| task.cache)
+            .or_else(|| plugin.and_then(|task| task.cache))
             .or_else(|| base.as_ref().map(|task| task.cache))
             .unwrap_or(true);
-        let inputs = if let Some(config_task) = configured.filter(|task| !task.inputs.is_empty()) {
-            config_task.inputs.clone()
-        } else {
-            base.as_ref()
-                .map(|task| {
+        let inputs = configured
+            .filter(|task| !task.inputs.is_empty())
+            .map(|task| task.inputs.clone())
+            .or_else(|| {
+                plugin
+                    .filter(|task| !task.inputs.is_empty())
+                    .map(|task| task.inputs.clone())
+            })
+            .or_else(|| {
+                base.as_ref().map(|task| {
                     task.inputs
                         .iter()
                         .map(|input| (*input).to_string())
                         .collect()
                 })
-                .unwrap_or_default()
-        };
+            })
+            .unwrap_or_default();
         let outputs = configured
+            .filter(|task| !task.outputs.is_empty())
             .map(|task| task.outputs.clone())
-            .unwrap_or_else(|| {
-                base.as_ref()
-                    .map(|task| {
-                        task.outputs
-                            .iter()
-                            .map(|output| (*output).to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            });
+            .or_else(|| {
+                plugin
+                    .filter(|task| !task.outputs.is_empty())
+                    .map(|task| task.outputs.clone())
+            })
+            .or_else(|| {
+                base.as_ref().map(|task| {
+                    task.outputs
+                        .iter()
+                        .map(|output| (*output).to_string())
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
         let env_passthrough = configured
             .map(|task| task.env_passthrough.clone())
+            .or_else(|| plugin.map(|task| task.env_passthrough.clone()))
             .unwrap_or_default();
         let sandbox = configured
             .and_then(|task| task.sandbox)
+            .or_else(|| plugin.and_then(|task| task.sandbox))
             .or_else(|| base.as_ref().map(|task| task.sandbox))
             .unwrap_or(false);
         let network = configured
             .and_then(|task| task.network.clone())
+            .or_else(|| plugin.and_then(|task| task.network.clone()))
             .or_else(|| base.as_ref().map(|task| task.network.to_string()))
             .unwrap_or_else(|| "allowed".to_string());
         tasks.push(Task {
@@ -1366,6 +1544,7 @@ pub fn load_workspace(root: &Path) -> Result<LoadedWorkspace, PolyForgeError> {
     }
     let (config, config_path) = load_config(&canonical_root)?;
     validate_cache_config(&config.cache)?;
+    validate_policy_config(&config.policy)?;
     let workspace_name = config
         .workspace
         .name
@@ -1384,7 +1563,13 @@ pub fn load_workspace(root: &Path) -> Result<LoadedWorkspace, PolyForgeError> {
         None => None,
     };
     let mut diagnostics = Vec::new();
-    let (files, lockfiles) = collect_files(&canonical_root, &config, &mut diagnostics);
+    let plugins = load_plugin_manifests(&canonical_root, &config.workspace.plugin_files)?;
+    let plugin_patterns: Vec<String> = plugins
+        .iter()
+        .flat_map(|(_, plugin)| plugin.detect.files.iter().cloned())
+        .collect();
+    let (files, lockfiles) =
+        collect_files(&canonical_root, &config, &plugin_patterns, &mut diagnostics);
     let mut by_dir: BTreeMap<String, BTreeMap<String, Vec<u8>>> = BTreeMap::new();
     for (relative, bytes) in &files {
         let name = relative.rsplit('/').next().unwrap_or(relative);
@@ -1492,6 +1677,63 @@ pub fn load_workspace(root: &Path) -> Result<LoadedWorkspace, PolyForgeError> {
             module_path: None,
         });
     }
+    let mut plugin_tasks_by_root: BTreeMap<String, BTreeMap<String, TaskConfig>> = BTreeMap::new();
+    for (plugin_path, plugin) in &plugins {
+        let mut matched_dirs: BTreeMap<String, String> = BTreeMap::new();
+        for relative in files.keys() {
+            if plugin
+                .detect
+                .files
+                .iter()
+                .any(|pattern| plugin_pattern_matches(pattern, relative))
+            {
+                let dir = relative.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+                let root = if dir.is_empty() { "." } else { dir };
+                matched_dirs
+                    .entry(root.to_string())
+                    .or_insert_with(|| relative.clone());
+            }
+        }
+        for (root, detection_file) in matched_dirs {
+            if !drafts.iter().any(|draft| draft.root == root) {
+                let bytes = files.get(&detection_file).map(Vec::as_slice).unwrap_or(&[]);
+                let name = if root == "." {
+                    workspace_name.clone()
+                } else {
+                    root.rsplit('/').next().unwrap_or(root.as_str()).to_string()
+                };
+                drafts.push(PackageDraft {
+                    id: package_id(Path::new(&root)),
+                    name,
+                    kind: format!("plugin:{}", plugin.plugin.name),
+                    root: root.clone(),
+                    manifest_path: detection_file,
+                    version: None,
+                    manifest_sha256: sha256_digest(bytes),
+                    deps: Vec::new(),
+                    scripts: BTreeSet::new(),
+                    module_path: None,
+                });
+            }
+            let entry = plugin_tasks_by_root.entry(root).or_default();
+            for (task_name, task_config) in &plugin.tasks {
+                if entry.contains_key(task_name) {
+                    diagnostics.push(diagnostic(
+                        "warning",
+                        "polyforge.plugin.task_conflict",
+                        format!(
+                            "plugin '{}' task '{}' conflicts with another plugin at the same package; keeping the later definition",
+                            plugin.plugin.name, task_name
+                        ),
+                        None,
+                        Some(task_name),
+                        Some(plugin_path),
+                    ));
+                }
+                entry.insert(task_name.clone(), task_config.clone());
+            }
+        }
+    }
     drafts.sort_by(|left, right| {
         (&left.root, &left.kind, &left.name).cmp(&(&right.root, &right.kind, &right.name))
     });
@@ -1597,7 +1839,17 @@ pub fn load_workspace(root: &Path) -> Result<LoadedWorkspace, PolyForgeError> {
     let mut tasks = Vec::new();
     for package in &packages {
         let scripts = scripts_by_id.get(&package.id).cloned().unwrap_or_default();
-        tasks.extend(build_tasks(package, &scripts, &config, &mut diagnostics));
+        let plugin_tasks = plugin_tasks_by_root
+            .get(&package.root)
+            .cloned()
+            .unwrap_or_default();
+        tasks.extend(build_tasks(
+            package,
+            &scripts,
+            &config,
+            &plugin_tasks,
+            &mut diagnostics,
+        ));
     }
     tasks.sort_by(|left, right| left.id.cmp(&right.id));
     let mut tools = config.tools.clone();
@@ -2189,6 +2441,8 @@ pub struct Lockfile {
     pub workspace_graph_hash: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub config_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_hash: Option<String>,
     pub packages: Vec<LockPackage>,
     pub tools: Vec<LockTool>,
     pub tasks: Vec<LockTask>,
@@ -2249,11 +2503,15 @@ pub fn build_lockfile(workspace: &LoadedWorkspace) -> Lockfile {
             definition_hash: task_definition_hash(task),
         })
         .collect();
+    let policy_hash = serde_json::to_string(&workspace.config.policy)
+        .ok()
+        .map(|serialized| sha256_digest(serialized.as_bytes()));
     Lockfile {
         version: LOCKFILE_VERSION,
         polyforge_version: MODULE_VERSION.to_string(),
         workspace_graph_hash: sha256_digest(graph_view.to_string().as_bytes()),
         config_hash: workspace.config_sha256.clone(),
+        policy_hash,
         packages,
         tools,
         tasks,
@@ -2294,6 +2552,9 @@ pub fn render_lockfile(lockfile: &Lockfile) -> Result<String, PolyForgeError> {
     );
     if let Some(config_hash) = &lockfile.config_hash {
         let _ = writeln!(out, "config_hash = {}", toml_string(config_hash));
+    }
+    if let Some(policy_hash) = &lockfile.policy_hash {
+        let _ = writeln!(out, "policy_hash = {}", toml_string(policy_hash));
     }
     for package in &lockfile.packages {
         let _ = writeln!(out, "\n[[packages]]");
@@ -2361,6 +2622,9 @@ pub fn verify_lockfile(
     }
     if expected.config_hash != current.config_hash {
         differences.push("Forge.toml/config hash changed".to_string());
+    }
+    if expected.policy_hash != current.policy_hash {
+        differences.push("policy configuration hash changed".to_string());
     }
     let expected_packages: BTreeMap<&str, &LockPackage> = expected
         .packages
@@ -2774,6 +3038,71 @@ fn validate_cache_config(cache: &CacheConfig) -> Result<(), PolyForgeError> {
         }
     }
     Ok(())
+}
+
+fn validate_policy_config(policy: &PolicyConfig) -> Result<(), PolyForgeError> {
+    for (label, value) in [
+        ("policy.license_policy", policy.license_policy.as_deref()),
+        ("policy.security_policy", policy.security_policy.as_deref()),
+    ] {
+        if let Some(mode) = value {
+            if !matches!(mode.to_ascii_lowercase().as_str(), "off" | "warn" | "error") {
+                return Err(PolyForgeError::InvalidConfig(format!(
+                    "{label} '{mode}' must be one of off, warn or error"
+                )));
+            }
+        }
+    }
+    for (label, value) in [
+        (
+            "policy.vulnerabilities.fail_on",
+            policy.vulnerabilities.fail_on.as_deref(),
+        ),
+        (
+            "policy.vulnerabilities.warn_on",
+            policy.vulnerabilities.warn_on.as_deref(),
+        ),
+    ] {
+        if let Some(severity) = value {
+            if severity_rank(severity).is_none() {
+                return Err(PolyForgeError::InvalidConfig(format!(
+                    "{label} '{severity}' is not a known severity (unknown, info, low, medium, high, critical)"
+                )));
+            }
+        }
+    }
+    if policy.licenses.allow.len() > 1024 || policy.licenses.deny.len() > 1024 {
+        return Err(PolyForgeError::InvalidConfig(
+            "policy license allow/deny lists must each contain at most 1024 entries".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn severity_rank(raw: &str) -> Option<u8> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "none" | "unknown" => Some(0),
+        "info" | "informational" => Some(1),
+        "low" => Some(2),
+        "medium" | "moderate" => Some(3),
+        "high" => Some(4),
+        "critical" => Some(5),
+        _ => None,
+    }
+}
+
+fn normalize_severity(raw: Option<&str>) -> String {
+    match raw.map(|value| value.trim().to_ascii_lowercase()) {
+        Some(value) if matches!(value.as_str(), "critical") => "critical".to_string(),
+        Some(value) if matches!(value.as_str(), "high") => "high".to_string(),
+        Some(value) if matches!(value.as_str(), "medium" | "moderate") => "medium".to_string(),
+        Some(value) if matches!(value.as_str(), "low") => "low".to_string(),
+        Some(value) if matches!(value.as_str(), "info" | "informational" | "none") => {
+            "info".to_string()
+        }
+        Some(value) if matches!(value.as_str(), "unknown") => "unknown".to_string(),
+        _ => "unknown".to_string(),
+    }
 }
 
 fn normalize_remote_url(raw: &str) -> Result<String, String> {
@@ -4667,4 +4996,1935 @@ pub fn serve_cache_http(
         let (status, content_type, body) = route_cache_request(&request, &options);
         let _ = send_http_response(&mut stream, status, content_type, &body);
     }
+}
+
+pub const RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION: &str = "polyforge.recorded.v1";
+pub const AUDIT_SCHEMA_VERSION: &str = "polyforge.audit.v1";
+pub const LICENSE_SCHEMA_VERSION: &str = "polyforge.licenses.v1";
+pub const SBOM_SPEC_VERSION: &str = "1.7";
+pub const POLICY_SCHEMA_VERSION: &str = "polyforge.policy.v1";
+const MAX_RECORDED_INPUT_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_ANALYZER_INPUT_BYTES: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RecordedDependency {
+    pub ecosystem: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RecordedVulnerability {
+    pub id: String,
+    pub package: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub severity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixed_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RecordedSupplyChain {
+    pub schema_version: String,
+    #[serde(default)]
+    pub dependencies: Vec<RecordedDependency>,
+    #[serde(default)]
+    pub vulnerabilities: Vec<RecordedVulnerability>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct LicenseComponent {
+    pub ecosystem: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license_source: Option<String>,
+    pub scope: String,
+    pub first_party: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_id: Option<String>,
+    pub source: String,
+    pub resolved_from_recorded: bool,
+}
+
+fn read_bounded_input(path: &Path, limit: u64, label: &str) -> Result<Vec<u8>, PolyForgeError> {
+    let metadata = fs::symlink_metadata(path).map_err(|error| io_error(path, error))?;
+    if !metadata.file_type().is_file() {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "{label} {} is not a regular file",
+            path.display()
+        )));
+    }
+    if metadata.len() > limit {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "{label} {} exceeds the {} byte limit",
+            path.display(),
+            limit
+        )));
+    }
+    fs::read(path).map_err(|error| io_error(path, error))
+}
+
+fn normalized_required(value: &str, label: &str, max_len: usize) -> Result<String, PolyForgeError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > max_len {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "{label} must be 1..={max_len} characters"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn normalized_optional(
+    value: &Option<String>,
+    label: &str,
+    max_len: usize,
+) -> Result<Option<String>, PolyForgeError> {
+    match value {
+        None => Ok(None),
+        Some(text) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if trimmed.len() > max_len {
+                return Err(PolyForgeError::InvalidRecorded(format!(
+                    "{label} exceeds {max_len} characters"
+                )));
+            }
+            Ok(Some(trimmed.to_string()))
+        }
+    }
+}
+
+pub fn parse_recorded_supply_chain(bytes: &[u8]) -> Result<RecordedSupplyChain, PolyForgeError> {
+    if bytes.len() as u64 > MAX_RECORDED_INPUT_BYTES {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "recorded supply-chain input exceeds {MAX_RECORDED_INPUT_BYTES} bytes"
+        )));
+    }
+    let mut recorded: RecordedSupplyChain = serde_json::from_slice(bytes).map_err(|error| {
+        PolyForgeError::InvalidRecorded(format!("recorded input is not valid JSON: {error}"))
+    })?;
+    if recorded.schema_version != RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "unsupported recorded schema_version '{}'; expected '{RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION}'",
+            recorded.schema_version
+        )));
+    }
+    if recorded.dependencies.len() > 100_000 || recorded.vulnerabilities.len() > 100_000 {
+        return Err(PolyForgeError::InvalidRecorded(
+            "recorded input lists more than 100000 dependencies or vulnerabilities".to_string(),
+        ));
+    }
+    for (index, dependency) in recorded.dependencies.iter_mut().enumerate() {
+        dependency.ecosystem = normalized_required(
+            &dependency.ecosystem,
+            &format!("dependencies[{index}].ecosystem"),
+            64,
+        )?;
+        dependency.name = normalized_required(
+            &dependency.name,
+            &format!("dependencies[{index}].name"),
+            256,
+        )?;
+        dependency.version = normalized_optional(
+            &dependency.version,
+            &format!("dependencies[{index}].version"),
+            256,
+        )?;
+        dependency.license = normalized_optional(
+            &dependency.license,
+            &format!("dependencies[{index}].license"),
+            512,
+        )?;
+        dependency.scope = normalized_optional(
+            &dependency.scope,
+            &format!("dependencies[{index}].scope"),
+            64,
+        )?;
+        dependency.source = normalized_optional(
+            &dependency.source,
+            &format!("dependencies[{index}].source"),
+            512,
+        )?;
+    }
+    for (index, vulnerability) in recorded.vulnerabilities.iter_mut().enumerate() {
+        vulnerability.id = normalized_required(
+            &vulnerability.id,
+            &format!("vulnerabilities[{index}].id"),
+            256,
+        )?;
+        vulnerability.package = normalized_required(
+            &vulnerability.package,
+            &format!("vulnerabilities[{index}].package"),
+            256,
+        )?;
+        vulnerability.version = normalized_optional(
+            &vulnerability.version,
+            &format!("vulnerabilities[{index}].version"),
+            256,
+        )?;
+        vulnerability.severity = normalized_optional(
+            &vulnerability.severity,
+            &format!("vulnerabilities[{index}].severity"),
+            32,
+        )?;
+        vulnerability.title = normalized_optional(
+            &vulnerability.title,
+            &format!("vulnerabilities[{index}].title"),
+            1024,
+        )?;
+        vulnerability.source_tool = normalized_optional(
+            &vulnerability.source_tool,
+            &format!("vulnerabilities[{index}].source_tool"),
+            128,
+        )?;
+        if vulnerability.aliases.len() > 256 || vulnerability.fixed_versions.len() > 256 {
+            return Err(PolyForgeError::InvalidRecorded(format!(
+                "vulnerabilities[{index}] has too many aliases or fixed_versions"
+            )));
+        }
+        for alias in &vulnerability.aliases {
+            normalized_required(alias, &format!("vulnerabilities[{index}].aliases"), 256)?;
+        }
+        for fixed in &vulnerability.fixed_versions {
+            normalized_required(
+                fixed,
+                &format!("vulnerabilities[{index}].fixed_versions"),
+                256,
+            )?;
+        }
+    }
+    Ok(recorded)
+}
+
+pub fn load_recorded_supply_chain(path: &Path) -> Result<RecordedSupplyChain, PolyForgeError> {
+    let bytes = read_bounded_input(path, MAX_RECORDED_INPUT_BYTES, "recorded input")?;
+    parse_recorded_supply_chain(&bytes)
+}
+
+fn string_list(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_cargo_audit(value: &Value) -> Result<Vec<RecordedVulnerability>, String> {
+    let list = value["vulnerabilities"]["list"]
+        .as_array()
+        .or_else(|| value["vulnerabilities"].as_array())
+        .ok_or_else(|| "cargo-audit JSON has no vulnerabilities.list array".to_string())?;
+    let mut out = Vec::new();
+    for item in list {
+        let advisory = &item["advisory"];
+        let package = &item["package"];
+        let Some(id) = advisory["id"].as_str().or_else(|| item["id"].as_str()) else {
+            continue;
+        };
+        let Some(name) = package["name"]
+            .as_str()
+            .or_else(|| item["package"].as_str())
+        else {
+            continue;
+        };
+        let severity = advisory["severity"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| {
+                advisory["cvss"].as_f64().map(|score| match score {
+                    score if score >= 9.0 => "critical".to_string(),
+                    score if score >= 7.0 => "high".to_string(),
+                    score if score >= 4.0 => "medium".to_string(),
+                    score if score > 0.0 => "low".to_string(),
+                    _ => "unknown".to_string(),
+                })
+            });
+        out.push(RecordedVulnerability {
+            id: id.to_string(),
+            package: name.to_string(),
+            version: package["version"]
+                .as_str()
+                .or_else(|| item["version"].as_str())
+                .map(str::to_string),
+            severity,
+            title: advisory["title"].as_str().map(str::to_string),
+            source_tool: Some("cargo-audit".to_string()),
+            aliases: string_list(&advisory["aliases"]),
+            fixed_versions: string_list(&item["versions"]["patched"]),
+        });
+    }
+    Ok(out)
+}
+
+fn parse_npm_audit(value: &Value) -> Result<Vec<RecordedVulnerability>, String> {
+    let mut out = Vec::new();
+    let vulnerabilities = value["vulnerabilities"].as_object();
+    let advisories = value["advisories"].as_object();
+    if vulnerabilities.is_none() && advisories.is_none() {
+        return Err("npm audit JSON has no vulnerabilities or advisories object".to_string());
+    }
+    if let Some(map) = vulnerabilities {
+        let mut names: Vec<&String> = map.keys().collect();
+        names.sort();
+        for name in names {
+            let entry = &map[name];
+            let severity = entry["severity"].as_str().map(str::to_string);
+            let package_name = entry["name"].as_str().unwrap_or(name);
+            let range = entry["range"].as_str().map(str::to_string);
+            let mut emitted = false;
+            if let Some(via) = entry["via"].as_array() {
+                for issue in via {
+                    let Some(object) = issue.as_object() else {
+                        continue;
+                    };
+                    let title = object
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .unwrap_or("npm audit advisory");
+                    let id = object
+                        .get("source")
+                        .map(|source| match source {
+                            Value::String(text) => format!("npm:{text}"),
+                            other => format!("npm:{other}"),
+                        })
+                        .or_else(|| {
+                            object
+                                .get("url")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                        })
+                        .unwrap_or_else(|| format!("npm-audit:{package_name}:{title}"));
+                    out.push(RecordedVulnerability {
+                        id,
+                        package: package_name.to_string(),
+                        version: range.clone(),
+                        severity: object
+                            .get("severity")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                            .or_else(|| severity.clone()),
+                        title: Some(title.to_string()),
+                        source_tool: Some("npm-audit".to_string()),
+                        aliases: string_list(&object["cwe"]),
+                        fixed_versions: Vec::new(),
+                    });
+                    emitted = true;
+                }
+            }
+            if !emitted {
+                out.push(RecordedVulnerability {
+                    id: format!("npm-audit:{package_name}"),
+                    package: package_name.to_string(),
+                    version: range,
+                    severity,
+                    title: Some("npm audit advisory".to_string()),
+                    source_tool: Some("npm-audit".to_string()),
+                    aliases: Vec::new(),
+                    fixed_versions: Vec::new(),
+                });
+            }
+        }
+    }
+    if let Some(map) = advisories {
+        let mut ids: Vec<&String> = map.keys().collect();
+        ids.sort();
+        for id in ids {
+            let entry = &map[id];
+            let Some(package) = entry["module_name"].as_str() else {
+                continue;
+            };
+            out.push(RecordedVulnerability {
+                id: format!("npm:{id}"),
+                package: package.to_string(),
+                version: entry["vulnerable_versions"].as_str().map(str::to_string),
+                severity: entry["severity"].as_str().map(str::to_string),
+                title: entry["title"].as_str().map(str::to_string),
+                source_tool: Some("npm-audit".to_string()),
+                aliases: string_list(&entry["cves"]),
+                fixed_versions: entry["patched_versions"]
+                    .as_str()
+                    .map(|value| vec![value.to_string()])
+                    .unwrap_or_default(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn parse_pip_audit(value: &Value) -> Result<Vec<RecordedVulnerability>, String> {
+    let dependencies = if let Some(array) = value.as_array() {
+        array
+    } else if let Some(array) = value["dependencies"].as_array() {
+        array
+    } else {
+        return Err("pip-audit JSON must be an array or contain a dependencies array".to_string());
+    };
+    let mut out = Vec::new();
+    for dependency in dependencies {
+        let Some(name) = dependency["name"]
+            .as_str()
+            .or_else(|| dependency["package"].as_str())
+        else {
+            continue;
+        };
+        let version = dependency["version"].as_str().map(str::to_string);
+        let Some(vulns) = dependency["vulns"].as_array() else {
+            continue;
+        };
+        for vuln in vulns {
+            let Some(id) = vuln["id"].as_str() else {
+                continue;
+            };
+            out.push(RecordedVulnerability {
+                id: id.to_string(),
+                package: name.to_string(),
+                version: version.clone(),
+                severity: vuln["severity"].as_str().map(str::to_string),
+                title: vuln["description"]
+                    .as_str()
+                    .map(|description| description.chars().take(1024).collect()),
+                source_tool: Some("pip-audit".to_string()),
+                aliases: string_list(&vuln["aliases"]),
+                fixed_versions: string_list(&vuln["fix_versions"]),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn parse_govulncheck(bytes: &[u8]) -> Result<Vec<RecordedVulnerability>, String> {
+    let mut out = Vec::new();
+    let stream = serde_json::Deserializer::from_slice(bytes).into_iter::<Value>();
+    let mut messages = 0usize;
+    for item in stream {
+        let value = item.map_err(|error| format!("govulncheck output is not JSON: {error}"))?;
+        messages += 1;
+        let finding = &value["finding"];
+        let Some(osv) = finding["osv"].as_str() else {
+            continue;
+        };
+        let trace = finding["trace"].as_array();
+        let first = trace.and_then(|items| items.first());
+        let package = first
+            .and_then(|entry| {
+                entry["module"]
+                    .as_str()
+                    .or_else(|| entry["package"].as_str())
+            })
+            .unwrap_or("unknown");
+        let version = first
+            .and_then(|entry| entry["version"].as_str())
+            .map(str::to_string);
+        let fixed_versions = if let Some(fixed) = finding["fixed_version"].as_str() {
+            vec![fixed.to_string()]
+        } else {
+            string_list(&finding["fixed_versions"])
+        };
+        out.push(RecordedVulnerability {
+            id: osv.to_string(),
+            package: package.to_string(),
+            version,
+            severity: None,
+            title: finding["summary"]
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| Some(format!("govulncheck finding {osv}"))),
+            source_tool: Some("govulncheck".to_string()),
+            aliases: Vec::new(),
+            fixed_versions,
+        });
+    }
+    if messages == 0 && !bytes.iter().all(u8::is_ascii_whitespace) {
+        return Err("govulncheck output contained no JSON messages".to_string());
+    }
+    Ok(out)
+}
+
+fn dedupe_vulnerabilities(
+    vulnerabilities: Vec<RecordedVulnerability>,
+    source_tool: &str,
+) -> Vec<RecordedVulnerability> {
+    let mut map: BTreeMap<(String, String, Option<String>), RecordedVulnerability> =
+        BTreeMap::new();
+    for mut vulnerability in vulnerabilities {
+        vulnerability.severity = Some(normalize_severity(vulnerability.severity.as_deref()));
+        if vulnerability.source_tool.is_none() {
+            vulnerability.source_tool = Some(source_tool.to_string());
+        }
+        let key = (
+            vulnerability.id.to_ascii_lowercase(),
+            vulnerability.package.to_ascii_lowercase(),
+            vulnerability.version.clone(),
+        );
+        map.entry(key).or_insert(vulnerability);
+    }
+    map.into_values().collect()
+}
+
+/// Normalize recorded output from a supported analyzer into `polyforge.audit.v1`.
+pub fn normalize_analyzer_output(tool: &str, bytes: &[u8]) -> Result<Value, PolyForgeError> {
+    if bytes.len() as u64 > MAX_ANALYZER_INPUT_BYTES {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "analyzer input exceeds {MAX_ANALYZER_INPUT_BYTES} bytes"
+        )));
+    }
+    let tool_key = tool.trim().to_ascii_lowercase();
+    let vulnerabilities = match tool_key.as_str() {
+        "cargo-audit" => {
+            let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+                PolyForgeError::InvalidRecorded(format!(
+                    "cargo-audit input is not valid JSON: {error}"
+                ))
+            })?;
+            parse_cargo_audit(&value).map_err(PolyForgeError::InvalidRecorded)?
+        }
+        "npm-audit" => {
+            let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+                PolyForgeError::InvalidRecorded(format!(
+                    "npm-audit input is not valid JSON: {error}"
+                ))
+            })?;
+            parse_npm_audit(&value).map_err(PolyForgeError::InvalidRecorded)?
+        }
+        "pip-audit" => {
+            let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+                PolyForgeError::InvalidRecorded(format!(
+                    "pip-audit input is not valid JSON: {error}"
+                ))
+            })?;
+            parse_pip_audit(&value).map_err(PolyForgeError::InvalidRecorded)?
+        }
+        "govulncheck" => {
+            parse_govulncheck(bytes).map_err(PolyForgeError::InvalidRecorded)?
+        }
+        other => {
+            return Err(PolyForgeError::InvalidRecorded(format!(
+                "unsupported analyzer tool '{other}'; expected cargo-audit, npm-audit, pip-audit or govulncheck"
+            )))
+        }
+    };
+    let vulnerabilities = dedupe_vulnerabilities(vulnerabilities, &tool_key);
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut diagnostics = Vec::new();
+    for vulnerability in &vulnerabilities {
+        let severity = normalize_severity(vulnerability.severity.as_deref());
+        *counts.entry(severity.clone()).or_insert(0) += 1;
+        let diagnostic_severity = match severity.as_str() {
+            "critical" | "high" => "error",
+            "medium" | "low" => "warning",
+            _ => "info",
+        };
+        let title = vulnerability
+            .title
+            .as_deref()
+            .map(|title| format!(": {title}"))
+            .unwrap_or_default();
+        diagnostics.push(Diagnostic {
+            code: "PF-VULN-001".to_string(),
+            severity: diagnostic_severity.to_string(),
+            message: format!(
+                "{} affects {} {}{}",
+                vulnerability.id,
+                vulnerability.package,
+                vulnerability
+                    .version
+                    .as_deref()
+                    .unwrap_or("(version unknown)"),
+                title
+            ),
+            primary: Some(DiagnosticPrimary {
+                package: Some(vulnerability.package.clone()),
+                task: None,
+                path: None,
+            }),
+            related: vulnerability.aliases.clone(),
+            suggestions: if vulnerability.fixed_versions.is_empty() {
+                Vec::new()
+            } else {
+                vec![format!(
+                    "upgrade to a fixed version: {}",
+                    vulnerability.fixed_versions.join(", ")
+                )]
+            },
+        });
+    }
+    diagnostics.sort_by(|left, right| {
+        (&left.code, &left.primary, &left.message).cmp(&(
+            &right.code,
+            &right.primary,
+            &right.message,
+        ))
+    });
+    Ok(json!({
+        "schema_version": AUDIT_SCHEMA_VERSION,
+        "tool": tool_key,
+        "input_sha256": sha256_digest(bytes),
+        "vulnerabilities": vulnerabilities,
+        "counts": {
+            "total": vulnerabilities.len(),
+            "by_severity": counts,
+        },
+        "diagnostics": diagnostics,
+        "limitations": [
+            "Normalized from recorded analyzer JSON supplied by the operator; no analyzer, package manager or repository code was executed.",
+            "Severity mapping and fixed-version extraction are best-effort and depend on the analyzer output shape; missing severity is reported as unknown.",
+        ],
+    }))
+}
+
+pub fn load_analyzer_output(tool: &str, path: &Path) -> Result<Value, PolyForgeError> {
+    let bytes = read_bounded_input(path, MAX_ANALYZER_INPUT_BYTES, "analyzer output")?;
+    normalize_analyzer_output(tool, &bytes)
+}
+
+/// Read a normalized `polyforge.audit.v1` file for policy checks.
+pub fn load_normalized_audit(path: &Path) -> Result<Vec<RecordedVulnerability>, PolyForgeError> {
+    let bytes = read_bounded_input(path, MAX_RECORDED_INPUT_BYTES, "normalized audit")?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        PolyForgeError::InvalidRecorded(format!("normalized audit is not valid JSON: {error}"))
+    })?;
+    if value["schema_version"] != AUDIT_SCHEMA_VERSION {
+        return Err(PolyForgeError::InvalidRecorded(format!(
+            "unsupported normalized audit schema_version '{}'; expected '{AUDIT_SCHEMA_VERSION}'",
+            value["schema_version"]
+        )));
+    }
+    let items = value["vulnerabilities"].as_array().ok_or_else(|| {
+        PolyForgeError::InvalidRecorded("normalized audit has no vulnerabilities array".to_string())
+    })?;
+    let vulnerabilities: Vec<RecordedVulnerability> =
+        serde_json::from_value(Value::Array(items.clone())).map_err(|error| {
+            PolyForgeError::InvalidRecorded(format!(
+                "normalized audit vulnerabilities are invalid: {error}"
+            ))
+        })?;
+    Ok(dedupe_vulnerabilities(vulnerabilities, "normalized-audit"))
+}
+
+fn ecosystem_for_kind(kind: &str) -> String {
+    match kind {
+        "rust" => "cargo".to_string(),
+        "node" => "npm".to_string(),
+        "python" => "pypi".to_string(),
+        "go" => "golang".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn package_manifest_text(
+    workspace: &LoadedWorkspace,
+    package: &Package,
+) -> Result<Option<String>, PolyForgeError> {
+    let Some(bytes) = read_manifest_bytes(&workspace.root, &package.manifest_path)? else {
+        return Ok(None);
+    };
+    Ok(String::from_utf8(bytes).ok())
+}
+
+fn requirement_name_and_version(spec: &str) -> Option<(String, Option<String>)> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.starts_with('#') {
+        return None;
+    }
+    let name_end = trimmed
+        .find(['[', '<', '>', '=', '!', '~', ' ', ';', '@'])
+        .unwrap_or(trimmed.len());
+    let name = trimmed[..name_end].trim();
+    if name.is_empty() {
+        return None;
+    }
+    let version = trimmed.find("==").map(|index| {
+        trimmed[index + 2..]
+            .split([',', ';', ' ', '\t'])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    });
+    Some((name.to_string(), version.filter(|value| !value.is_empty())))
+}
+
+fn parse_cargo_manifest_components(
+    text: &str,
+    package: &Package,
+    ecosystem: &str,
+    components: &mut Vec<LicenseComponent>,
+) {
+    let table = text.parse::<toml::Table>().unwrap_or_default();
+    let package_table = table.get("package").and_then(toml::Value::as_table);
+    let license = package_table
+        .and_then(|table| table.get("license"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let license_file = package_table
+        .and_then(|table| table.get("license-file"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    components.push(LicenseComponent {
+        ecosystem: ecosystem.to_string(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+        license,
+        license_file,
+        license_source: Some(package.manifest_path.clone()),
+        scope: "first-party".to_string(),
+        first_party: true,
+        package_id: Some(package.id.clone()),
+        source: package.manifest_path.clone(),
+        resolved_from_recorded: false,
+    });
+    for (section, scope) in [
+        ("dependencies", "runtime"),
+        ("dev-dependencies", "development"),
+        ("build-dependencies", "build"),
+    ] {
+        let Some(deps) = table.get(section).and_then(toml::Value::as_table) else {
+            continue;
+        };
+        for (name, value) in deps {
+            let dep_name = value
+                .as_table()
+                .and_then(|entry| entry.get("package"))
+                .and_then(toml::Value::as_str)
+                .unwrap_or(name);
+            let version = value.as_str().map(str::to_string).or_else(|| {
+                value
+                    .as_table()
+                    .and_then(|entry| entry.get("version"))
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_string)
+            });
+            let optional = value
+                .as_table()
+                .and_then(|entry| entry.get("optional"))
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(false);
+            components.push(LicenseComponent {
+                ecosystem: ecosystem.to_string(),
+                name: dep_name.to_string(),
+                version,
+                license: None,
+                license_file: None,
+                license_source: None,
+                scope: if optional {
+                    "optional".to_string()
+                } else {
+                    scope.to_string()
+                },
+                first_party: false,
+                package_id: Some(package.id.clone()),
+                source: package.manifest_path.clone(),
+                resolved_from_recorded: false,
+            });
+        }
+    }
+}
+
+fn parse_node_manifest_components(
+    text: &str,
+    package: &Package,
+    ecosystem: &str,
+    components: &mut Vec<LicenseComponent>,
+) {
+    let value: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+    let license = match &value["license"] {
+        Value::String(text) => Some(text.trim().to_string()).filter(|value| !value.is_empty()),
+        Value::Object(object) => object
+            .get("type")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+        _ => None,
+    };
+    components.push(LicenseComponent {
+        ecosystem: ecosystem.to_string(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+        license,
+        license_file: None,
+        license_source: Some(package.manifest_path.clone()),
+        scope: "first-party".to_string(),
+        first_party: true,
+        package_id: Some(package.id.clone()),
+        source: package.manifest_path.clone(),
+        resolved_from_recorded: false,
+    });
+    for (section, scope) in [
+        ("dependencies", "runtime"),
+        ("devDependencies", "development"),
+        ("peerDependencies", "peer"),
+        ("optionalDependencies", "optional"),
+    ] {
+        let Some(deps) = value[section].as_object() else {
+            continue;
+        };
+        for (name, version) in deps {
+            components.push(LicenseComponent {
+                ecosystem: ecosystem.to_string(),
+                name: name.clone(),
+                version: version.as_str().map(str::to_string),
+                license: None,
+                license_file: None,
+                license_source: None,
+                scope: scope.to_string(),
+                first_party: false,
+                package_id: Some(package.id.clone()),
+                source: package.manifest_path.clone(),
+                resolved_from_recorded: false,
+            });
+        }
+    }
+}
+
+fn toml_license_value(value: Option<&toml::Value>) -> (Option<String>, Option<String>) {
+    match value {
+        Some(toml::Value::String(text)) => (
+            Some(text.trim().to_string()).filter(|v| !v.is_empty()),
+            None,
+        ),
+        Some(toml::Value::Table(table)) => (
+            table
+                .get("text")
+                .and_then(toml::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string),
+            table
+                .get("file")
+                .and_then(toml::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string),
+        ),
+        _ => (None, None),
+    }
+}
+
+fn parse_python_manifest_components(
+    text: &str,
+    package: &Package,
+    ecosystem: &str,
+    components: &mut Vec<LicenseComponent>,
+) {
+    if package.manifest_path.ends_with("requirements.txt") {
+        components.push(LicenseComponent {
+            ecosystem: ecosystem.to_string(),
+            name: package.name.clone(),
+            version: package.version.clone(),
+            license: None,
+            license_file: None,
+            license_source: None,
+            scope: "first-party".to_string(),
+            first_party: true,
+            package_id: Some(package.id.clone()),
+            source: package.manifest_path.clone(),
+            resolved_from_recorded: false,
+        });
+        for line in text.lines() {
+            let trimmed = line.split('#').next().unwrap_or("").trim();
+            if trimmed.is_empty()
+                || trimmed.starts_with('-')
+                || trimmed.starts_with("http://")
+                || trimmed.starts_with("https://")
+            {
+                continue;
+            }
+            let spec = trimmed.split(';').next().unwrap_or(trimmed);
+            if let Some((name, version)) = requirement_name_and_version(spec) {
+                components.push(LicenseComponent {
+                    ecosystem: ecosystem.to_string(),
+                    name,
+                    version,
+                    license: None,
+                    license_file: None,
+                    license_source: None,
+                    scope: "runtime".to_string(),
+                    first_party: false,
+                    package_id: Some(package.id.clone()),
+                    source: package.manifest_path.clone(),
+                    resolved_from_recorded: false,
+                });
+            }
+        }
+        return;
+    }
+    let table = text.parse::<toml::Table>().unwrap_or_default();
+    let project = table.get("project").and_then(toml::Value::as_table);
+    let poetry = table
+        .get("tool")
+        .and_then(toml::Value::as_table)
+        .and_then(|tool| tool.get("poetry"))
+        .and_then(toml::Value::as_table);
+    let (mut license, license_file) = toml_license_value(project.and_then(|p| p.get("license")));
+    if license.is_none() {
+        let poetry_license = poetry
+            .and_then(|p| p.get("license"))
+            .and_then(toml::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        if poetry_license.is_some() {
+            license = poetry_license;
+        }
+    }
+    components.push(LicenseComponent {
+        ecosystem: ecosystem.to_string(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+        license,
+        license_file,
+        license_source: Some(package.manifest_path.clone()),
+        scope: "first-party".to_string(),
+        first_party: true,
+        package_id: Some(package.id.clone()),
+        source: package.manifest_path.clone(),
+        resolved_from_recorded: false,
+    });
+    if let Some(deps) = project
+        .and_then(|p| p.get("dependencies"))
+        .and_then(toml::Value::as_array)
+    {
+        for dep in deps {
+            let Some(spec) = dep.as_str() else {
+                continue;
+            };
+            if let Some((name, version)) = requirement_name_and_version(spec) {
+                components.push(LicenseComponent {
+                    ecosystem: ecosystem.to_string(),
+                    name,
+                    version,
+                    license: None,
+                    license_file: None,
+                    license_source: None,
+                    scope: "runtime".to_string(),
+                    first_party: false,
+                    package_id: Some(package.id.clone()),
+                    source: package.manifest_path.clone(),
+                    resolved_from_recorded: false,
+                });
+            }
+        }
+    }
+    if let Some(deps) = poetry
+        .and_then(|p| p.get("dependencies"))
+        .and_then(toml::Value::as_table)
+    {
+        for (name, value) in deps {
+            if name.eq_ignore_ascii_case("python") {
+                continue;
+            }
+            let version = value.as_str().map(str::to_string).or_else(|| {
+                value
+                    .as_table()
+                    .and_then(|entry| entry.get("version"))
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_string)
+            });
+            components.push(LicenseComponent {
+                ecosystem: ecosystem.to_string(),
+                name: name.clone(),
+                version,
+                license: None,
+                license_file: None,
+                license_source: None,
+                scope: "runtime".to_string(),
+                first_party: false,
+                package_id: Some(package.id.clone()),
+                source: package.manifest_path.clone(),
+                resolved_from_recorded: false,
+            });
+        }
+    }
+    if let Some(groups) = poetry
+        .and_then(|p| p.get("group"))
+        .and_then(toml::Value::as_table)
+    {
+        for (group, value) in groups {
+            let Some(deps) = value
+                .as_table()
+                .and_then(|entry| entry.get("dependencies"))
+                .and_then(toml::Value::as_table)
+            else {
+                continue;
+            };
+            for (name, value) in deps {
+                let version = value.as_str().map(str::to_string).or_else(|| {
+                    value
+                        .as_table()
+                        .and_then(|entry| entry.get("version"))
+                        .and_then(toml::Value::as_str)
+                        .map(str::to_string)
+                });
+                components.push(LicenseComponent {
+                    ecosystem: ecosystem.to_string(),
+                    name: name.clone(),
+                    version,
+                    license: None,
+                    license_file: None,
+                    license_source: None,
+                    scope: group.clone(),
+                    first_party: false,
+                    package_id: Some(package.id.clone()),
+                    source: package.manifest_path.clone(),
+                    resolved_from_recorded: false,
+                });
+            }
+        }
+    }
+}
+
+fn parse_go_manifest_components(
+    text: &str,
+    package: &Package,
+    ecosystem: &str,
+    components: &mut Vec<LicenseComponent>,
+) {
+    components.push(LicenseComponent {
+        ecosystem: ecosystem.to_string(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+        license: None,
+        license_file: None,
+        license_source: None,
+        scope: "first-party".to_string(),
+        first_party: true,
+        package_id: Some(package.id.clone()),
+        source: package.manifest_path.clone(),
+        resolved_from_recorded: false,
+    });
+    let mut in_block = false;
+    for raw_line in text.lines() {
+        let line = raw_line.split("//").next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("require (") || line == "require(" {
+            in_block = true;
+            continue;
+        }
+        if in_block && line == ")" {
+            in_block = false;
+            continue;
+        }
+        let candidate = if let Some(rest) = line.strip_prefix("require ") {
+            rest.trim()
+        } else if in_block {
+            line
+        } else {
+            continue;
+        };
+        let mut parts = candidate.split_whitespace();
+        let Some(module) = parts.next() else {
+            continue;
+        };
+        let version = parts.next().map(str::to_string);
+        if module.is_empty() || module == "(" {
+            continue;
+        }
+        components.push(LicenseComponent {
+            ecosystem: ecosystem.to_string(),
+            name: module.to_string(),
+            version,
+            license: None,
+            license_file: None,
+            license_source: None,
+            scope: "runtime".to_string(),
+            first_party: false,
+            package_id: Some(package.id.clone()),
+            source: package.manifest_path.clone(),
+            resolved_from_recorded: false,
+        });
+    }
+}
+
+fn license_components(
+    workspace: &LoadedWorkspace,
+    recorded: Option<&RecordedSupplyChain>,
+) -> Result<Vec<LicenseComponent>, PolyForgeError> {
+    let mut components = Vec::new();
+    for package in &workspace.packages {
+        let ecosystem = ecosystem_for_kind(&package.kind);
+        let Some(text) = package_manifest_text(workspace, package)? else {
+            continue;
+        };
+        match package.kind.as_str() {
+            "rust" => parse_cargo_manifest_components(&text, package, &ecosystem, &mut components),
+            "node" => parse_node_manifest_components(&text, package, &ecosystem, &mut components),
+            "python" => {
+                parse_python_manifest_components(&text, package, &ecosystem, &mut components)
+            }
+            "go" => parse_go_manifest_components(&text, package, &ecosystem, &mut components),
+            _ => {
+                components.push(LicenseComponent {
+                    ecosystem,
+                    name: package.name.clone(),
+                    version: package.version.clone(),
+                    license: None,
+                    license_file: None,
+                    license_source: None,
+                    scope: "first-party".to_string(),
+                    first_party: true,
+                    package_id: Some(package.id.clone()),
+                    source: package.manifest_path.clone(),
+                    resolved_from_recorded: false,
+                });
+            }
+        }
+    }
+    if let Some(recorded) = recorded {
+        let mut by_key: BTreeMap<(String, String), Vec<(usize, &RecordedDependency)>> =
+            BTreeMap::new();
+        for (index, dependency) in recorded.dependencies.iter().enumerate() {
+            by_key
+                .entry((
+                    dependency.ecosystem.to_ascii_lowercase(),
+                    dependency.name.to_ascii_lowercase(),
+                ))
+                .or_default()
+                .push((index, dependency));
+        }
+        let mut used = BTreeSet::new();
+        for component in &mut components {
+            if component.first_party {
+                continue;
+            }
+            let key = (
+                component.ecosystem.to_ascii_lowercase(),
+                component.name.to_ascii_lowercase(),
+            );
+            let Some(candidates) = by_key.get(&key) else {
+                continue;
+            };
+            let chosen = candidates
+                .iter()
+                .find(|(_, candidate)| candidate.version == component.version)
+                .or_else(|| candidates.first());
+            if let Some((index, dependency)) = chosen {
+                used.insert(*index);
+                component.resolved_from_recorded = true;
+                if component.version.is_none() {
+                    component.version = dependency.version.clone();
+                }
+                if component.license.is_none() {
+                    component.license = dependency.license.clone();
+                    component.license_source = dependency
+                        .source
+                        .clone()
+                        .or_else(|| Some("recorded".to_string()));
+                }
+            }
+        }
+        for (index, dependency) in recorded.dependencies.iter().enumerate() {
+            if used.contains(&index) {
+                continue;
+            }
+            components.push(LicenseComponent {
+                ecosystem: dependency.ecosystem.to_ascii_lowercase(),
+                name: dependency.name.clone(),
+                version: dependency.version.clone(),
+                license: dependency.license.clone(),
+                license_file: None,
+                license_source: dependency.license.as_ref().map(|_| {
+                    dependency
+                        .source
+                        .clone()
+                        .unwrap_or_else(|| "recorded".to_string())
+                }),
+                scope: dependency
+                    .scope
+                    .clone()
+                    .unwrap_or_else(|| "recorded".to_string()),
+                first_party: false,
+                package_id: None,
+                source: dependency
+                    .source
+                    .clone()
+                    .unwrap_or_else(|| "recorded".to_string()),
+                resolved_from_recorded: true,
+            });
+        }
+    }
+    components.sort_by(|left, right| {
+        (
+            !left.first_party,
+            &left.ecosystem,
+            &left.name,
+            &left.version,
+            &left.scope,
+            &left.source,
+        )
+            .cmp(&(
+                !right.first_party,
+                &right.ecosystem,
+                &right.name,
+                &right.version,
+                &right.scope,
+                &right.source,
+            ))
+    });
+    Ok(components)
+}
+
+pub fn license_report_document(
+    workspace: &LoadedWorkspace,
+    recorded: Option<&RecordedSupplyChain>,
+) -> Result<Value, PolyForgeError> {
+    let components = license_components(workspace, recorded)?;
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut unknown = 0u64;
+    for component in &components {
+        match &component.license {
+            Some(license) => *counts.entry(license.clone()).or_insert(0) += 1,
+            None => {
+                unknown += 1;
+                *counts.entry("unknown".to_string()).or_insert(0) += 1;
+            }
+        }
+    }
+    let first_party = components.iter().filter(|c| c.first_party).count();
+    let dependencies = components.len().saturating_sub(first_party);
+    Ok(json!({
+        "schema_version": LICENSE_SCHEMA_VERSION,
+        "workspace": workspace.workspace_name,
+        "component_count": components.len(),
+        "first_party_count": first_party,
+        "dependency_count": dependencies,
+        "unknown_license_count": unknown,
+        "license_counts": counts,
+        "components": serde_json::to_value(&components).map_err(|error| PolyForgeError::Workspace(error.to_string()))?,
+        "limitations": [
+            "License data is read from static manifests and optional operator-supplied recorded dependency metadata; no package manager, registry or repository code is executed.",
+            "Manifest dependency versions are declarations, not a resolved dependency graph; unresolved/transitive licenses remain unknown unless supplied in recorded metadata.",
+        ],
+    }))
+}
+
+fn slug(value: &str) -> String {
+    let mut out = String::new();
+    for ch in value.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+            out.push(ch);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    if trimmed.is_empty() {
+        "unknown".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn unique_bom_ref(base: &str, used: &mut BTreeMap<String, usize>) -> String {
+    let count = used.entry(base.to_string()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        base.to_string()
+    } else {
+        format!("{base}#{count}")
+    }
+}
+
+fn deterministic_uuid(seed: &str) -> String {
+    let digest = sha256_digest(seed.as_bytes());
+    let hex = digest.strip_prefix("sha256:").unwrap_or(&digest);
+    let mut chars: Vec<char> = hex.chars().take(32).collect();
+    if chars.len() < 32 {
+        chars.resize(32, '0');
+    }
+    chars[12] = '4';
+    let variant = chars[16].to_digit(16).unwrap_or(8);
+    chars[16] = char::from_digit((variant & 3) | 8, 16).unwrap_or('8');
+    let segment = |start: usize, end: usize| chars[start..end].iter().collect::<String>();
+    format!(
+        "urn:uuid:{}-{}-{}-{}-{}",
+        segment(0, 8),
+        segment(8, 12),
+        segment(12, 16),
+        segment(16, 20),
+        segment(20, 32)
+    )
+}
+
+/// Generate a CycloneDX 1.7 SBOM of workspace packages and known direct/recorded
+/// dependencies. No tool, package manager or repository code is executed.
+pub fn sbom_cyclonedx_document(
+    workspace: &LoadedWorkspace,
+    recorded: Option<&RecordedSupplyChain>,
+) -> Result<Value, PolyForgeError> {
+    let components = license_components(workspace, recorded)?;
+    let mut used_refs = BTreeMap::new();
+    let mut package_refs: BTreeMap<String, String> = BTreeMap::new();
+    let mut package_manifest_hashes: BTreeMap<String, String> = BTreeMap::new();
+    for package in &workspace.packages {
+        package_manifest_hashes.insert(
+            package.id.clone(),
+            package
+                .manifest_sha256
+                .strip_prefix("sha256:")
+                .unwrap_or(&package.manifest_sha256)
+                .to_string(),
+        );
+    }
+    let mut dependency_refs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut bom_components = Vec::new();
+    let mut component_refs = Vec::new();
+    for component in &components {
+        let base = format!(
+            "pkg:polyforge/{}/{}@{}",
+            slug(&component.ecosystem),
+            slug(&component.name),
+            slug(component.version.as_deref().unwrap_or("unknown"))
+        );
+        let reference = unique_bom_ref(&base, &mut used_refs);
+        component_refs.push((reference.clone(), component));
+    }
+    for (reference, component) in &component_refs {
+        let mut value = json!({
+            "type": if component.first_party { "application" } else { "library" },
+            "bom-ref": reference,
+            "name": component.name,
+            "properties": [
+                {"name": "polyforge:ecosystem", "value": component.ecosystem},
+                {"name": "polyforge:scope", "value": component.scope},
+                {"name": "polyforge:first-party", "value": component.first_party.to_string()},
+                {"name": "polyforge:source", "value": component.source},
+                {"name": "polyforge:resolved-from-recorded", "value": component.resolved_from_recorded.to_string()},
+            ],
+        });
+        if let Some(version) = &component.version {
+            value["version"] = json!(version);
+        }
+        if let Some(package_id) = &component.package_id {
+            if let Some(properties) = value["properties"].as_array_mut() {
+                properties.push(json!({"name": "polyforge:package-id", "value": package_id}));
+            }
+        }
+        if let Some(license) = &component.license {
+            value["licenses"] = json!([{"license": {"name": license}}]);
+        }
+        if let Some(license_file) = &component.license_file {
+            if let Some(properties) = value["properties"].as_array_mut() {
+                properties.push(json!({"name": "polyforge:license-file", "value": license_file}));
+            }
+        }
+        if component.first_party {
+            if let Some(package_id) = &component.package_id {
+                if let Some(hash) = package_manifest_hashes.get(package_id) {
+                    value["hashes"] = json!([{"alg": "SHA-256", "content": hash}]);
+                }
+                package_refs.insert(package_id.clone(), reference.clone());
+            }
+        }
+        if let Some(package_id) = &component.package_id {
+            if !component.first_party || package_refs.get(package_id) != Some(reference) {
+                dependency_refs
+                    .entry(package_id.clone())
+                    .or_default()
+                    .insert(reference.clone());
+            }
+        }
+        bom_components.push(value);
+    }
+    let mut dependencies = Vec::new();
+    for package in &workspace.packages {
+        let Some(reference) = package_refs.get(&package.id) else {
+            continue;
+        };
+        let mut depends_on: BTreeSet<String> = BTreeSet::new();
+        if let Some(entries) = dependency_refs.get(&package.id) {
+            depends_on.extend(entries.iter().cloned());
+        }
+        for edge in workspace
+            .edges
+            .iter()
+            .filter(|edge| edge.from == package.id)
+        {
+            if let Some(target) = package_refs.get(&edge.to) {
+                depends_on.insert(target.clone());
+            }
+        }
+        dependencies.push(json!({
+            "ref": reference,
+            "dependsOn": depends_on.into_iter().collect::<Vec<_>>(),
+        }));
+    }
+    for (reference, component) in &component_refs {
+        if component.first_party {
+            continue;
+        }
+        dependencies.push(json!({
+            "ref": reference,
+            "dependsOn": [],
+        }));
+    }
+    let serial = deterministic_uuid(&format!(
+        "{}\n{}",
+        workspace.workspace_name,
+        workspace.config_sha256.as_deref().unwrap_or("no-config")
+    ));
+    Ok(json!({
+        "bomFormat": "CycloneDX",
+        "specVersion": SBOM_SPEC_VERSION,
+        "serialNumber": serial,
+        "version": 1,
+        "metadata": {
+            "tools": {
+                "components": [{
+                    "type": "application",
+                    "name": "pcara-polyforge",
+                    "version": MODULE_VERSION,
+                }]
+            }
+        },
+        "components": bom_components,
+        "dependencies": dependencies,
+        "properties": [
+            {"name": "polyforge:workspace", "value": workspace.workspace_name},
+            {"name": "polyforge:scope", "value": "static-manifests-and-recorded-dependencies"},
+        ],
+    }))
+}
+
+fn license_tokens(expression: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    for raw in
+        expression.split(|ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | '/' | ','))
+    {
+        let token = raw.trim();
+        if token.is_empty() || matches!(token.to_ascii_uppercase().as_str(), "OR" | "AND" | "WITH")
+        {
+            continue;
+        }
+        tokens.push(token.to_ascii_lowercase());
+    }
+    tokens
+}
+
+fn policy_mode_severity(mode: &str) -> &'static str {
+    match mode {
+        "error" => "error",
+        "off" => "info",
+        _ => "warning",
+    }
+}
+
+fn lockfile_names_for_ecosystem(ecosystem: &str) -> &'static [&'static str] {
+    match ecosystem {
+        "cargo" => &["Cargo.lock"],
+        "npm" => &["package-lock.json", "pnpm-lock.yaml", "yarn.lock"],
+        "pypi" => &["uv.lock", "poetry.lock"],
+        "golang" => &["go.sum"],
+        _ => &[],
+    }
+}
+
+fn component_label(component: &LicenseComponent) -> String {
+    format!(
+        "{}:{}@{}",
+        component.ecosystem,
+        component.name,
+        component.version.as_deref().unwrap_or("unknown")
+    )
+}
+
+pub fn policy_check_document(
+    workspace: &LoadedWorkspace,
+    recorded: Option<&RecordedSupplyChain>,
+    extra_vulnerabilities: &[RecordedVulnerability],
+) -> Result<Value, PolyForgeError> {
+    let policy = &workspace.config.policy;
+    let license_mode = policy
+        .license_policy
+        .as_deref()
+        .unwrap_or("warn")
+        .to_ascii_lowercase();
+    let security_mode = policy
+        .security_policy
+        .as_deref()
+        .unwrap_or("warn")
+        .to_ascii_lowercase();
+    let components = license_components(workspace, recorded)?;
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let mut missing_lockfile_ecosystems: BTreeSet<String> = BTreeSet::new();
+    let allow: BTreeSet<String> = policy
+        .licenses
+        .allow
+        .iter()
+        .flat_map(|entry| license_tokens(entry))
+        .collect();
+    let deny: BTreeSet<String> = policy
+        .licenses
+        .deny
+        .iter()
+        .flat_map(|entry| license_tokens(entry))
+        .collect();
+    if license_mode != "off" {
+        let severity = policy_mode_severity(&license_mode);
+        for component in &components {
+            let label = component_label(component);
+            let primary_package = component
+                .package_id
+                .clone()
+                .unwrap_or_else(|| format!("{}:{}", component.ecosystem, component.name));
+            if let Some(license) = &component.license {
+                let tokens: BTreeSet<String> = license_tokens(license).into_iter().collect();
+                if !deny.is_empty() && tokens.iter().any(|token| deny.contains(token)) {
+                    diagnostics.push(Diagnostic {
+                        code: "PF-LICENSE-001".to_string(),
+                        severity: severity.to_string(),
+                        message: format!("component {label} uses denied license '{license}'"),
+                        primary: Some(DiagnosticPrimary {
+                            package: Some(primary_package.clone()),
+                            task: None,
+                            path: Some(component.source.clone()),
+                        }),
+                        related: Vec::new(),
+                        suggestions: vec![
+                            "remove the dependency or change the license policy".to_string()
+                        ],
+                    });
+                }
+                if !component.first_party
+                    && !allow.is_empty()
+                    && !tokens.iter().any(|token| allow.contains(token))
+                {
+                    diagnostics.push(Diagnostic {
+                        code: "PF-LICENSE-003".to_string(),
+                        severity: severity.to_string(),
+                        message: format!(
+                            "component {label} license '{license}' is not in the allow list"
+                        ),
+                        primary: Some(DiagnosticPrimary {
+                            package: Some(primary_package.clone()),
+                            task: None,
+                            path: Some(component.source.clone()),
+                        }),
+                        related: Vec::new(),
+                        suggestions: vec![
+                            "update the policy allow list or replace the dependency".to_string()
+                        ],
+                    });
+                }
+            } else if !component.first_party && !allow.is_empty() {
+                diagnostics.push(Diagnostic {
+                    code: "PF-LICENSE-002".to_string(),
+                    severity: severity.to_string(),
+                    message: format!(
+                        "component {label} has no known license; supply recorded dependency metadata or a manifest license"
+                    ),
+                    primary: Some(DiagnosticPrimary {
+                        package: Some(primary_package),
+                        task: None,
+                        path: Some(component.source.clone()),
+                    }),
+                    related: Vec::new(),
+                    suggestions: vec![
+                        "provide license metadata via --recorded or add a manifest license".to_string(),
+                    ],
+                });
+            }
+        }
+    }
+    if policy.require_lockfiles == Some(true) {
+        let present: BTreeSet<String> = workspace
+            .lockfiles
+            .iter()
+            .filter_map(|file| file.path.rsplit('/').next().map(str::to_string))
+            .collect();
+        let ecosystems: BTreeSet<String> = workspace
+            .packages
+            .iter()
+            .map(|package| ecosystem_for_kind(&package.kind))
+            .filter(|ecosystem| !lockfile_names_for_ecosystem(ecosystem).is_empty())
+            .collect();
+        for ecosystem in &ecosystems {
+            let expected = lockfile_names_for_ecosystem(ecosystem);
+            if !expected.iter().any(|name| present.contains(*name)) {
+                missing_lockfile_ecosystems.insert(ecosystem.clone());
+                diagnostics.push(Diagnostic {
+                    code: "PF-LOCK-001".to_string(),
+                    severity: "error".to_string(),
+                    message: format!(
+                        "ecosystem '{ecosystem}' has packages but no recognized lockfile ({})",
+                        expected.join(", ")
+                    ),
+                    primary: Some(DiagnosticPrimary {
+                        package: None,
+                        task: None,
+                        path: Some(expected.join(" | ")),
+                    }),
+                    related: Vec::new(),
+                    suggestions: vec![
+                        "generate and commit the ecosystem lockfile or disable policy.require_lockfiles".to_string(),
+                    ],
+                });
+            }
+        }
+    }
+    let mut vulnerabilities: Vec<RecordedVulnerability> = recorded
+        .map(|recorded| recorded.vulnerabilities.clone())
+        .unwrap_or_default();
+    vulnerabilities.extend(extra_vulnerabilities.iter().cloned());
+    let mut vulnerability_map: BTreeMap<(String, String, Option<String>), RecordedVulnerability> =
+        BTreeMap::new();
+    for mut vulnerability in vulnerabilities {
+        vulnerability.severity = Some(normalize_severity(vulnerability.severity.as_deref()));
+        if vulnerability.source_tool.is_none() {
+            vulnerability.source_tool = Some("recorded".to_string());
+        }
+        vulnerability_map
+            .entry((
+                vulnerability.id.to_ascii_lowercase(),
+                vulnerability.package.to_ascii_lowercase(),
+                vulnerability.version.clone(),
+            ))
+            .or_insert(vulnerability);
+    }
+    let vulnerabilities: Vec<RecordedVulnerability> = vulnerability_map.into_values().collect();
+    if security_mode != "off" {
+        let fail_on = policy
+            .vulnerabilities
+            .fail_on
+            .as_deref()
+            .unwrap_or("critical");
+        let warn_on = policy
+            .vulnerabilities
+            .warn_on
+            .as_deref()
+            .unwrap_or("medium");
+        let fail_rank = severity_rank(fail_on).unwrap_or(5);
+        let warn_rank = severity_rank(warn_on).unwrap_or(3);
+        let severity = policy_mode_severity(&security_mode);
+        for vulnerability in &vulnerabilities {
+            let severity_name = normalize_severity(vulnerability.severity.as_deref());
+            let rank = severity_rank(&severity_name).unwrap_or(0);
+            let diagnostic_severity = if rank >= fail_rank {
+                Some(severity)
+            } else if rank >= warn_rank || severity_name == "unknown" {
+                Some("warning")
+            } else {
+                None
+            };
+            let Some(diagnostic_severity) = diagnostic_severity else {
+                continue;
+            };
+            diagnostics.push(Diagnostic {
+                code: "PF-VULN-001".to_string(),
+                severity: diagnostic_severity.to_string(),
+                message: format!(
+                    "{} affects {} {}{} (severity {severity_name})",
+                    vulnerability.id,
+                    vulnerability.package,
+                    vulnerability
+                        .version
+                        .as_deref()
+                        .unwrap_or("(version unknown)"),
+                    vulnerability
+                        .title
+                        .as_deref()
+                        .map(|title| format!(": {title}"))
+                        .unwrap_or_default()
+                ),
+                primary: Some(DiagnosticPrimary {
+                    package: Some(vulnerability.package.clone()),
+                    task: None,
+                    path: None,
+                }),
+                related: vulnerability.aliases.clone(),
+                suggestions: if vulnerability.fixed_versions.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![format!(
+                        "upgrade to a fixed version: {}",
+                        vulnerability.fixed_versions.join(", ")
+                    )]
+                },
+            });
+        }
+        if policy.scripts.allow_postinstall == Some(false) {
+            for package in workspace.packages.iter().filter(|p| p.kind == "node") {
+                let Some(text) = package_manifest_text(workspace, package)? else {
+                    continue;
+                };
+                let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                    continue;
+                };
+                let Some(scripts) = value["scripts"].as_object() else {
+                    continue;
+                };
+                for key in ["preinstall", "install", "postinstall", "prepare"] {
+                    if scripts
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .is_some_and(|command| !command.trim().is_empty())
+                    {
+                        diagnostics.push(Diagnostic {
+                            code: "PF-SCRIPT-001".to_string(),
+                            severity: severity.to_string(),
+                            message: format!(
+                                "package '{}' defines lifecycle script '{key}' while allow_postinstall=false",
+                                package.name
+                            ),
+                            primary: Some(DiagnosticPrimary {
+                                package: Some(package.id.clone()),
+                                task: None,
+                                path: Some(package.manifest_path.clone()),
+                            }),
+                            related: Vec::new(),
+                            suggestions: vec![
+                                "remove the lifecycle script or adjust policy.scripts.allow_postinstall".to_string(),
+                            ],
+                        });
+                    }
+                }
+            }
+        }
+    }
+    diagnostics.sort_by(|left, right| {
+        (&left.code, &left.primary, &left.message).cmp(&(
+            &right.code,
+            &right.primary,
+            &right.message,
+        ))
+    });
+    diagnostics.dedup_by(|left, right| {
+        left.code == right.code
+            && left.severity == right.severity
+            && left.message == right.message
+            && left.primary == right.primary
+    });
+    let error_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "error")
+        .count();
+    let warning_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "warning")
+        .count();
+    let info_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "info")
+        .count();
+    Ok(json!({
+        "schema_version": POLICY_SCHEMA_VERSION,
+        "workspace": workspace.workspace_name,
+        "modes": {
+            "license": license_mode,
+            "security": security_mode,
+            "require_lockfiles": policy.require_lockfiles.unwrap_or(false),
+        },
+        "passed": error_count == 0,
+        "error_count": error_count,
+        "warning_count": warning_count,
+        "info_count": info_count,
+        "diagnostics": diagnostics,
+        "missing_lockfile_ecosystems": missing_lockfile_ecosystems,
+        "vulnerabilities": vulnerabilities,
+        "vulnerability_count": vulnerabilities.len(),
+        "component_count": components.len(),
+        "limitations": [
+            "Policy checks use static manifests, optional recorded dependency metadata and normalized audit JSON supplied by the operator; no tool, registry, network or repository code is executed.",
+            "License allow/deny matching is token-based and is not a full SPDX expression solver; OR/AND operator semantics are approximated.",
+            "Vulnerability severity/version data and lockfile presence are only as current as the recorded inputs and committed files.",
+        ],
+    }))
+}
+
+pub const DIAGNOSTICS_SCHEMA_VERSION: &str = "polyforge.diagnostics.v1";
+pub const SUMMARY_SCHEMA_VERSION: &str = "polyforge.summary.v1";
+
+/// Aggregate workspace diagnostics with task-plan diagnostics for every task
+/// name discovered in the workspace. No task runs.
+pub fn diagnostics_document(workspace: &LoadedWorkspace) -> Result<Value, PolyForgeError> {
+    let mut diagnostics = workspace.diagnostics.clone();
+    let task_names: BTreeSet<&str> = workspace
+        .tasks
+        .iter()
+        .map(|task| task.name.as_str())
+        .collect();
+    for name in task_names {
+        let plan = plan_document(workspace, name, None)?;
+        if let Some(items) = plan["diagnostics"].as_array() {
+            for item in items {
+                if let Ok(diagnostic) = serde_json::from_value::<Diagnostic>(item.clone()) {
+                    diagnostics.push(diagnostic);
+                }
+            }
+        }
+    }
+    diagnostics.sort_by(|left, right| {
+        (&left.code, &left.primary, &left.message).cmp(&(
+            &right.code,
+            &right.primary,
+            &right.message,
+        ))
+    });
+    diagnostics.dedup_by(|left, right| {
+        left.code == right.code
+            && left.severity == right.severity
+            && left.message == right.message
+            && left.primary == right.primary
+    });
+    let error_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "error")
+        .count();
+    let warning_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "warning")
+        .count();
+    let info_count = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == "info")
+        .count();
+    Ok(json!({
+        "schema_version": DIAGNOSTICS_SCHEMA_VERSION,
+        "workspace": workspace.workspace_name,
+        "counts": {
+            "total": diagnostics.len(),
+            "error": error_count,
+            "warning": warning_count,
+            "info": info_count,
+        },
+        "diagnostics": diagnostics,
+        "limitations": [
+            "Diagnostics aggregate static workspace discovery and task-plan checks; they are not build, test or security results.",
+            "No task command, package manager, compiler, test, network request or repository code is executed.",
+        ],
+    }))
+}
+
+pub fn summary_document(workspace: &LoadedWorkspace) -> Result<Value, PolyForgeError> {
+    let diagnostics = diagnostics_document(workspace)?;
+    let lock = build_lockfile(workspace);
+    let mut by_language: BTreeMap<String, usize> = BTreeMap::new();
+    for package in &workspace.packages {
+        *by_language.entry(package.kind.clone()).or_insert(0) += 1;
+    }
+    Ok(json!({
+        "schema_version": SUMMARY_SCHEMA_VERSION,
+        "workspace": workspace.workspace_name,
+        "config_path": workspace.config_path,
+        "packages": {
+            "total": workspace.packages.len(),
+            "by_language": by_language,
+        },
+        "edges": workspace.edges.len(),
+        "tasks": workspace.tasks.len(),
+        "tools": workspace.tools,
+        "lockfiles": workspace.lockfiles.len(),
+        "workspace_graph_hash": lock.workspace_graph_hash,
+        "policy_hash": lock.policy_hash,
+        "diagnostic_counts": diagnostics["counts"],
+        "limitations": polyforge_limitations(),
+    }))
+}
+
+pub fn summary_markdown(workspace: &LoadedWorkspace) -> Result<String, PolyForgeError> {
+    let document = summary_document(workspace)?;
+    let diagnostics = diagnostics_document(workspace)?;
+    let escape = |value: &str| value.replace('|', "\\|").replace('\n', " ");
+    let mut out = String::new();
+    out.push_str(&format!(
+        "# PolyForge Summary: {}\n\n",
+        escape(&workspace.workspace_name)
+    ));
+    out.push_str(&format!(
+        "- Packages: {}\n- Workspace edges: {}\n- Tasks: {}\n- Lockfiles: {}\n",
+        document["packages"]["total"], document["edges"], document["tasks"], document["lockfiles"]
+    ));
+    if let Some(languages) = document["packages"]["by_language"].as_object() {
+        let entries: Vec<String> = languages
+            .iter()
+            .map(|(language, count)| format!("{language}: {count}"))
+            .collect();
+        out.push_str(&format!("- Languages: {}\n", entries.join(", ")));
+    }
+    if let Some(tools) = document["tools"].as_object() {
+        if !tools.is_empty() {
+            let entries: Vec<String> = tools
+                .iter()
+                .map(|(name, version)| format!("{name}: {}", version.as_str().unwrap_or("?")))
+                .collect();
+            out.push_str(&format!("- Tools: {}\n", entries.join(", ")));
+        }
+    }
+    out.push_str(&format!(
+        "- Workspace graph hash: `{}`\n",
+        document["workspace_graph_hash"].as_str().unwrap_or("?")
+    ));
+    if let Some(policy_hash) = document["policy_hash"].as_str() {
+        out.push_str(&format!("- Policy hash: `{policy_hash}`\n"));
+    }
+    out.push_str("\n## Packages\n\n| ID | Name | Kind | Manifest |\n|---|---|---|---|\n");
+    for package in &workspace.packages {
+        out.push_str(&format!(
+            "| {} | {} | {} | {} |\n",
+            escape(&package.id),
+            escape(&package.name),
+            escape(&package.kind),
+            escape(&package.manifest_path)
+        ));
+    }
+    out.push_str("\n## Diagnostics\n\n");
+    let items = diagnostics["diagnostics"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if items.is_empty() {
+        out.push_str("No diagnostics.\n");
+    } else {
+        for diagnostic in items {
+            out.push_str(&format!(
+                "- [{}] `{}`: {}\n",
+                diagnostic["severity"].as_str().unwrap_or("?"),
+                diagnostic["code"].as_str().unwrap_or("?"),
+                escape(diagnostic["message"].as_str().unwrap_or(""))
+            ));
+        }
+    }
+    out.push_str("\n## Limitations\n\n");
+    for limitation in polyforge_limitations() {
+        out.push_str(&format!("- {limitation}\n"));
+    }
+    Ok(out)
 }

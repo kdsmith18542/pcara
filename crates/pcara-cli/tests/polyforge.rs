@@ -39,6 +39,28 @@ fn text(output: &Output) -> String {
     )
 }
 
+fn cyclonedx_validator() -> jsonschema::Validator {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cyclonedx-1.7.2");
+    let load = |name: &str| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(dir.join(name)).expect("CycloneDX schema")).expect("JSON")
+    };
+    let mut registry = jsonschema::Registry::new();
+    for name in [
+        "spdx.schema.json",
+        "jsf-0.82.schema.json",
+        "cryptography-defs.schema.json",
+    ] {
+        registry = registry
+            .add(format!("http://cyclonedx.org/schema/{name}"), load(name))
+            .expect("register CycloneDX schema");
+    }
+    let registry = registry.prepare().expect("prepare CycloneDX schemas");
+    jsonschema::options()
+        .with_registry(&registry)
+        .build(&load("bom-1.7.schema.json"))
+        .expect("CycloneDX 1.7 schema compiles")
+}
+
 #[test]
 fn cli_detect_graph_plan_affected_context_and_explain() {
     let root = fixture();
@@ -865,4 +887,300 @@ fn cli_remote_cache_push_pull_and_server_guard() {
     );
     assert!(guard_text.contains(&token_env), "{guard_text}");
     assert!(!guard_text.contains(token));
+}
+
+#[test]
+fn cli_supply_reports_sbom_policy_and_audit_normalize() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let root = repo_root().join("fixtures/polyforge-supply-basic");
+    let recorded = root.join("recorded.json");
+
+    let licenses = run(&[
+        "licenses".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(licenses.status.success(), "{}", text(&licenses));
+    let value: Value = serde_json::from_slice(&licenses.stdout).expect("licenses JSON");
+    assert_eq!(value["schema_version"], "polyforge.licenses.v1");
+    assert_eq!(value["component_count"], 10);
+    assert_eq!(value["license_counts"]["GPL-3.0"], 2);
+    let licenses_text = run(&[
+        "licenses".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+    ]);
+    assert!(licenses_text.status.success(), "{}", text(&licenses_text));
+    assert!(text(&licenses_text).contains("licenses for polyforge-supply-demo"));
+    assert!(text(&licenses_text).contains("first-party"));
+
+    let sbom = run(&[
+        "sbom".as_ref(),
+        root.as_os_str(),
+        "--format".as_ref(),
+        "cyclonedx".as_ref(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+    ]);
+    assert!(sbom.status.success(), "{}", text(&sbom));
+    let sbom_value: Value = serde_json::from_slice(&sbom.stdout).expect("sbom JSON");
+    let validator = cyclonedx_validator();
+    let errors: Vec<String> = validator
+        .iter_errors(&sbom_value)
+        .map(|error| format!("{}: {error}", error.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "SBOM is not CycloneDX 1.7: {errors:?}");
+    assert_eq!(sbom_value["bomFormat"], "CycloneDX");
+    assert_eq!(sbom_value["specVersion"], "1.7");
+    let sbom_again = run(&[
+        "sbom".as_ref(),
+        root.as_os_str(),
+        "--format".as_ref(),
+        "cyclonedx".as_ref(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+    ]);
+    assert_eq!(sbom.stdout, sbom_again.stdout, "SBOM is deterministic");
+    let sbom_output = temp.path().join("reports/sbom.json");
+    let sbom_written = run(&[
+        "sbom".as_ref(),
+        root.as_os_str(),
+        "--format".as_ref(),
+        "json".as_ref(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+        "--output".as_ref(),
+        sbom_output.as_os_str(),
+    ]);
+    assert!(sbom_written.status.success(), "{}", text(&sbom_written));
+    assert!(text(&sbom_written).contains("wrote"));
+    let written: Value =
+        serde_json::from_slice(&fs::read(&sbom_output).expect("sbom output")).expect("JSON");
+    assert_eq!(written, sbom_value);
+    let bad_sbom = run(&[
+        "sbom".as_ref(),
+        root.as_os_str(),
+        "--format".as_ref(),
+        "spdx".as_ref(),
+    ]);
+    assert_eq!(bad_sbom.status.code(), Some(2));
+
+    let normalized_cargo = run(&[
+        "audit".as_ref(),
+        "normalize".as_ref(),
+        "--tool".as_ref(),
+        "cargo-audit".as_ref(),
+        "--input".as_ref(),
+        root.join("analyzer-output/cargo-audit.json").as_os_str(),
+    ]);
+    assert!(
+        normalized_cargo.status.success(),
+        "{}",
+        text(&normalized_cargo)
+    );
+    let value: Value =
+        serde_json::from_slice(&normalized_cargo.stdout).expect("normalized cargo audit");
+    assert_eq!(value["schema_version"], "polyforge.audit.v1");
+    assert_eq!(value["tool"], "cargo-audit");
+    assert_eq!(value["vulnerabilities"][0]["id"], "RUSTSEC-2026-0001");
+    assert_eq!(value["diagnostics"][0]["severity"], "error");
+    let normalized_output = temp.path().join("normalized/cargo-audit.json");
+    let normalized_file = run(&[
+        "audit".as_ref(),
+        "normalize".as_ref(),
+        "--tool".as_ref(),
+        "cargo-audit".as_ref(),
+        "--input".as_ref(),
+        root.join("analyzer-output/cargo-audit.json").as_os_str(),
+        "--output".as_ref(),
+        normalized_output.as_os_str(),
+    ]);
+    assert!(
+        normalized_file.status.success(),
+        "{}",
+        text(&normalized_file)
+    );
+    assert!(text(&normalized_file).contains("wrote"));
+    assert!(normalized_output.is_file());
+    let bad_tool = run(&[
+        "audit".as_ref(),
+        "normalize".as_ref(),
+        "--tool".as_ref(),
+        "unknown".as_ref(),
+        "--input".as_ref(),
+        root.join("analyzer-output/cargo-audit.json").as_os_str(),
+    ]);
+    assert_eq!(bad_tool.status.code(), Some(2));
+    let audit_plan = run(&[
+        "audit".as_ref(),
+        "plan".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(audit_plan.status.success(), "{}", text(&audit_plan));
+    let value: Value = serde_json::from_slice(&audit_plan.stdout).expect("audit plan");
+    assert_eq!(value["schema_version"], "polyforge.plan.v1");
+    assert_eq!(value["nodes"].as_array().map(Vec::len), Some(4));
+    let audit_plan_text = run(&["audit".as_ref(), "plan".as_ref(), root.as_os_str()]);
+    assert!(text(&audit_plan_text).contains("audit plan: nodes=4"));
+
+    let policy = run(&[
+        "policy".as_ref(),
+        "check".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+        "--audit".as_ref(),
+        normalized_output.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert_eq!(policy.status.code(), Some(3), "{}", text(&policy));
+    let value: Value = serde_json::from_slice(&policy.stdout).expect("policy JSON");
+    assert_eq!(value["schema_version"], "polyforge.policy.v1");
+    assert_eq!(value["passed"], false);
+    assert!(value["error_count"].as_u64().unwrap_or(0) >= 8);
+    assert_eq!(
+        value["missing_lockfile_ecosystems"],
+        serde_json::json!(["golang"])
+    );
+    let policy_text = run(&[
+        "policy".as_ref(),
+        "check".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+    ]);
+    assert_eq!(policy_text.status.code(), Some(3));
+    assert!(text(&policy_text).contains("policy check: failed"));
+
+    let bad_recorded = temp.path().join("bad-recorded.json");
+    fs::write(&bad_recorded, "{\"schema_version\":\"wrong\"}").expect("bad recorded");
+    let bad_licenses = run(&[
+        "licenses".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        bad_recorded.as_os_str(),
+    ]);
+    assert_eq!(bad_licenses.status.code(), Some(2));
+    let invalid_audit = temp.path().join("invalid-audit.json");
+    fs::write(
+        &invalid_audit,
+        "{\"schema_version\":\"polyforge.audit.v1\"}",
+    )
+    .expect("invalid audit");
+    let bad_policy = run(&[
+        "policy".as_ref(),
+        "check".as_ref(),
+        root.as_os_str(),
+        "--recorded".as_ref(),
+        recorded.as_os_str(),
+        "--audit".as_ref(),
+        invalid_audit.as_os_str(),
+    ]);
+    assert_eq!(bad_policy.status.code(), Some(2));
+}
+
+#[test]
+fn cli_plugins_diagnostics_and_summary() {
+    let plugin_root = repo_root().join("fixtures/polyforge-plugin");
+    let detect = run(&[
+        "detect".as_ref(),
+        plugin_root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(detect.status.success(), "{}", text(&detect));
+    let value: Value = serde_json::from_slice(&detect.stdout).expect("detect JSON");
+    assert_eq!(value["packages"].as_array().map(Vec::len), Some(2));
+    assert!(value["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .all(|package| package["kind"] == "plugin:cmake"));
+    let plan = run(&[
+        "plan".as_ref(),
+        "build".as_ref(),
+        plugin_root.as_os_str(),
+        "--package".as_ref(),
+        "root".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert!(plan.status.success(), "{}", text(&plan));
+    let value: Value = serde_json::from_slice(&plan.stdout).expect("plan JSON");
+    let ids: Vec<&str> = value["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| node["task_id"].as_str().expect("task id"))
+        .collect();
+    assert_eq!(ids, vec!["//root:configure", "//root:build"]);
+
+    let summary_json = run(&[
+        "summary".as_ref(),
+        plugin_root.as_os_str(),
+        "--format".as_ref(),
+        "json".as_ref(),
+    ]);
+    assert!(summary_json.status.success(), "{}", text(&summary_json));
+    let value: Value = serde_json::from_slice(&summary_json.stdout).expect("summary JSON");
+    assert_eq!(value["schema_version"], "polyforge.summary.v1");
+    assert_eq!(value["packages"]["total"], 2);
+    assert_eq!(value["packages"]["by_language"]["plugin:cmake"], 2);
+    assert_eq!(value["tasks"], 4);
+    let summary_shortcut = run(&[
+        "summary".as_ref(),
+        plugin_root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert_eq!(summary_json.stdout, summary_shortcut.stdout);
+    let summary_md = run(&["summary".as_ref(), plugin_root.as_os_str()]);
+    assert!(summary_md.status.success(), "{}", text(&summary_md));
+    let markdown = String::from_utf8_lossy(&summary_md.stdout);
+    assert!(markdown.starts_with("# PolyForge Summary: polyforge-plugin-demo"));
+    assert!(markdown.contains("| root | polyforge-plugin-demo | plugin:cmake | CMakeLists.txt |"));
+    assert!(markdown.contains("## Diagnostics"));
+    let bad_summary = run(&[
+        "summary".as_ref(),
+        plugin_root.as_os_str(),
+        "--format".as_ref(),
+        "html".as_ref(),
+    ]);
+    assert_eq!(bad_summary.status.code(), Some(2));
+
+    let diagnostics = run(&[
+        "diagnostics".as_ref(),
+        plugin_root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(diagnostics.status.success(), "{}", text(&diagnostics));
+    let value: Value = serde_json::from_slice(&diagnostics.stdout).expect("diagnostics JSON");
+    assert_eq!(value["schema_version"], "polyforge.diagnostics.v1");
+    assert_eq!(value["counts"]["total"], 0);
+    let polyglot = fixture();
+    let diagnostics_text = run(&["diagnostics".as_ref(), polyglot.as_os_str()]);
+    assert!(
+        diagnostics_text.status.success(),
+        "{}",
+        text(&diagnostics_text)
+    );
+    assert!(text(&diagnostics_text).contains("diagnostics for polyforge-demo"));
+    let diagnostics_json = run(&[
+        "diagnostics".as_ref(),
+        polyglot.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(
+        diagnostics_json.status.success(),
+        "{}",
+        text(&diagnostics_json)
+    );
+    let value: Value = serde_json::from_slice(&diagnostics_json.stdout).expect("diagnostics JSON");
+    assert!(value["counts"]["warning"].as_u64().unwrap_or(0) >= 1);
+    assert!(value["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .any(|diagnostic| diagnostic["code"] == "polyforge.task.missing_command"));
 }

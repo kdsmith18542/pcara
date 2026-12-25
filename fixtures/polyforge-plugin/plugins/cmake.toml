@@ -1,0 +1,20 @@
+[plugin]
+name = "cmake"
+version = "0.1.0"
+
+[detect]
+files = ["CMakeLists.txt"]
+
+[tasks.configure]
+description = "Configure the CMake project"
+cmd = "cmake -S . -B build"
+argv = ["cmake", "-S", ".", "-B", "build"]
+inputs = ["CMakeLists.txt"]
+cache = true
+
+[tasks.build]
+description = "Build with CMake"
+depends_on = ["configure"]
+argv = ["cmake", "--build", "build"]
+inputs = ["CMakeLists.txt", "src/**"]
+cache = true

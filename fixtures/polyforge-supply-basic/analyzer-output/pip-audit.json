@@ -1,0 +1,15 @@
+[
+  {
+    "name": "requests",
+    "version": "2.32.0",
+    "vulns": [
+      {
+        "id": "GHSA-2026-0003",
+        "fix_versions": ["2.32.1"],
+        "description": "Synthetic Python advisory",
+        "severity": "low",
+        "aliases": ["CVE-2026-0003"]
+      }
+    ]
+  }
+]

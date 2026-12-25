@@ -12,14 +12,16 @@ use pcara_cryptosec::{
 use pcara_polyforge::{
     affected_document, analyzer_presets, build_lockfile, build_worker_profile_document,
     cache_clean, cache_directory, cache_key_document_with_profile, cache_key_material,
-    cache_lookup, cache_stats, changed_paths_from_git, context_document, explain_cache_document,
-    explain_document, github_actions_workflow, graph_document, graph_dot, graph_mermaid,
-    graph_text, load_workspace, plan_document, polyforge_limitations, pull_remote_cache_entry,
-    push_remote_cache_entry, remote_cache_configured, remote_cache_pull_enabled,
-    remote_cache_push_enabled, render_lockfile, restore_cache_entry, serve_cache_http,
-    store_cache_entry, verify_lockfile, worker_command_id, CacheEntry, CacheLookup,
-    CacheOutputArtifact, CacheServerOptions, LoadedWorkspace, PolyForgeError, Task,
-    WorkerProfileSpec,
+    cache_lookup, cache_stats, changed_paths_from_git, context_document, diagnostics_document,
+    explain_cache_document, explain_document, github_actions_workflow, graph_document, graph_dot,
+    graph_mermaid, graph_text, license_report_document, load_analyzer_output,
+    load_normalized_audit, load_recorded_supply_chain, load_workspace, plan_document,
+    policy_check_document, polyforge_limitations, pull_remote_cache_entry, push_remote_cache_entry,
+    remote_cache_configured, remote_cache_pull_enabled, remote_cache_push_enabled, render_lockfile,
+    restore_cache_entry, sbom_cyclonedx_document, serve_cache_http, store_cache_entry,
+    summary_document, summary_markdown, verify_lockfile, worker_command_id, CacheEntry,
+    CacheLookup, CacheOutputArtifact, CacheServerOptions, LoadedWorkspace, PolyForgeError,
+    RecordedSupplyChain, Task, WorkerProfileSpec,
 };
 use serde_json::{json, Value};
 
@@ -47,6 +49,18 @@ pub(crate) enum PolyForgeCommand {
     Explain(ExplainArgs),
     /// List built-in security analyzer task presets (no tool runs).
     Analyzers(AnalyzersArgs),
+    /// Normalize recorded analyzer output or plan audit wrapper tasks.
+    Audit(AuditArgs),
+    /// Report license metadata from manifests and optional recorded dependencies.
+    Licenses(LicensesArgs),
+    /// Generate a CycloneDX 1.7 SBOM from static metadata (no tool runs).
+    Sbom(SbomArgs),
+    /// Evaluate license/security/lockfile/script policy.
+    Policy(PolicyArgs),
+    /// Aggregate workspace and task-plan diagnostics as versioned JSON.
+    Diagnostics(DiagnosticsArgs),
+    /// Emit a machine-readable or Markdown workspace summary.
+    Summary(SummaryArgs),
     /// Write Forge.lock reproducibility metadata (no tasks are run).
     Lock(LockArgs),
     /// Verify Forge.lock against the current workspace state.
@@ -164,6 +178,126 @@ pub(crate) struct ExplainArgs {
 #[derive(Debug, Args)]
 pub(crate) struct AnalyzersArgs {
     /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AuditArgs {
+    #[command(subcommand)]
+    command: AuditCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum AuditCommand {
+    /// Normalize recorded analyzer JSON into polyforge.audit.v1 (never runs the analyzer).
+    Normalize(AuditNormalizeArgs),
+    /// Plan the built-in audit wrapper tasks in dependency order (never executes them).
+    Plan(AuditPlanArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AuditNormalizeArgs {
+    /// Analyzer tool: cargo-audit, npm-audit, pip-audit or govulncheck.
+    #[arg(long)]
+    tool: String,
+    /// Recorded analyzer JSON output.
+    #[arg(long, value_name = "FILE")]
+    input: PathBuf,
+    /// Write normalized JSON to this file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AuditPlanArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Restrict tasks to one package id or name.
+    #[arg(long)]
+    package: Option<String>,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct LicensesArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Recorded dependency metadata JSON (polyforge.recorded.v1).
+    #[arg(long, value_name = "FILE")]
+    recorded: Option<PathBuf>,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct SbomArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// SBOM format (cyclonedx).
+    #[arg(long, default_value = "cyclonedx")]
+    format: String,
+    /// Recorded dependency metadata JSON (polyforge.recorded.v1).
+    #[arg(long, value_name = "FILE")]
+    recorded: Option<PathBuf>,
+    /// Write the SBOM to a file instead of stdout.
+    #[arg(long, value_name = "FILE")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct PolicyArgs {
+    #[command(subcommand)]
+    command: PolicyCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum PolicyCommand {
+    /// Evaluate configured policies against static metadata and recorded inputs.
+    Check(PolicyCheckArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct PolicyCheckArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Recorded supply-chain metadata JSON (polyforge.recorded.v1).
+    #[arg(long, value_name = "FILE")]
+    recorded: Option<PathBuf>,
+    /// Normalized analyzer output JSON (polyforge.audit.v1; repeatable).
+    #[arg(long = "audit", value_name = "FILE")]
+    audits: Vec<PathBuf>,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct DiagnosticsArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Print JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct SummaryArgs {
+    /// Repository/workspace directory to inspect.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Summary format: markdown or json.
+    #[arg(long, default_value = "markdown")]
+    format: String,
+    /// Shortcut for --format json.
     #[arg(long)]
     json: bool,
 }
@@ -365,6 +499,12 @@ pub(crate) fn run(args: PolyForgeArgs) -> Result<i32, CliError> {
         PolyForgeCommand::Context(args) => run_context(args),
         PolyForgeCommand::Explain(args) => run_explain(args),
         PolyForgeCommand::Analyzers(args) => run_analyzers(args),
+        PolyForgeCommand::Audit(args) => run_audit(args),
+        PolyForgeCommand::Licenses(args) => run_licenses(args),
+        PolyForgeCommand::Sbom(args) => run_sbom(args),
+        PolyForgeCommand::Policy(args) => run_policy(args),
+        PolyForgeCommand::Diagnostics(args) => run_diagnostics(args),
+        PolyForgeCommand::Summary(args) => run_summary(args),
         PolyForgeCommand::Lock(args) => run_lock(args),
         PolyForgeCommand::VerifyLock(args) => run_verify_lock(args),
         PolyForgeCommand::Ci(args) => run_ci(args),
@@ -676,6 +816,218 @@ fn run_analyzers(args: AnalyzersArgs) -> Result<i32, CliError> {
         println!(
             "use `pcara polyforge plan audit`, `pcara polyforge worker-profile audit ...` and `pcara polyforge run audit ...` (Linux gVisor worker)"
         );
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn load_recorded_option(path: Option<&PathBuf>) -> Result<Option<RecordedSupplyChain>, CliError> {
+    match path {
+        Some(path) => load_recorded_supply_chain(path).map(Some).map_err(usage),
+        None => Ok(None),
+    }
+}
+
+fn write_json_file(path: &Path, value: &Value) -> Result<(), CliError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|error| {
+                CliError::Usage(format!("cannot create {}: {error}", parent.display()))
+            })?;
+        }
+    }
+    let mut text = serde_json::to_string_pretty(value)?;
+    text.push('\n');
+    fs::write(path, text)
+        .map_err(|error| CliError::Usage(format!("cannot write {}: {error}", path.display())))?;
+    println!("wrote {}", path.display());
+    Ok(())
+}
+
+fn run_audit(args: AuditArgs) -> Result<i32, CliError> {
+    match args.command {
+        AuditCommand::Normalize(args) => {
+            let document = load_analyzer_output(&args.tool, &args.input).map_err(usage)?;
+            match &args.output {
+                Some(output) => write_json_file(output, &document)?,
+                None => print_json(&document)?,
+            }
+            Ok(crate::EXIT_OK)
+        }
+        AuditCommand::Plan(args) => {
+            let workspace = load_workspace(&args.path).map_err(usage)?;
+            let document =
+                plan_document(&workspace, "audit", args.package.as_deref()).map_err(usage)?;
+            if args.json {
+                print_json(&document)?;
+            } else {
+                let count = document["nodes"].as_array().map_or(0, Vec::len);
+                println!("audit plan: nodes={count}");
+                if let Some(nodes) = document["nodes"].as_array() {
+                    for node in nodes {
+                        println!(
+                            "  {} -> {}",
+                            node["task_id"].as_str().unwrap_or("?"),
+                            node["command"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+                if let Some(diagnostics) = document["diagnostics"].as_array() {
+                    for diagnostic in diagnostics {
+                        eprintln!(
+                            "  {} [{}] {}",
+                            diagnostic["severity"].as_str().unwrap_or("warning"),
+                            diagnostic["code"].as_str().unwrap_or("?"),
+                            diagnostic["message"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+            }
+            Ok(crate::EXIT_OK)
+        }
+    }
+}
+
+fn run_licenses(args: LicensesArgs) -> Result<i32, CliError> {
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let recorded = load_recorded_option(args.recorded.as_ref())?;
+    let document = license_report_document(&workspace, recorded.as_ref()).map_err(usage)?;
+    if args.json {
+        print_json(&document)?;
+    } else {
+        println!(
+            "licenses for {}: {} component(s), {} first-party, {} dependencies, {} unknown",
+            document["workspace"].as_str().unwrap_or("?"),
+            document["component_count"].as_u64().unwrap_or(0),
+            document["first_party_count"].as_u64().unwrap_or(0),
+            document["dependency_count"].as_u64().unwrap_or(0),
+            document["unknown_license_count"].as_u64().unwrap_or(0)
+        );
+        if let Some(components) = document["components"].as_array() {
+            for component in components {
+                println!(
+                    "  {} {} {} [{}] license={}",
+                    if component["first_party"].as_bool().unwrap_or(false) {
+                        "first-party"
+                    } else {
+                        "dependency"
+                    },
+                    component["ecosystem"].as_str().unwrap_or("?"),
+                    component["name"].as_str().unwrap_or("?"),
+                    component["version"].as_str().unwrap_or("unknown"),
+                    component["license"].as_str().unwrap_or("unknown")
+                );
+            }
+        }
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_sbom(args: SbomArgs) -> Result<i32, CliError> {
+    let format = args.format.trim().to_ascii_lowercase();
+    if !matches!(format.as_str(), "cyclonedx" | "json") {
+        return Err(CliError::Usage(format!(
+            "unsupported SBOM format '{}'; only cyclonedx is supported",
+            args.format
+        )));
+    }
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let recorded = load_recorded_option(args.recorded.as_ref())?;
+    let document = sbom_cyclonedx_document(&workspace, recorded.as_ref()).map_err(usage)?;
+    match &args.output {
+        Some(output) => write_json_file(output, &document)?,
+        None => print_json(&document)?,
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_policy(args: PolicyArgs) -> Result<i32, CliError> {
+    match args.command {
+        PolicyCommand::Check(args) => {
+            let workspace = load_workspace(&args.path).map_err(usage)?;
+            let recorded = load_recorded_option(args.recorded.as_ref())?;
+            let mut vulnerabilities = Vec::new();
+            for audit in &args.audits {
+                vulnerabilities.extend(load_normalized_audit(audit).map_err(usage)?);
+            }
+            let document = policy_check_document(&workspace, recorded.as_ref(), &vulnerabilities)
+                .map_err(usage)?;
+            if args.json {
+                print_json(&document)?;
+            } else {
+                println!(
+                    "policy check: {} (errors={}, warnings={}, info={})",
+                    if document["passed"].as_bool().unwrap_or(false) {
+                        "passed"
+                    } else {
+                        "failed"
+                    },
+                    document["error_count"].as_u64().unwrap_or(0),
+                    document["warning_count"].as_u64().unwrap_or(0),
+                    document["info_count"].as_u64().unwrap_or(0)
+                );
+                if let Some(diagnostics) = document["diagnostics"].as_array() {
+                    for diagnostic in diagnostics {
+                        println!(
+                            "  [{}] {}: {}",
+                            diagnostic["severity"].as_str().unwrap_or("?"),
+                            diagnostic["code"].as_str().unwrap_or("?"),
+                            diagnostic["message"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+            }
+            Ok(if document["passed"].as_bool().unwrap_or(false) {
+                crate::EXIT_OK
+            } else {
+                crate::EXIT_GATE_FAILED
+            })
+        }
+    }
+}
+
+fn run_diagnostics(args: DiagnosticsArgs) -> Result<i32, CliError> {
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let document = diagnostics_document(&workspace).map_err(usage)?;
+    if args.json {
+        print_json(&document)?;
+    } else {
+        println!(
+            "diagnostics for {}: {} total (errors={}, warnings={}, info={})",
+            document["workspace"].as_str().unwrap_or("?"),
+            document["counts"]["total"].as_u64().unwrap_or(0),
+            document["counts"]["error"].as_u64().unwrap_or(0),
+            document["counts"]["warning"].as_u64().unwrap_or(0),
+            document["counts"]["info"].as_u64().unwrap_or(0)
+        );
+        if let Some(diagnostics) = document["diagnostics"].as_array() {
+            for diagnostic in diagnostics {
+                println!(
+                    "  [{}] {}: {}",
+                    diagnostic["severity"].as_str().unwrap_or("?"),
+                    diagnostic["code"].as_str().unwrap_or("?"),
+                    diagnostic["message"].as_str().unwrap_or("")
+                );
+            }
+        }
+    }
+    Ok(crate::EXIT_OK)
+}
+
+fn run_summary(args: SummaryArgs) -> Result<i32, CliError> {
+    let workspace = load_workspace(&args.path).map_err(usage)?;
+    let format = if args.json {
+        "json".to_string()
+    } else {
+        args.format.trim().to_ascii_lowercase()
+    };
+    match format.as_str() {
+        "markdown" | "md" => print!("{}", summary_markdown(&workspace).map_err(usage)?),
+        "json" => print_json(&summary_document(&workspace).map_err(usage)?)?,
+        other => {
+            return Err(CliError::Usage(format!(
+                "unsupported summary format '{other}'; use markdown or json"
+            )))
+        }
     }
     Ok(crate::EXIT_OK)
 }

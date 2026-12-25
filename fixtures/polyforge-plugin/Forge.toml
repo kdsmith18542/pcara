@@ -1,0 +1,6 @@
+[workspace]
+name = "polyforge-plugin-demo"
+plugin_files = ["plugins/cmake.toml"]
+
+[tools]
+cmake = "3.30"

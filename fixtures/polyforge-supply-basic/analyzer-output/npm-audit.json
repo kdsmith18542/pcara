@@ -1,0 +1,17 @@
+{
+  "vulnerabilities": {
+    "left-pad": {
+      "name": "left-pad",
+      "severity": "medium",
+      "range": "1.3.0",
+      "via": [
+        {
+          "source": 1234,
+          "title": "Synthetic npm advisory",
+          "severity": "medium",
+          "cwe": ["CWE-79"]
+        }
+      ]
+    }
+  }
+}

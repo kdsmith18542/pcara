@@ -1,0 +1,18 @@
+[workspace]
+name = "polyforge-supply-demo"
+
+[policy]
+require_lockfiles = true
+license_policy = "error"
+security_policy = "error"
+
+[policy.licenses]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause"]
+deny = ["GPL-3.0"]
+
+[policy.vulnerabilities]
+fail_on = "high"
+warn_on = "medium"
+
+[policy.scripts]
+allow_postinstall = false
