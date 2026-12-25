@@ -836,7 +836,7 @@ fn cli_remote_cache_push_pull_and_server_guard() {
     let remote_hit = run_with_env(
         &[
             "run".as_ref(),
-            "make".as_ref(),
+            "//root:make".as_ref(),
             root.as_os_str(),
             "--profile".as_ref(),
             profile_path.as_os_str(),
@@ -1183,4 +1183,279 @@ fn cli_plugins_diagnostics_and_summary() {
         .expect("diagnostics")
         .iter()
         .any(|diagnostic| diagnostic["code"] == "polyforge.task.missing_command"));
+}
+
+#[test]
+fn cli_task_ids_strict_reproducibility_and_explain_forms() {
+    let root = fixture();
+    let plan_target = run(&[
+        "plan".as_ref(),
+        "//crates/api:build".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(plan_target.status.success(), "{}", text(&plan_target));
+    let plan_filtered = run(&[
+        "plan".as_ref(),
+        "build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "crates/api".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert_eq!(plan_target.stdout, plan_filtered.stdout);
+    let bad_target = run(&[
+        "plan".as_ref(),
+        "//crates/api:build".as_ref(),
+        root.as_os_str(),
+        "--package".as_ref(),
+        "apps/web".as_ref(),
+    ]);
+    assert_eq!(bad_target.status.code(), Some(2));
+    let invalid_target = run(&["plan".as_ref(), "//crates/api".as_ref(), root.as_os_str()]);
+    assert_eq!(invalid_target.status.code(), Some(2));
+    let cache_target = run(&[
+        "cache".as_ref(),
+        "//crates/api:build".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(cache_target.status.success(), "{}", text(&cache_target));
+    let value: Value = serde_json::from_slice(&cache_target.stdout).expect("cache JSON");
+    assert_eq!(value["task"], "build");
+    assert_eq!(value["package_filter"], "crates/api");
+    assert_eq!(value["entries"].as_array().map(Vec::len), Some(2));
+
+    let explain_package = run(&[
+        "explain".as_ref(),
+        "package".as_ref(),
+        "crates/api".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(
+        explain_package.status.success(),
+        "{}",
+        text(&explain_package)
+    );
+    let value: Value = serde_json::from_slice(&explain_package.stdout).expect("package explain");
+    assert_eq!(value["kind"], "package");
+    assert_eq!(value["package"]["id"], "crates/api");
+    let explain_package_text = run(&[
+        "explain".as_ref(),
+        "package".as_ref(),
+        "crates/api".as_ref(),
+        root.as_os_str(),
+    ]);
+    assert!(text(&explain_package_text).contains("package crates/api"));
+    let explain_task = run(&[
+        "explain".as_ref(),
+        "task".as_ref(),
+        "//crates/api:build".as_ref(),
+        root.as_os_str(),
+        "--json".as_ref(),
+    ]);
+    assert!(explain_task.status.success(), "{}", text(&explain_task));
+    let value: Value = serde_json::from_slice(&explain_task.stdout).expect("task explain");
+    assert_eq!(value["kind"], "task");
+    let wrong_kind = run(&[
+        "explain".as_ref(),
+        "package".as_ref(),
+        "//crates/api:build".as_ref(),
+        root.as_os_str(),
+    ]);
+    assert_eq!(wrong_kind.status.code(), Some(2));
+    let explain_affected = run(&[
+        "explain".as_ref(),
+        "affected".as_ref(),
+        "apps/web".as_ref(),
+        root.as_os_str(),
+        "--changed".as_ref(),
+        "crates/core/src/lib.rs".as_ref(),
+        "--run".as_ref(),
+        "build".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert!(
+        explain_affected.status.success(),
+        "{}",
+        text(&explain_affected)
+    );
+    let value: Value = serde_json::from_slice(&explain_affected.stdout).expect("affected explain");
+    assert_eq!(value["schema_version"], "polyforge.explain-affected.v1");
+    assert_eq!(value["affected"], true);
+    assert_eq!(value["direct"], false);
+    assert_eq!(value["via"], "crates/core");
+    assert_eq!(
+        value["affected_tasks"],
+        serde_json::json!(["//apps/web:build"])
+    );
+    let explain_affected_text = run(&[
+        "explain".as_ref(),
+        "affected".as_ref(),
+        "apps/web".as_ref(),
+        root.as_os_str(),
+        "--changed".as_ref(),
+        "crates/core/src/lib.rs".as_ref(),
+        "--run".as_ref(),
+        "build".as_ref(),
+    ]);
+    assert!(explain_affected_text.status.success());
+    assert!(text(&explain_affected_text).contains("affected apps/web: yes"));
+    assert!(text(&explain_affected_text).contains("//apps/web:build"));
+    let explain_affected_missing = run(&[
+        "explain".as_ref(),
+        "affected".as_ref(),
+        "apps/web".as_ref(),
+        root.as_os_str(),
+    ]);
+    assert_eq!(explain_affected_missing.status.code(), Some(2));
+    let explain_affected_unknown = run(&[
+        "explain".as_ref(),
+        "affected".as_ref(),
+        "missing-pkg".as_ref(),
+        root.as_os_str(),
+        "--changed".as_ref(),
+        "crates/core/src/lib.rs".as_ref(),
+    ]);
+    assert_eq!(explain_affected_unknown.status.code(), Some(2));
+    let affected_alias = run(&[
+        "affected".as_ref(),
+        root.as_os_str(),
+        "--changed".as_ref(),
+        "tools/cli/main.go".as_ref(),
+        "--run".as_ref(),
+        "build".as_ref(),
+        "--json".as_ref(),
+    ]);
+    assert!(affected_alias.status.success(), "{}", text(&affected_alias));
+    let value: Value = serde_json::from_slice(&affected_alias.stdout).expect("affected alias");
+    assert_eq!(
+        value["affected_tasks"],
+        serde_json::json!(["//tools/cli:build"])
+    );
+    let affected_since = run(&[
+        "affected".as_ref(),
+        root.as_os_str(),
+        "--since".as_ref(),
+        "definitely-missing-ref".as_ref(),
+    ]);
+    assert_eq!(affected_since.status.code(), Some(2));
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let strict_root = temp.path().join("strict-ws");
+    fs::create_dir_all(&strict_root).expect("strict dir");
+    fs::write(
+        strict_root.join("Forge.toml"),
+        "[workspace]\nname = \"strict-demo\"\n[tools]\nsynthetic = \"1\"\n[package]\nname = \"pkg\"\n[tasks.build]\nargv = [\"tool\", \"build\"]\n[tasks.test]\nargv = [\"tool\", \"test\"]\n",
+    )
+    .expect("Forge.toml");
+    let hex_a = "a".repeat(64);
+    let hex_b = "b".repeat(64);
+    let profile = temp.path().join("strict-profile.json");
+    let generated = run(&[
+        "worker-profile".as_ref(),
+        "build".as_ref(),
+        strict_root.as_os_str(),
+        "--rootfs-sha256".as_ref(),
+        hex_a.as_ref(),
+        "--sbom-sha256".as_ref(),
+        hex_b.as_ref(),
+        "--reviewer".as_ref(),
+        "owner".as_ref(),
+        "--review-date".as_ref(),
+        "2026-12-24".as_ref(),
+        "--runtime-version".as_ref(),
+        "release-20261222.0".as_ref(),
+        "--output".as_ref(),
+        profile.as_os_str(),
+    ]);
+    assert!(generated.status.success(), "{}", text(&generated));
+    let build_without_lock = run(&[
+        "build".as_ref(),
+        strict_root.as_os_str(),
+        "--profile".as_ref(),
+        profile.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--output".as_ref(),
+        temp.path().join("out1").as_os_str(),
+        "--strict".as_ref(),
+    ]);
+    assert_eq!(build_without_lock.status.code(), Some(3));
+    assert!(text(&build_without_lock).contains("strict reproducibility"));
+    let test_without_lock = run(&[
+        "test".as_ref(),
+        strict_root.as_os_str(),
+        "--profile".as_ref(),
+        profile.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--strict".as_ref(),
+    ]);
+    assert_eq!(test_without_lock.status.code(), Some(3));
+
+    let lock = run(&[
+        "lock".as_ref(),
+        strict_root.as_os_str(),
+        "--output".as_ref(),
+        strict_root.join("Forge.lock").as_os_str(),
+    ]);
+    assert!(lock.status.success(), "{}", text(&lock));
+    let strict_ok_preflight = run(&[
+        "build".as_ref(),
+        strict_root.as_os_str(),
+        "--profile".as_ref(),
+        profile.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--output".as_ref(),
+        temp.path().join("out2").as_os_str(),
+        "--strict".as_ref(),
+    ]);
+    assert!(
+        strict_ok_preflight.status.code() != Some(3),
+        "{}",
+        text(&strict_ok_preflight)
+    );
+    assert!(!text(&strict_ok_preflight).contains("strict reproducibility"));
+
+    let lock_path = strict_root.join("Forge.lock");
+    let lock_text = fs::read_to_string(&lock_path).expect("lock text");
+    fs::write(&lock_path, lock_text.replace("0.1.0", "0.0.0")).expect("drift lock");
+    let strict_drift = run(&[
+        "build".as_ref(),
+        strict_root.as_os_str(),
+        "--profile".as_ref(),
+        profile.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--strict".as_ref(),
+    ]);
+    assert_eq!(strict_drift.status.code(), Some(3));
+    assert!(text(&strict_drift).contains("lock drift"));
+
+    fs::write(
+        strict_root.join("Forge.toml"),
+        "[workspace]\nname = \"strict-demo\"\n[package]\nname = \"pkg\"\n[tasks.build]\nargv = [\"tool\", \"build\"]\n",
+    )
+    .expect("no-tools Forge.toml");
+    let lock_again = run(&[
+        "lock".as_ref(),
+        strict_root.as_os_str(),
+        "--output".as_ref(),
+        lock_path.as_os_str(),
+    ]);
+    assert!(lock_again.status.success(), "{}", text(&lock_again));
+    let strict_no_tools = run(&[
+        "build".as_ref(),
+        strict_root.as_os_str(),
+        "--profile".as_ref(),
+        profile.as_os_str(),
+        "--image".as_ref(),
+        temp.path().join("unused.tar").as_os_str(),
+        "--strict".as_ref(),
+    ]);
+    assert_eq!(strict_no_tools.status.code(), Some(3));
+    assert!(text(&strict_no_tools).contains("toolchain"));
 }

@@ -7292,6 +7292,40 @@ pub fn summary_markdown(workspace: &LoadedWorkspace) -> Result<String, PolyForge
     Ok(out)
 }
 
+/// Issues that make strict reproducibility preflight fail: each package
+/// ecosystem needs a recognized lockfile and packages need at least one static
+/// toolchain version record. `Forge.lock` existence/verification is checked by
+/// the CLI before calling this.
+pub fn strict_reproducibility_issues(workspace: &LoadedWorkspace) -> Vec<String> {
+    let mut issues = Vec::new();
+    if !workspace.packages.is_empty() && workspace.tools.is_empty() {
+        issues.push(
+            "no toolchain versions declared in Forge.toml or rust-toolchain files".to_string(),
+        );
+    }
+    let present: BTreeSet<String> = workspace
+        .lockfiles
+        .iter()
+        .filter_map(|file| file.path.rsplit('/').next().map(str::to_string))
+        .collect();
+    let ecosystems: BTreeSet<String> = workspace
+        .packages
+        .iter()
+        .map(|package| ecosystem_for_kind(&package.kind))
+        .filter(|ecosystem| !lockfile_names_for_ecosystem(ecosystem).is_empty())
+        .collect();
+    for ecosystem in ecosystems {
+        let expected = lockfile_names_for_ecosystem(&ecosystem);
+        if !expected.iter().any(|name| present.contains(*name)) {
+            issues.push(format!(
+                "ecosystem '{ecosystem}' has no recognized lockfile ({})",
+                expected.join(", ")
+            ));
+        }
+    }
+    issues
+}
+
 #[cfg(test)]
 mod crypto_tests {
     use super::*;

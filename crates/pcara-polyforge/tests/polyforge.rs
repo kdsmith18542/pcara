@@ -15,12 +15,12 @@ use pcara_polyforge::{
     parse_recorded_supply_chain, plan_document, policy_check_document, polyforge_limitations,
     pull_remote_cache_entry, push_remote_cache_entry, remote_cache_configured,
     remote_cache_pull_enabled, remote_cache_push_enabled, render_lockfile, restore_cache_entry,
-    sbom_cyclonedx_document, serve_cache_http, store_cache_entry, summary_document,
-    summary_markdown, verify_lockfile, CacheLookup, CacheOutputArtifact, CacheServerOptions,
-    PolyForgeError, AUDIT_SCHEMA_VERSION, CACHE_ENTRY_VERSION, CACHE_EXPLAIN_VERSION,
-    CACHE_STATS_VERSION, DIAGNOSTICS_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, LICENSE_SCHEMA_VERSION,
-    PLAN_SCHEMA_VERSION, POLICY_SCHEMA_VERSION, RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION,
-    SBOM_SPEC_VERSION, SUMMARY_SCHEMA_VERSION,
+    sbom_cyclonedx_document, serve_cache_http, store_cache_entry, strict_reproducibility_issues,
+    summary_document, summary_markdown, verify_lockfile, CacheLookup, CacheOutputArtifact,
+    CacheServerOptions, PolyForgeError, AUDIT_SCHEMA_VERSION, CACHE_ENTRY_VERSION,
+    CACHE_EXPLAIN_VERSION, CACHE_STATS_VERSION, DIAGNOSTICS_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION,
+    LICENSE_SCHEMA_VERSION, PLAN_SCHEMA_VERSION, POLICY_SCHEMA_VERSION,
+    RECORDED_SUPPLY_CHAIN_SCHEMA_VERSION, SBOM_SPEC_VERSION, SUMMARY_SCHEMA_VERSION,
 };
 use sha2::{Digest, Sha256};
 fn fixture_path(name: &str) -> PathBuf {
@@ -1733,4 +1733,36 @@ fn remote_s3_cache_round_trip_and_signing_headers() {
             Err(PolyForgeError::InvalidConfig(_))
         ));
     }
+}
+
+#[test]
+fn strict_reproducibility_preflight_checks_tools_and_ecosystem_lockfiles() {
+    let supply = load_workspace(&fixture_path("polyforge-supply-basic")).expect("supply workspace");
+    let issues = strict_reproducibility_issues(&supply);
+    assert!(issues.iter().any(|issue| issue.contains("toolchain")));
+    assert!(issues
+        .iter()
+        .any(|issue| issue.contains("golang") && issue.contains("go.sum")));
+
+    let temp = tempfile::tempdir().expect("strict dir");
+    write_file(
+        temp.path(),
+        "Forge.toml",
+        "[workspace]\nname = \"strict-pass\"\n[tools]\nrust = \"stable\"\n[package]\nname = \"pkg\"\n",
+    );
+    let generic = load_workspace(temp.path()).expect("generic workspace");
+    assert!(strict_reproducibility_issues(&generic).is_empty());
+
+    write_file(
+        temp.path(),
+        "Cargo.toml",
+        "[package]\nname = \"strict-core\"\nversion = \"0.1.0\"\n",
+    );
+    let rust_missing = load_workspace(temp.path()).expect("rust workspace without lock");
+    assert!(strict_reproducibility_issues(&rust_missing)
+        .iter()
+        .any(|issue| issue.contains("cargo") && issue.contains("Cargo.lock")));
+    write_file(temp.path(), "Cargo.lock", "version = 3\n");
+    let rust_complete = load_workspace(temp.path()).expect("rust workspace with lock");
+    assert!(strict_reproducibility_issues(&rust_complete).is_empty());
 }

@@ -71,6 +71,10 @@ pub(crate) enum PolyForgeCommand {
     WorkerProfile(WorkerProfileArgs),
     /// Run planned tasks in order through the existing opt-in gVisor worker (Linux only, fail closed).
     Run(RunArgs),
+    /// Run the built-in `build` task (same worker/cache options as `run`; supports --strict).
+    Build(BuildArgs),
+    /// Run the built-in `test` task (same worker/cache options as `run`; supports --strict).
+    Test(TestArgs),
     /// Compute deterministic cache-key components for a task plan (no execution; `cache stats` shows stats).
     Cache(CacheArgs),
     /// Show local PolyForge cache entry metadata and size (no execution).
@@ -135,11 +139,11 @@ pub(crate) struct AffectedArgs {
     /// Recorded changed path (repeatable); no git command is run.
     #[arg(long = "changed", value_name = "PATH")]
     changed: Vec<String>,
-    /// Read changed paths from `git diff --name-only <BASE>`.
-    #[arg(long, value_name = "REF")]
+    /// Read changed paths from `git diff --name-only <BASE>` (alias: --since).
+    #[arg(long, alias = "since", value_name = "REF")]
     base: Option<String>,
-    /// Include affected tasks with this name.
-    #[arg(long, value_name = "TASK")]
+    /// Include affected tasks with this name (alias: --run).
+    #[arg(long, alias = "run", value_name = "TASK")]
     task: Option<String>,
     /// Print JSON.
     #[arg(long)]
@@ -170,6 +174,15 @@ pub(crate) struct ExplainArgs {
     /// Validated worker profile JSON whose digest is part of the cache key (cache explain).
     #[arg(long, value_name = "FILE")]
     profile: Option<PathBuf>,
+    /// Git diff base for `explain affected` (read-only git diff, no shell).
+    #[arg(long, alias = "base", value_name = "REF")]
+    since: Option<String>,
+    /// Recorded changed path for `explain affected` (repeatable).
+    #[arg(long = "changed", value_name = "PATH")]
+    changed: Vec<String>,
+    /// Include affected tasks for this task name (`explain affected`).
+    #[arg(long, alias = "run", value_name = "TASK")]
+    task: Option<String>,
     /// Print JSON.
     #[arg(long)]
     json: bool,
@@ -371,9 +384,7 @@ pub(crate) struct WorkerProfileArgs {
 }
 
 #[derive(Debug, Args)]
-pub(crate) struct RunArgs {
-    /// Task name to run in plan order.
-    task: String,
+pub(crate) struct RunOptions {
     /// Repository/workspace directory to inspect.
     #[arg(default_value = ".")]
     path: PathBuf,
@@ -398,9 +409,32 @@ pub(crate) struct RunArgs {
     /// Ignore local cache entries and always execute through the worker.
     #[arg(long)]
     no_cache: bool,
+    /// Require an up-to-date Forge.lock, lockfiles and toolchain records (exit 3 otherwise).
+    #[arg(long)]
+    strict: bool,
     /// Print the run summary as JSON.
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct RunArgs {
+    /// Task name or full task id (for example build or //crates/api:build).
+    task: String,
+    #[command(flatten)]
+    options: RunOptions,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct BuildArgs {
+    #[command(flatten)]
+    options: RunOptions,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct TestArgs {
+    #[command(flatten)]
+    options: RunOptions,
 }
 
 #[derive(Debug, Args)]
@@ -510,6 +544,8 @@ pub(crate) fn run(args: PolyForgeArgs) -> Result<i32, CliError> {
         PolyForgeCommand::Ci(args) => run_ci(args),
         PolyForgeCommand::WorkerProfile(args) => run_worker_profile(args),
         PolyForgeCommand::Run(args) => run_tasks(args),
+        PolyForgeCommand::Build(args) => run_named_task("build", args.options),
+        PolyForgeCommand::Test(args) => run_named_task("test", args.options),
         PolyForgeCommand::Cache(args) => run_cache(args),
         PolyForgeCommand::CacheStats(args) => run_cache_stats(args),
         PolyForgeCommand::Clean(args) => run_clean(args),
@@ -564,12 +600,14 @@ fn run_graph(args: GraphArgs) -> Result<i32, CliError> {
 
 fn run_plan(args: PlanArgs) -> Result<i32, CliError> {
     let workspace = load_workspace(&args.path).map_err(usage)?;
-    let document = plan_document(&workspace, &args.task, args.package.as_deref()).map_err(usage)?;
+    let (task_name, package_filter) = resolve_task_target(&args.task, args.package.as_deref())?;
+    let document =
+        plan_document(&workspace, &task_name, package_filter.as_deref()).map_err(usage)?;
     if args.json {
         print_json(&document)?;
     } else {
         let count = document["nodes"].as_array().map_or(0, Vec::len);
-        println!("plan: task={} nodes={count}", args.task);
+        println!("plan: task={} nodes={count}", task_name);
         if let Some(nodes) = document["nodes"].as_array() {
             for node in nodes {
                 println!(
@@ -691,101 +729,247 @@ fn print_cache_explain_text(document: &serde_json::Value) {
     }
 }
 
-fn run_explain(args: ExplainArgs) -> Result<i32, CliError> {
-    if args.target == "cache" {
-        let Some(task_spec) = args.second.as_deref() else {
-            return Err(CliError::Usage(
-                "usage: pcara polyforge explain cache <TASK> [PATH] [--package ID_OR_NAME] [--profile FILE] [--json]"
-                    .to_string(),
-            ));
-        };
-        let path = args.third.clone().unwrap_or_else(|| PathBuf::from("."));
-        let workspace = load_workspace(&path).map_err(usage)?;
-        let profile_digest = load_profile_digest(args.profile.as_ref())?;
-        let document = explain_cache_document(
-            &workspace,
-            task_spec,
-            args.package.as_deref(),
-            profile_digest.as_deref(),
-        )
-        .map_err(usage)?;
-        if args.json {
-            print_json(&document)?;
-        } else {
-            print_cache_explain_text(&document);
-        }
-        return Ok(crate::EXIT_OK);
-    }
-    if args.package.is_some() || args.profile.is_some() || args.third.is_some() {
-        return Err(CliError::Usage(
-            "--package, --profile and a third positional argument are only valid with `explain cache <TASK>`"
-                .to_string(),
-        ));
-    }
-    let path = args
-        .second
-        .as_ref()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let workspace = load_workspace(&path).map_err(usage)?;
-    let document = explain_document(&workspace, &args.target).map_err(usage)?;
-    if args.json {
-        print_json(&document)?;
-    } else {
+fn print_explain_text(document: &Value, target_label: &str) {
+    println!(
+        "{}: {}",
+        document["kind"].as_str().unwrap_or("target"),
+        target_label
+    );
+    if let Some(package) = document.get("package") {
         println!(
-            "{}: {}",
-            document["kind"].as_str().unwrap_or("target"),
-            args.target
+            "  package {} ({}) kind={} manifest={}",
+            package["id"].as_str().unwrap_or("?"),
+            package["name"].as_str().unwrap_or("?"),
+            package["kind"].as_str().unwrap_or("?"),
+            package["manifest_path"].as_str().unwrap_or("?")
         );
-        if let Some(package) = document.get("package") {
-            println!(
-                "  package {} ({}) kind={} manifest={}",
-                package["id"].as_str().unwrap_or("?"),
-                package["name"].as_str().unwrap_or("?"),
-                package["kind"].as_str().unwrap_or("?"),
-                package["manifest_path"].as_str().unwrap_or("?")
-            );
-        }
-        if let Some(task) = document.get("task") {
-            println!(
-                "  task {}: {}",
-                task["id"].as_str().unwrap_or("?"),
-                task["command"].as_str().unwrap_or("")
-            );
-            println!(
-                "  depends_on: {} cache={} sandbox={} network={}",
-                task["depends_on"].as_array().map_or(0, Vec::len),
-                task["cache"].as_bool().unwrap_or(false),
-                task["sandbox"].as_bool().unwrap_or(false),
-                task["network"].as_str().unwrap_or("allowed")
-            );
-        }
-        for key in ["dependencies", "dependents", "tasks"] {
-            if let Some(items) = document.get(key).and_then(serde_json::Value::as_array) {
-                if key == "tasks" {
-                    println!("  tasks:");
-                    for item in items {
-                        println!(
-                            "    {}: {}",
-                            item["id"].as_str().unwrap_or("?"),
-                            item["command"].as_str().unwrap_or("")
-                        );
-                    }
-                } else {
-                    println!("  {key}:");
-                    for item in items {
-                        println!(
-                            "    {} -> {} [{}]",
-                            item["from"].as_str().unwrap_or("?"),
-                            item["to"].as_str().unwrap_or("?"),
-                            item["kind"].as_str().unwrap_or("?")
-                        );
-                    }
+    }
+    if let Some(task) = document.get("task") {
+        println!(
+            "  task {}: {}",
+            task["id"].as_str().unwrap_or("?"),
+            task["command"].as_str().unwrap_or("")
+        );
+        println!(
+            "  depends_on: {} cache={} sandbox={} network={}",
+            task["depends_on"].as_array().map_or(0, Vec::len),
+            task["cache"].as_bool().unwrap_or(false),
+            task["sandbox"].as_bool().unwrap_or(false),
+            task["network"].as_str().unwrap_or("allowed")
+        );
+    }
+    for key in ["dependencies", "dependents", "tasks"] {
+        if let Some(items) = document.get(key).and_then(Value::as_array) {
+            if key == "tasks" {
+                println!("  tasks:");
+                for item in items {
+                    println!(
+                        "    {}: {}",
+                        item["id"].as_str().unwrap_or("?"),
+                        item["command"].as_str().unwrap_or("")
+                    );
+                }
+            } else {
+                println!("  {key}:");
+                for item in items {
+                    println!(
+                        "    {} -> {} [{}]",
+                        item["from"].as_str().unwrap_or("?"),
+                        item["to"].as_str().unwrap_or("?"),
+                        item["kind"].as_str().unwrap_or("?")
+                    );
                 }
             }
         }
     }
-    Ok(crate::EXIT_OK)
+}
+
+fn run_explain(args: ExplainArgs) -> Result<i32, CliError> {
+    match args.target.as_str() {
+        "cache" => {
+            if args.since.is_some() || !args.changed.is_empty() || args.task.is_some() {
+                return Err(CliError::Usage(
+                    "--since/--changed/--task are only valid with `explain affected`".to_string(),
+                ));
+            }
+            let Some(task_spec) = args.second.as_deref() else {
+                return Err(CliError::Usage(
+                    "usage: pcara polyforge explain cache <TASK> [PATH] [--package ID_OR_NAME] [--profile FILE] [--json]"
+                        .to_string(),
+                ));
+            };
+            let path = args.third.clone().unwrap_or_else(|| PathBuf::from("."));
+            let workspace = load_workspace(&path).map_err(usage)?;
+            let profile_digest = load_profile_digest(args.profile.as_ref())?;
+            let document = explain_cache_document(
+                &workspace,
+                task_spec,
+                args.package.as_deref(),
+                profile_digest.as_deref(),
+            )
+            .map_err(usage)?;
+            if args.json {
+                print_json(&document)?;
+            } else {
+                print_cache_explain_text(&document);
+            }
+            Ok(crate::EXIT_OK)
+        }
+        "package" | "task" => {
+            if args.package.is_some()
+                || args.profile.is_some()
+                || args.since.is_some()
+                || !args.changed.is_empty()
+                || args.task.is_some()
+            {
+                return Err(CliError::Usage(
+                    "--package/--profile/--since/--changed/--task are not valid with `explain package|task`"
+                        .to_string(),
+                ));
+            }
+            let Some(spec) = args.second.as_deref() else {
+                return Err(CliError::Usage(format!(
+                    "usage: pcara polyforge explain {} <TARGET> [PATH] [--json]",
+                    args.target
+                )));
+            };
+            let path = args.third.clone().unwrap_or_else(|| PathBuf::from("."));
+            let workspace = load_workspace(&path).map_err(usage)?;
+            let document = explain_document(&workspace, spec).map_err(usage)?;
+            let expected = if args.target == "package" {
+                "package"
+            } else {
+                "task"
+            };
+            if document["kind"] != expected {
+                return Err(CliError::Usage(format!(
+                    "'{spec}' is not a {}",
+                    args.target
+                )));
+            }
+            if args.json {
+                print_json(&document)?;
+            } else {
+                print_explain_text(&document, spec);
+            }
+            Ok(crate::EXIT_OK)
+        }
+        "affected" => {
+            if args.package.is_some() || args.profile.is_some() {
+                return Err(CliError::Usage(
+                    "--package and --profile are only valid with `explain cache`".to_string(),
+                ));
+            }
+            let Some(target) = args.second.as_deref() else {
+                return Err(CliError::Usage(
+                    "usage: pcara polyforge explain affected <PACKAGE> [PATH] --since REF [--changed PATH] [--run TASK] [--json]"
+                        .to_string(),
+                ));
+            };
+            let path = args.third.clone().unwrap_or_else(|| PathBuf::from("."));
+            let workspace = load_workspace(&path).map_err(usage)?;
+            let mut changed = args.changed.clone();
+            if let Some(base) = &args.since {
+                changed.extend(changed_paths_from_git(&workspace.root, base).map_err(usage)?);
+            }
+            if changed.is_empty() {
+                return Err(CliError::Usage(
+                    "explain affected needs at least one --since REF or --changed PATH".to_string(),
+                ));
+            }
+            let Some(package) = workspace
+                .packages
+                .iter()
+                .find(|package| package.id == target || package.name.eq_ignore_ascii_case(target))
+            else {
+                return Err(usage(PolyForgeError::NotFound(format!(
+                    "package '{target}'"
+                ))));
+            };
+            let affected = affected_document(&workspace, &changed, args.task.as_deref());
+            let entry = affected["affected"].as_array().and_then(|items| {
+                items
+                    .iter()
+                    .find(|item| item["package_id"] == package.id.as_str())
+            });
+            let prefix = format!("//{}:", package.id);
+            let affected_tasks: Vec<String> = if entry.is_some() {
+                affected["affected_tasks"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .filter(|task| task.starts_with(&prefix))
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let document = json!({
+                "schema_version": "polyforge.explain-affected.v1",
+                "workspace": workspace.workspace_name,
+                "target": target,
+                "package": package,
+                "affected": entry.is_some(),
+                "direct": entry.and_then(|entry| entry["direct"].as_bool()).unwrap_or(false),
+                "via": entry.map(|entry| entry["via"].clone()).unwrap_or(Value::Null),
+                "changed_paths": affected["changed_paths"],
+                "unmatched_paths": affected["unmatched_paths"],
+                "task": args.task,
+                "affected_tasks": affected_tasks,
+                "limitations": polyforge_limitations(),
+            });
+            if args.json {
+                print_json(&document)?;
+            } else {
+                println!(
+                    "affected {}: {}",
+                    package.id,
+                    if entry.is_some() { "yes" } else { "no" }
+                );
+                if document["direct"].as_bool().unwrap_or(false) {
+                    println!("  direct: true");
+                }
+                if let Some(via) = document["via"].as_str() {
+                    println!("  via: {via}");
+                }
+                for task in &affected_tasks {
+                    println!("  affected task: {task}");
+                }
+            }
+            Ok(crate::EXIT_OK)
+        }
+        _ => {
+            if args.package.is_some()
+                || args.profile.is_some()
+                || args.since.is_some()
+                || !args.changed.is_empty()
+                || args.task.is_some()
+                || args.third.is_some()
+            {
+                return Err(CliError::Usage(
+                    "--package/--profile/--since/--changed/--task and a third positional argument are only valid with explain cache/package/task/affected forms"
+                        .to_string(),
+                ));
+            }
+            let path = args
+                .second
+                .as_ref()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
+            let workspace = load_workspace(&path).map_err(usage)?;
+            let document = explain_document(&workspace, &args.target).map_err(usage)?;
+            if args.json {
+                print_json(&document)?;
+            } else {
+                print_explain_text(&document, &args.target);
+            }
+            Ok(crate::EXIT_OK)
+        }
+    }
 }
 
 fn run_analyzers(args: AnalyzersArgs) -> Result<i32, CliError> {
@@ -1151,8 +1335,9 @@ fn run_worker_profile(args: WorkerProfileArgs) -> Result<i32, CliError> {
         toolchain: Vec::new(),
         env,
     };
+    let (task_name, package_filter) = resolve_task_target(&args.task, args.package.as_deref())?;
     let document =
-        build_worker_profile_document(&workspace, &args.task, args.package.as_deref(), &spec)
+        build_worker_profile_document(&workspace, &task_name, package_filter.as_deref(), &spec)
             .map_err(usage)?;
     let text = serde_json::to_string_pretty(&document)?;
     let bytes = format!("{text}\n");
@@ -1264,18 +1449,80 @@ fn cache_hit_run_entry(
     }))
 }
 
+fn split_task_target(target: &str) -> Option<(&str, &str)> {
+    let rest = target.strip_prefix("//")?;
+    rest.split_once(':')
+}
+
+fn resolve_task_target(
+    target: &str,
+    package_filter: Option<&str>,
+) -> Result<(String, Option<String>), CliError> {
+    if let Some((package, task)) = split_task_target(target) {
+        if package.is_empty() || task.is_empty() {
+            return Err(CliError::Usage(format!(
+                "invalid task id '{target}'; expected //PACKAGE:TASK"
+            )));
+        }
+        if let Some(filter) = package_filter {
+            if filter != package {
+                return Err(CliError::Usage(format!(
+                    "task id '{target}' selects package '{package}' but --package '{filter}' was also passed"
+                )));
+            }
+        }
+        Ok((task.to_string(), Some(package.to_string())))
+    } else {
+        Ok((target.to_string(), package_filter.map(str::to_string)))
+    }
+}
+
 fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
-    let workspace = load_workspace(&args.path).map_err(usage)?;
-    let profile_bytes = fs::read(&args.profile).map_err(|error| {
+    run_named_task(&args.task, args.options)
+}
+
+fn run_named_task(task_target: &str, options: RunOptions) -> Result<i32, CliError> {
+    let workspace = load_workspace(&options.path).map_err(usage)?;
+    let (task_name, package_filter) = resolve_task_target(task_target, options.package.as_deref())?;
+    if options.strict {
+        let lock_path = workspace.root.join("Forge.lock");
+        let lock_text = match fs::read_to_string(&lock_path) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!(
+                    "pcara: strict reproducibility requires readable {}: {error}",
+                    lock_path.display()
+                );
+                return Ok(crate::EXIT_GATE_FAILED);
+            }
+        };
+        let (valid, differences) = verify_lockfile(&workspace, &lock_text).map_err(usage)?;
+        if !valid {
+            eprintln!("pcara: strict reproducibility lock drift:");
+            for difference in differences {
+                eprintln!("  - {difference}");
+            }
+            return Ok(crate::EXIT_GATE_FAILED);
+        }
+        let issues = pcara_polyforge::strict_reproducibility_issues(&workspace);
+        if !issues.is_empty() {
+            eprintln!("pcara: strict reproducibility preflight failed:");
+            for issue in issues {
+                eprintln!("  - {issue}");
+            }
+            return Ok(crate::EXIT_GATE_FAILED);
+        }
+    }
+    let profile_bytes = fs::read(&options.profile).map_err(|error| {
         CliError::Usage(format!(
             "cannot read worker profile {}: {error}",
-            args.profile.display()
+            options.profile.display()
         ))
     })?;
     let validated = load_worker_profile(&profile_bytes)
         .map_err(|error| CliError::Usage(format!("invalid worker profile: {error}")))?;
     let mut dependency_archives = BTreeMap::new();
-    for entry in &args.dependencies {
+    for entry in &options.dependencies {
         let Some((name, file)) = entry.split_once('=') else {
             return Err(CliError::Usage(format!(
                 "--dependency expects NAME=FILE, got '{entry}'"
@@ -1291,7 +1538,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             )));
         }
     }
-    let plan = plan_document(&workspace, &args.task, args.package.as_deref()).map_err(usage)?;
+    let plan = plan_document(&workspace, &task_name, package_filter.as_deref()).map_err(usage)?;
     if plan["diagnostics"].as_array().is_some_and(|diagnostics| {
         diagnostics
             .iter()
@@ -1299,14 +1546,14 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
     }) {
         return Err(CliError::Usage(format!(
             "plan for '{}' has error diagnostics; refusing to execute it",
-            args.task
+            task_name
         )));
     }
     let nodes = plan["nodes"].as_array().cloned().unwrap_or_default();
     if nodes.is_empty() {
         return Err(CliError::Usage(format!(
             "plan for '{}' has no tasks",
-            args.task
+            task_name
         )));
     }
     let mut planned = Vec::new();
@@ -1321,7 +1568,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         {
             return Err(CliError::Usage(format!(
                 "worker profile has no command '{command_id}' for task '{task_id}'; generate a profile with `pcara polyforge worker-profile {}`",
-                args.task
+                task_name
             )));
         }
         let Some(task) = workspace.tasks.iter().find(|task| task.id == task_id) else {
@@ -1331,21 +1578,24 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         };
         planned.push((task, command_id));
     }
-    let cache_enabled = !args.no_cache && workspace.config.cache.enabled.unwrap_or(true);
+    let cache_enabled = !options.no_cache && workspace.config.cache.enabled.unwrap_or(true);
     if cache_enabled {
         let _ = cache_directory(&workspace).map_err(usage)?;
     }
-    fs::create_dir_all(&args.output).map_err(|error| {
+    fs::create_dir_all(&options.output).map_err(|error| {
         CliError::Usage(format!(
             "cannot create output directory {}: {error}",
-            args.output.display()
+            options.output.display()
         ))
     })?;
-    let runsc = args.runsc.clone().unwrap_or_else(|| PathBuf::from("runsc"));
+    let runsc = options
+        .runsc
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("runsc"));
     let mut results = Vec::new();
     let mut succeeded = true;
     for (task, command_id) in &planned {
-        let output = args.output.join(command_id);
+        let output = options.output.join(command_id);
         let cache_material = if cache_enabled && task.cache && !task.outputs.is_empty() {
             Some(cache_key_material(&workspace, task, Some(&validated.digest)).map_err(usage)?)
         } else {
@@ -1354,7 +1604,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         let mut cache_info = if !cache_enabled {
             json!({
                 "state": "disabled",
-                "reason": if args.no_cache {
+                "reason": if options.no_cache {
                     "--no-cache was passed"
                 } else {
                     "[cache] enabled = false in Forge.toml"
@@ -1449,7 +1699,7 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
         let request = WorkerRunRequest {
             profile: validated.clone(),
             command_id: command_id.clone(),
-            image_archive: args.image.clone(),
+            image_archive: options.image.clone(),
             repository: workspace.root.clone(),
             dependency_archives: dependency_archives.clone(),
             output: output.clone(),
@@ -1583,8 +1833,8 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
     let summary = json!({
         "schema_version": "polyforge.run.v1",
         "workspace": workspace.workspace_name,
-        "task": args.task,
-        "package_filter": args.package,
+        "task": &task_name,
+        "package_filter": &package_filter,
         "status": if succeeded { "succeeded" } else { "failed" },
         "cache": {
             "enabled": cache_enabled,
@@ -1600,16 +1850,16 @@ fn run_tasks(args: RunArgs) -> Result<i32, CliError> {
             "Remote cache is an explicit opt-in HTTP(S) bearer-token prototype configured under [cache.remote]; remote entries/outputs are re-verified before local storage and remote failures are recorded without bypassing worker-only execution."
         ],
     });
-    let summary_path = args.output.join("run.json");
+    let summary_path = options.output.join("run.json");
     fs::write(&summary_path, serde_json::to_vec_pretty(&summary)?).map_err(|error| {
         CliError::Usage(format!("cannot write {}: {error}", summary_path.display()))
     })?;
-    if args.json {
+    if options.json {
         print_json(&summary)?;
     } else {
         println!(
             "polyforge run {}: {} task(s), status={}",
-            args.task,
+            task_name,
             results.len(),
             if succeeded { "succeeded" } else { "failed" }
         );
@@ -1643,11 +1893,12 @@ fn run_cache(args: CacheArgs) -> Result<i32, CliError> {
         });
     }
     let workspace = load_workspace(&args.path).map_err(usage)?;
+    let (task_name, package_filter) = resolve_task_target(&args.task, args.package.as_deref())?;
     let profile_digest = load_profile_digest(args.profile.as_ref())?;
     let document = cache_key_document_with_profile(
         &workspace,
-        &args.task,
-        args.package.as_deref(),
+        &task_name,
+        package_filter.as_deref(),
         profile_digest.as_deref(),
     )
     .map_err(usage)?;
@@ -1656,7 +1907,7 @@ fn run_cache(args: CacheArgs) -> Result<i32, CliError> {
     } else if let Some(entries) = document["entries"].as_array() {
         println!(
             "cache keys for task '{}' ({} entr{})",
-            args.task,
+            task_name,
             entries.len(),
             if entries.len() == 1 { "y" } else { "ies" }
         );

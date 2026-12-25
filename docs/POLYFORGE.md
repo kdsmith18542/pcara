@@ -40,17 +40,20 @@ pcara polyforge detect [PATH] [--json]
 # Emit the graph as text (default), JSON, DOT or Mermaid
 pcara polyforge graph [PATH] [--format text|json|dot|mermaid] [--json]
 
-# Plan a task in dependency order (never executes it)
+# Plan a task in dependency order (never executes it); TASK may be a name or //pkg:task id
 pcara polyforge plan <TASK> [PATH] [--package ID_OR_NAME] [--json]
 
-# Find affected packages from recorded changed paths or a git diff base
-pcara polyforge affected [PATH] --changed FILE... [--base REF] [--task TASK] [--json]
+# Find affected packages from recorded changed paths or a git diff base (aliases: --since, --run)
+pcara polyforge affected [PATH] --changed FILE... [--base|--since REF] [--task|--run TASK] [--json]
 
 # Stable machine-readable context for agents/CI
 pcara polyforge context [PATH] [--json]
 
 # Explain a package or task and its graph relations
 pcara polyforge explain <PACKAGE_OR_TASK> [PATH] [--json]
+pcara polyforge explain package <PACKAGE> [PATH] [--json]
+pcara polyforge explain task <TASK> [PATH] [--json]
+pcara polyforge explain affected <PACKAGE> [PATH] --since REF [--run TASK] [--json]
 
 # Explain local cache hit/miss (optional --profile adds the worker profile digest)
 pcara polyforge explain cache <TASK_ID_OR_NAME> [PATH] [--package ID_OR_NAME] \
@@ -94,10 +97,14 @@ pcara polyforge worker-profile <TASK> [PATH] [--package ID_OR_NAME] \
   --output FILE [--force]
 
 # Execute a task plan in order through the existing opt-in gVisor worker (Linux only; fail closed).
-# Matching local cache entries skip execution and restore verified outputs; --no-cache bypasses the cache.
+# TASK may be a name or //pkg:task id; matching cache entries skip execution and restore verified outputs.
 pcara polyforge run <TASK> [PATH] [--package ID_OR_NAME] \
   --profile FILE --image FILE [--output DIR] [--runsc FILE] \
-  [--dependency NAME=FILE]... [--no-cache] [--json]
+  [--dependency NAME=FILE]... [--no-cache] [--strict] [--json]
+
+# Spec aliases for built-in build/test tasks (same worker/cache options; --strict adds reproducibility preflight)
+pcara polyforge build [PATH] --profile FILE --image FILE [--strict] [...]
+pcara polyforge test [PATH] --profile FILE --image FILE [--strict] [...]
 
 # Compute deterministic cache-key components for a plan (no execution)
 pcara polyforge cache <TASK> [PATH] [--package ID_OR_NAME] [--profile FILE] [--json]
@@ -301,6 +308,7 @@ JSON documents carry explicit schema-version strings:
 | `affected --json` | `polyforge.affected.v1` |
 | `context --json` | `polyforge.context.v1` |
 | `explain --json` | `polyforge.explain.v1` |
+| `explain affected --json` | `polyforge.explain-affected.v1` |
 | `explain cache --json` | `polyforge.cache-explain.v1` |
 | `cache --json` | `polyforge.cache.v1` |
 | `cache stats --json` / `cache-stats --json` | `polyforge.cache-stats.v1` |
@@ -385,7 +393,15 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   task id to `worker_command_id(task_id)` (`pf-<16 hex>`), and fails closed
   when the profile command is absent, the platform is not Linux x86_64, gVisor
   or required privileges/cgroup controls are unavailable, or any task ends
-  failed/killed/timed-out. There is no host or shell fallback.
+  failed/killed/timed-out. There is no host or shell fallback. `plan`,
+  `worker-profile`, `cache`, `run`, `build` and `test` accept full task ids
+  (`//crates/api:build`) as well as task names; a task id and `--package` must
+  agree. `build`/`test` are aliases for `run build`/`run test` with the same
+  worker/cache flags. `--strict` runs a reproducibility preflight before any
+  worker start: `Forge.lock` must exist and verify without drift, every package
+  ecosystem with a known lockfile type must have its lockfile present, and at
+  least one static toolchain version must be recorded; failures exit `3`
+  without falling back to host execution.
 - **Profile generation** (`polyforge worker-profile`) creates a profile
   allow-listing only the planned tasks' explicit `argv` (tasks with only a
   shell-style `cmd` and no `argv` are refused). It requires operator-supplied
@@ -475,7 +491,7 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   npm audit, pip-audit and govulncheck.
 - `fixtures/polyforge-plugin/` is a synthetic manifest-only CMake plugin
   workspace with root and nested detection.
-- `crates/pcara-polyforge/tests/polyforge.rs` (11 tests) plus 2 crypto unit
+- `crates/pcara-polyforge/tests/polyforge.rs` (12 tests) plus 2 crypto unit
   tests covers detection, graph formats, planning, cycle/missing-dependency
   diagnostics, affected propagation, lockfile round-trip/drift (including
   policy hash), workspace filters, malformed manifests, error paths, analyzer
@@ -485,14 +501,16 @@ workflow generator checks out full history (`fetch-depth: 0`) and runs
   tamper rejection and server eviction, the S3-compatible backend round trip
   with SigV4 header validation/missing-secret rejection/config validation,
   license/SBOM/policy/analyzer normalization, manifest-only plugins,
-  diagnostics and summary.
-- `crates/pcara-cli/tests/polyforge.rs` (7 tests) exercises all CLI commands,
+  diagnostics and summary, and strict reproducibility preflight checks.
+- `crates/pcara-cli/tests/polyforge.rs` (8 tests) exercises all CLI commands,
   exit codes (including drift `3` and policy failure `3`), CycloneDX 1.7 schema
   validation, workflow writing, worker-profile validation, cache key/profile
   commands, analyzer listing/normalization/planning, cache stats/explain/clean,
   a cache-hit `run` that restores outputs without a worker, local-hit remote
   push and remote-hit pull/push evidence, cache-server token guardrails,
-  plugin/diagnostics/summary commands, and fail-closed run guardrails.
+  plugin/diagnostics/summary commands, task-id planning/cache/run targets,
+  `build`/`test` strict reproducibility failures, `explain package|task|affected`
+  forms, `affected --since/--run` aliases, and fail-closed run guardrails.
 - `docs/POLYFORGE-TECHNICAL-SPEC.md` is the saved original PolyForge v0.2
   specification with updated Polyglot.Guru identity; external PolyForge
   product interoperability remains a separate recorded-file integration (see
